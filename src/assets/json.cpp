@@ -1,0 +1,121 @@
+#include "assets/json.h"
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <utility>
+
+#include "cJSON.h"
+
+namespace sb {
+namespace {
+
+bool convert_value(const cJSON* source, JsonValue& out, std::string& error) {
+    out = JsonValue{};
+    if (cJSON_IsNull(source)) {
+        out.type = JsonType::Null;
+    } else if (cJSON_IsBool(source)) {
+        out.type = JsonType::Bool;
+        out.boolean = cJSON_IsTrue(source) != 0;
+    } else if (cJSON_IsNumber(source)) {
+        out.type = JsonType::Number;
+        out.number = source->valuedouble;
+    } else if (cJSON_IsString(source)) {
+        out.type = JsonType::String;
+        out.text = source->valuestring != nullptr ? source->valuestring : "";
+    } else if (cJSON_IsArray(source)) {
+        out.type = JsonType::Array;
+        for (const cJSON* item = source->child; item != nullptr; item = item->next) {
+            JsonValue child;
+            if (!convert_value(item, child, error)) return false;
+            out.items.push_back(std::move(child));
+        }
+    } else if (cJSON_IsObject(source)) {
+        out.type = JsonType::Object;
+        for (const cJSON* item = source->child; item != nullptr; item = item->next) {
+            if (item->string == nullptr) {
+                error = "object key is not a string";
+                return false;
+            }
+            const std::string key = item->string;
+            if (out.member(key.c_str()) != nullptr) {
+                error = "duplicate object key: " + key;
+                return false;
+            }
+            JsonValue child;
+            if (!convert_value(item, child, error)) return false;
+            out.keys.push_back(key);
+            out.items.push_back(std::move(child));
+        }
+    } else {
+        error = "unsupported JSON value";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+const JsonValue* JsonValue::member(const char* key) const {
+    if (type != JsonType::Object || key == nullptr) return nullptr;
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i] == key) return &items[i];
+    }
+    return nullptr;
+}
+
+bool json_parse(const std::string& text, JsonValue& out, std::string& error) {
+    out = JsonValue{};
+    error.clear();
+    if (text.size() > 64u * 1024u * 1024u) {
+        error = "JSON file is too large";
+        return false;
+    }
+    const char* end = nullptr;
+    cJSON* root = cJSON_ParseWithLengthOpts(text.data(), text.size(), &end, 0);
+    if (root == nullptr) {
+        const char* parse_end = cJSON_GetErrorPtr();
+        if (end != nullptr) parse_end = end;
+        std::size_t offset = 0;
+        if (parse_end != nullptr && parse_end >= text.data() && parse_end <= text.data() + text.size()) {
+            offset = static_cast<std::size_t>(parse_end - text.data());
+        }
+        error = "malformed JSON near byte " + std::to_string(offset);
+        return false;
+    }
+    const bool ok = convert_value(root, out, error);
+    cJSON_Delete(root);
+    if (!ok) return false;
+    const char* const text_end = text.data() + text.size();
+    if (end == nullptr || end < text.data() || end > text_end) {
+        error = "malformed JSON";
+        return false;
+    }
+    const char* cursor = end;
+    while (cursor < text_end && (*cursor == ' ' || *cursor == '\t' || *cursor == '\r' || *cursor == '\n')) {
+        ++cursor;
+    }
+    if (cursor != text_end) {
+        out = JsonValue{};
+        error = "trailing characters after JSON value";
+        return false;
+    }
+    return true;
+}
+
+bool json_parse_file(const std::string& path, JsonValue& out, std::string& error) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        error = "could not open " + path;
+        return false;
+    }
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    if (file.bad()) {
+        error = "could not read " + path;
+        return false;
+    }
+    return json_parse(buffer.str(), out, error);
+}
+
+}  // namespace sb

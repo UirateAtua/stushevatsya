@@ -1,0 +1,506 @@
+#include "assets/map.h"
+
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <utility>
+
+#include "assets/json.h"
+
+namespace sb {
+namespace {
+
+bool get_member(const JsonValue& object, const char* key, const char* context, const JsonValue*& out,
+                std::string& error) {
+    out = object.member(key);
+    if (out == nullptr) {
+        error = std::string(context) + ": missing " + key;
+        return false;
+    }
+    return true;
+}
+
+bool read_number(const JsonValue& value, const char* what, double& out, std::string& error) {
+    if (!value.is_number() || !std::isfinite(value.number)) {
+        error = std::string(what) + " must be a finite number";
+        return false;
+    }
+    out = value.number;
+    return true;
+}
+
+bool get_number(const JsonValue& object, const char* key, bool required, double fallback, double& out,
+                const std::string& context, std::string& error) {
+    const JsonValue* value = object.member(key);
+    if (value == nullptr) {
+        if (required) {
+            error = context + ": missing " + key;
+            return false;
+        }
+        out = fallback;
+        return true;
+    }
+    return read_number(*value, (context + "." + key).c_str(), out, error);
+}
+
+bool get_string(const JsonValue& object, const char* key, bool required, const std::string& fallback,
+                std::string& out, const std::string& context, std::string& error) {
+    const JsonValue* value = object.member(key);
+    if (value == nullptr) {
+        if (required) {
+            error = context + ": missing " + key;
+            return false;
+        }
+        out = fallback;
+        return true;
+    }
+    if (!value->is_string()) {
+        error = context + "." + key + " must be a string";
+        return false;
+    }
+    out = value->text;
+    return true;
+}
+
+bool get_bool(const JsonValue& object, const char* key, bool required, bool fallback, bool& out,
+              const std::string& context, std::string& error) {
+    const JsonValue* value = object.member(key);
+    if (value == nullptr) {
+        if (required) {
+            error = context + ": missing " + key;
+            return false;
+        }
+        out = fallback;
+        return true;
+    }
+    if (!value->is_bool()) {
+        error = context + "." + key + " must be true or false";
+        return false;
+    }
+    out = value->boolean;
+    return true;
+}
+
+bool get_vec3(const JsonValue& object, const char* key, bool required, const float fallback[3], float out[3],
+              const std::string& context, std::string& error) {
+    const JsonValue* value = object.member(key);
+    if (value == nullptr) {
+        if (required) {
+            error = context + ": missing " + key;
+            return false;
+        }
+        for (int i = 0; i < 3; ++i) out[i] = fallback[i];
+        return true;
+    }
+    if (!value->is_array() || value->items.size() != 3) {
+        error = context + "." + key + " must be an array of 3 numbers";
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (!value->items[static_cast<std::size_t>(i)].is_number() ||
+            !std::isfinite(value->items[static_cast<std::size_t>(i)].number)) {
+            error = context + "." + key + " must contain finite numbers";
+            return false;
+        }
+        out[i] = static_cast<float>(value->items[static_cast<std::size_t>(i)].number);
+    }
+    return true;
+}
+
+bool valid_asset_path(const std::string& path, const char* extension, std::string& error) {
+    if (path.empty()) {
+        error = "asset path is empty";
+        return false;
+    }
+    if (path.find('\\') != std::string::npos) {
+        error = "asset path must use forward slashes: " + path;
+        return false;
+    }
+    if (path.front() == '/') {
+        error = "asset path must be relative: " + path;
+        return false;
+    }
+    if (path.find(':') != std::string::npos) {
+        error = "asset path must not contain a drive prefix: " + path;
+        return false;
+    }
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = slash == std::string::npos ? path.size() : slash;
+        const std::string part = path.substr(start, end - start);
+        if (part.empty() || part == "." || part == "..") {
+            error = "asset path has an invalid component: " + path;
+            return false;
+        }
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    const std::size_t ext_length = std::strlen(extension);
+    if (path.size() <= ext_length || path.compare(path.size() - ext_length, ext_length, extension) != 0) {
+        error = "asset path must end in " + std::string(extension) + ": " + path;
+        return false;
+    }
+    return true;
+}
+
+bool parse_part(const JsonValue& value, const std::string& context, MapPart& out, std::string& error) {
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    std::string texture;
+    std::string mesh;
+    if (!get_string(value, "texture", true, "", texture, context, error) ||
+        !get_string(value, "mesh", true, "", mesh, context, error)) {
+        return false;
+    }
+    if (!valid_asset_path(texture, ".png", error) || !valid_asset_path(mesh, ".cmesh", error)) return false;
+    out.texture = std::move(texture);
+    out.mesh = std::move(mesh);
+    return true;
+}
+
+bool parse_parts(const JsonValue& object, const std::string& context, std::vector<MapPart>& out,
+                 std::string& error) {
+    const JsonValue* parts = nullptr;
+    if (!get_member(object, "parts", context.c_str(), parts, error)) return false;
+    if (!parts->is_array() || parts->items.empty()) {
+        error = context + ".parts must be a non-empty array";
+        return false;
+    }
+    out.clear();
+    for (std::size_t i = 0; i < parts->items.size(); ++i) {
+        MapPart part;
+        if (!parse_part(parts->items[i], context + ".parts[" + std::to_string(i) + "]", part, error)) {
+            return false;
+        }
+        out.push_back(std::move(part));
+    }
+    return true;
+}
+
+bool check_bounds(const float min[3], const float max[3], const std::string& context, std::string& error) {
+    for (int i = 0; i < 3; ++i) {
+        if (min[i] > max[i]) {
+            error = context + ": bounds min is greater than max";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool check_duplicate(const std::string& id, const std::vector<std::string>& seen, const std::string& what,
+                     std::string& error) {
+    for (const std::string& previous : seen) {
+        if (previous == id) {
+            error = "duplicate " + what + " id: " + id;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool parse_chunk(const JsonValue& value, std::size_t index, MapChunk& out, std::string& error) {
+    const std::string context = "chunks[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) || out.id.empty()) {
+        if (error.empty()) error = context + ".id must not be empty";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "bounds_min", true, zero, out.bounds_min, context, error) ||
+        !get_vec3(value, "bounds_max", true, zero, out.bounds_max, context, error)) {
+        return false;
+    }
+    if (!check_bounds(out.bounds_min, out.bounds_max, context, error)) return false;
+    return parse_parts(value, context, out.parts, error);
+}
+
+bool parse_collider(const JsonValue& value, std::size_t index, MapCollider& out, std::string& error) {
+    const std::string context = "colliders[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) || out.id.empty()) {
+        if (error.empty()) error = context + ".id must not be empty";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "min", true, zero, out.min, context, error) ||
+        !get_vec3(value, "max", true, zero, out.max, context, error) ||
+        !get_string(value, "kind", true, "", out.kind, context, error)) {
+        return false;
+    }
+    if (out.kind.empty()) {
+        error = context + ".kind must not be empty";
+        return false;
+    }
+    return check_bounds(out.min, out.max, context, error);
+}
+
+bool parse_door(const JsonValue& value, std::size_t index, MapDoor& out, std::string& error) {
+    const std::string context = "doors[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) || out.id.empty()) {
+        if (error.empty()) error = context + ".id must not be empty";
+        return false;
+    }
+    if (!parse_parts(value, context, out.parts, error)) return false;
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "closed_pos", true, zero, out.closed_pos, context, error) ||
+        !get_vec3(value, "open_pos", true, zero, out.open_pos, context, error) ||
+        !get_vec3(value, "box_min", true, zero, out.box_min, context, error) ||
+        !get_vec3(value, "box_max", true, zero, out.box_max, context, error)) {
+        return false;
+    }
+    if (!check_bounds(out.box_min, out.box_max, context, error)) return false;
+    double speed = 0.0;
+    if (!get_number(value, "speed", true, 0.0, speed, context, error)) return false;
+    if (speed <= 0.0) {
+        error = context + ".speed must be positive";
+        return false;
+    }
+    out.speed = static_cast<float>(speed);
+    const JsonValue* tint = nullptr;
+    if (!get_member(value, "tint", context.c_str(), tint, error)) return false;
+    if (!tint->is_array() || tint->items.size() != 3) {
+        error = context + ".tint must be an array of 3 numbers";
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (!tint->items[static_cast<std::size_t>(i)].is_number() ||
+            !std::isfinite(tint->items[static_cast<std::size_t>(i)].number)) {
+            error = context + ".tint must contain finite numbers";
+            return false;
+        }
+        out.tint[i] = static_cast<float>(tint->items[static_cast<std::size_t>(i)].number);
+    }
+    return true;
+}
+
+bool parse_light(const JsonValue& value, std::size_t index, MapLight& out, std::string& error) {
+    const std::string context = "lights[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "pos", true, zero, out.pos, context, error) ||
+        !get_vec3(value, "color", true, zero, out.color, context, error)) {
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (out.color[i] < 0.0f) {
+            error = context + ".color must not be negative";
+            return false;
+        }
+    }
+    double radius = 0.0;
+    double intensity = 0.0;
+    if (!get_number(value, "radius", true, 0.0, radius, context, error) ||
+        !get_number(value, "intensity", true, 0.0, intensity, context, error)) {
+        return false;
+    }
+    if (radius <= 0.0) {
+        error = context + ".radius must be positive";
+        return false;
+    }
+    if (intensity < 0.0) {
+        error = context + ".intensity must not be negative";
+        return false;
+    }
+    out.radius = static_cast<float>(radius);
+    out.intensity = static_cast<float>(intensity);
+    return true;
+}
+
+bool parse_view(const JsonValue& value, std::size_t index, MapView& out, std::string& error) {
+    const std::string context = "views[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "name", true, "", out.name, context, error) || out.name.empty()) {
+        if (error.empty()) error = context + ".name must not be empty";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "pos", true, zero, out.pos, context, error)) return false;
+    double yaw = 0.0;
+    double pitch = 0.0;
+    if (!get_number(value, "yaw", true, 0.0, yaw, context, error) ||
+        !get_number(value, "pitch", true, 0.0, pitch, context, error)) {
+        return false;
+    }
+    out.yaw = static_cast<float>(yaw);
+    out.pitch = static_cast<float>(pitch);
+    if (!get_bool(value, "flashlight", true, false, out.flashlight, context, error)) return false;
+    std::string ui;
+    if (!get_string(value, "ui", true, "", ui, context, error)) return false;
+    if (ui == "none") {
+        out.ui = ViewUi::None;
+    } else if (ui == "menu") {
+        out.ui = ViewUi::Menu;
+    } else if (ui == "overlay") {
+        out.ui = ViewUi::Overlay;
+    } else {
+        error = context + ".ui must be none, menu or overlay";
+        return false;
+    }
+    return true;
+}
+
+template <typename T, typename ParseFn>
+bool parse_array(const JsonValue& root, const char* key, std::vector<T>& out, const char* what,
+                 ParseFn parse_one, std::string& error) {
+    const JsonValue* array = root.member(key);
+    if (array == nullptr) {
+        error = std::string(what) + ": missing " + key;
+        return false;
+    }
+    if (!array->is_array()) {
+        error = std::string(what) + "." + key + " must be an array";
+        return false;
+    }
+    out.clear();
+    for (std::size_t i = 0; i < array->items.size(); ++i) {
+        T item{};
+        if (!parse_one(array->items[i], i, item, error)) return false;
+        out.push_back(std::move(item));
+    }
+    return true;
+}
+
+}  // namespace
+
+const char* view_ui_name(ViewUi ui) {
+    switch (ui) {
+        case ViewUi::None: return "none";
+        case ViewUi::Menu: return "menu";
+        case ViewUi::Overlay: return "overlay";
+    }
+    return "none";
+}
+
+bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::string& error) {
+    out = RuntimeMap{};
+    error.clear();
+    JsonValue root;
+    if (!json_parse(json_text, root, error)) return false;
+    if (!root.is_object()) {
+        error = "map root must be an object";
+        return false;
+    }
+
+    double version = 0.0;
+    if (!get_number(root, "version", true, 0.0, version, "map", error)) return false;
+    if (version != 1.0) {
+        error = "unsupported runtime map version";
+        return false;
+    }
+    if (!get_string(root, "name", true, "", out.name, "map", error)) return false;
+    if (out.name.empty()) {
+        error = "map.name must not be empty";
+        return false;
+    }
+    if (!get_string(root, "title", false, "", out.title, "map", error)) return false;
+
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(root, "ambient", false, zero, out.ambient, "map", error)) return false;
+
+    const JsonValue* spawn = nullptr;
+    if (!get_member(root, "spawn", "map", spawn, error)) return false;
+    if (!spawn->is_object()) {
+        error = "map.spawn must be an object";
+        return false;
+    }
+    if (!get_vec3(*spawn, "pos", true, zero, out.spawn_pos, "spawn", error)) return false;
+    double yaw = 0.0;
+    if (!get_number(*spawn, "yaw_degrees", true, 0.0, yaw, "spawn", error)) return false;
+    out.spawn_yaw_degrees = static_cast<float>(yaw);
+
+    const JsonValue* fog = nullptr;
+    if (!get_member(root, "fog", "map", fog, error)) return false;
+    if (!fog->is_object()) {
+        error = "map.fog must be an object";
+        return false;
+    }
+    if (!get_vec3(*fog, "color", true, zero, out.fog_color, "fog", error)) return false;
+    double fog_start = 0.0;
+    double fog_end = 0.0;
+    if (!get_number(*fog, "start", true, 0.0, fog_start, "fog", error) ||
+        !get_number(*fog, "end", true, 0.0, fog_end, "fog", error)) {
+        return false;
+    }
+    if (fog_start < 0.0) {
+        error = "fog.start must not be negative";
+        return false;
+    }
+    if (fog_end <= fog_start) {
+        error = "fog.end must be greater than fog.start";
+        return false;
+    }
+    out.fog_start = static_cast<float>(fog_start);
+    out.fog_end = static_cast<float>(fog_end);
+
+    if (!parse_array(root, "chunks", out.chunks, "map", parse_chunk, error)) return false;
+    if (!parse_array(root, "colliders", out.colliders, "map", parse_collider, error)) return false;
+    if (!parse_array(root, "doors", out.doors, "map", parse_door, error)) return false;
+    if (!parse_array(root, "lights", out.lights, "map", parse_light, error)) return false;
+    if (!parse_array(root, "views", out.views, "map", parse_view, error)) return false;
+
+    std::vector<std::string> seen;
+    for (const MapChunk& chunk : out.chunks) {
+        if (!check_duplicate(chunk.id, seen, "chunk", error)) return false;
+        seen.push_back(chunk.id);
+    }
+    seen.clear();
+    for (const MapCollider& collider : out.colliders) {
+        if (!check_duplicate(collider.id, seen, "collider", error)) return false;
+        seen.push_back(collider.id);
+    }
+    seen.clear();
+    for (const MapDoor& door : out.doors) {
+        if (!check_duplicate(door.id, seen, "door", error)) return false;
+        seen.push_back(door.id);
+    }
+    seen.clear();
+    for (const MapView& view : out.views) {
+        if (!check_duplicate(view.name, seen, "view", error)) return false;
+        seen.push_back(view.name);
+    }
+    return true;
+}
+
+bool load_runtime_map(const std::string& path, RuntimeMap& out, std::string& error) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        error = "could not open " + path;
+        return false;
+    }
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    if (file.bad()) {
+        error = "could not read " + path;
+        return false;
+    }
+    return parse_runtime_map(buffer.str(), out, error);
+}
+
+const MapView* find_view(const RuntimeMap& map, const std::string& name) {
+    for (const MapView& view : map.views) {
+        if (view.name == name) return &view;
+    }
+    return nullptr;
+}
+
+}  // namespace sb

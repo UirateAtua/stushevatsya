@@ -1,0 +1,15 @@
+# build output
+build/
+out/
+
+# cooked assets and captures
+assets/
+screenshots/
+
+# tools and editors
+__pycache__/
+*.pyc
+.vs/
+.vscode/
+.idea/
+*.log

@@ -23,6 +23,12 @@ bool ends_with_png(const std::string& path) {
     return path.size() > 4 && path.compare(path.size() - 4, 4, ".png") == 0;
 }
 
+bool takes_value(const char* arg) {
+    return std::strcmp(arg, "--screenshot") == 0 || std::strcmp(arg, "--screenshot-frame") == 0 ||
+           std::strcmp(arg, "--exit-after") == 0 || std::strcmp(arg, "--map") == 0 ||
+           std::strcmp(arg, "--view") == 0;
+}
+
 }  // namespace
 
 bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out, std::string& error) {
@@ -36,11 +42,11 @@ bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out,
             out.help = true;
             continue;
         }
-
-        const bool is_screenshot = std::strcmp(arg, "--screenshot") == 0;
-        const bool is_frame = std::strcmp(arg, "--screenshot-frame") == 0;
-        const bool is_exit = std::strcmp(arg, "--exit-after") == 0;
-        if (!is_screenshot && !is_frame && !is_exit) {
+        if (std::strcmp(arg, "--stats") == 0) {
+            out.stats = true;
+            continue;
+        }
+        if (!takes_value(arg)) {
             error = std::string("unknown argument: ") + arg;
             return false;
         }
@@ -50,19 +56,33 @@ bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out,
         }
         const char* value = argv[++i];
 
-        if (is_screenshot) {
+        if (std::strcmp(arg, "--screenshot") == 0) {
             out.screenshot_path = value;
             if (!ends_with_png(out.screenshot_path)) {
                 error = "--screenshot needs a path ending in .png";
                 return false;
             }
-        } else {
-            int& target = is_frame ? out.screenshot_frame : out.exit_after;
-            if (!parse_positive_int(value, target)) {
-                error = std::string(arg) + " needs a positive whole number";
+        } else if (std::strcmp(arg, "--map") == 0) {
+            out.map_path = value;
+            if (out.map_path.empty()) {
+                error = "--map needs a non-empty path";
                 return false;
             }
-            frame_given = frame_given || is_frame;
+        } else if (std::strcmp(arg, "--view") == 0) {
+            out.view_name = value;
+            if (out.view_name.empty()) {
+                error = "--view needs a non-empty name";
+                return false;
+            }
+        } else if (std::strcmp(arg, "--screenshot-frame") == 0) {
+            if (!parse_positive_int(value, out.screenshot_frame)) {
+                error = "--screenshot-frame needs a positive whole number";
+                return false;
+            }
+            frame_given = true;
+        } else if (!parse_positive_int(value, out.exit_after)) {
+            error = "--exit-after needs a positive whole number";
+            return false;
         }
     }
 
@@ -87,6 +107,9 @@ bool should_exit(const LaunchOptions& options, int frame) {
 
 const char* launch_usage() {
     return "usage: signal_below [options]\n"
+           "  --map <path>              runtime map JSON (default assets/maps/relay/map.json)\n"
+           "  --view <name>             fixed camera from the map's views\n"
+           "  --stats                   print one JSON stats line when the run ends\n"
            "  --screenshot <file.png>   save one frame as a PNG\n"
            "  --screenshot-frame <n>    frame to save (default 5)\n"
            "  --exit-after <n>          quit after n frames\n"

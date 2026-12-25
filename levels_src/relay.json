@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "name": "relay",
+  "title": "SIGNAL BELOW",
+  "grid": 0.5,
+  "ceiling_height": 2.5,
+  "chunk_size": 4.0,
+  "ambient": [
+    0.09,
+    0.11,
+    0.115
+  ],
+  "spawn": {
+    "pos": [
+      1.5,
+      0.0,
+      2.5
+    ],
+    "yaw_degrees": 80.0
+  },
+  "fog": {
+    "color": [
+      0.035,
+      0.05,
+      0.05
+    ],
+    "start": 2.0,
+    "end": 11.5
+  },
+  "rooms": [
+    {
+      "id": "main",
+      "rect": [
+        0.0,
+        0.0,
+        8.0,
+        6.0
+      ],
+      "floor": "stained_concrete",
+      "wall": "dirty_tile",
+      "ceiling": "ceiling_panel"
+    },
+    {
+      "id": "alcove",
+      "rect": [
+        8.5,
+        2.0,
+        11.0,
+        4.0
+      ],
+      "floor": "grime",
+      "wall": "painted_metal",
+      "ceiling": "ceiling_panel"
+    }
+  ],
+  "openings": [
+    {
+      "id": "alcove_doorway",
+      "min": [
+        8.0,
+        2.5
+      ],
+      "max": [
+        8.5,
+        3.5
+      ],
+      "height": 2.0,
+      "reveal": "painted_metal"
+    }
+  ],
+  "doors": [
+    {
+      "id": "alcove_door",
+      "closed_pos": [
+        8.25,
+        0.0,
+        3.0
+      ],
+      "open_pos": [
+        8.25,
+        0.0,
+        4.0
+      ],
+      "size": [
+        0.1,
+        2.0,
+        1.0
+      ],
+      "material": "painted_metal",
+      "speed": 1.2
+    }
+  ],
+  "props": [
+    {
+      "id": "column",
+      "min": [
+        3.5,
+        0.0,
+        1.5
+      ],
+      "max": [
+        4.0,
+        2.5,
+        2.0
+      ],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "locker",
+      "min": [
+        0.5,
+        0.0,
+        4.0
+      ],
+      "max": [
+        1.0,
+        2.0,
+        5.0
+      ],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "bench",
+      "min": [
+        5.5,
+        0.0,
+        0.5
+      ],
+      "max": [
+        7.0,
+        0.5,
+        1.0
+      ],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "duct",
+      "min": [
+        0.5,
+        2.0,
+        5.5
+      ],
+      "max": [
+        7.5,
+        2.5,
+        6.0
+      ],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "lamp_warm",
+      "min": [
+        1.5,
+        2.0,
+        1.5
+      ],
+      "max": [
+        2.5,
+        2.5,
+        2.0
+      ],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_green",
+      "min": [
+        3.5,
+        2.0,
+        3.0
+      ],
+      "max": [
+        4.5,
+        2.5,
+        3.5
+      ],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_blue",
+      "min": [
+        6.5,
+        2.0,
+        4.5
+      ],
+      "max": [
+        7.5,
+        2.5,
+        5.0
+      ],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "lamp_alcove",
+      "min": [
+        9.5,
+        2.0,
+        2.5
+      ],
+      "max": [
+        10.5,
+        2.5,
+        3.0
+      ],
+      "material": "painted_metal",
+      "collide": false
+    }
+  ],
+  "lights": [
+    {
+      "id": "warm_tungsten",
+      "pos": [
+        2.0,
+        1.9,
+        1.75
+      ],
+      "color": [
+        1.0,
+        0.63,
+        0.32
+      ],
+      "radius": 7.5,
+      "intensity": 2.6
+    },
+    {
+      "id": "sickly_green",
+      "pos": [
+        4.0,
+        1.9,
+        3.25
+      ],
+      "color": [
+        0.44,
+        0.98,
+        0.36
+      ],
+      "radius": 6.0,
+      "intensity": 1.9
+    },
+    {
+      "id": "cold_blue",
+      "pos": [
+        7.0,
+        1.9,
+        4.75
+      ],
+      "color": [
+        0.26,
+        0.46,
+        1.0
+      ],
+      "radius": 7.0,
+      "intensity": 2.5
+    },
+    {
+      "id": "alcove_warm",
+      "pos": [
+        10.0,
+        1.9,
+        2.75
+      ],
+      "color": [
+        1.0,
+        0.74,
+        0.44
+      ],
+      "radius": 4.5,
+      "intensity": 2.0
+    }
+  ],
+  "views": [
+    {
+      "name": "lit_doorway",
+      "pos": [
+        5.0,
+        1.6,
+        3.7
+      ],
+      "yaw": 78.16,
+      "pitch": -10.73,
+      "flashlight": true,
+      "ui": "none"
+    },
+    {
+      "name": "lit_doorway_off",
+      "pos": [
+        5.0,
+        1.6,
+        3.7
+      ],
+      "yaw": 78.16,
+      "pitch": -10.73,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "mixed_light",
+      "pos": [
+        1.3,
+        1.6,
+        5.2
+      ],
+      "yaw": 57.62,
+      "pitch": -4.71,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "joints",
+      "pos": [
+        0.95,
+        1.45,
+        0.95
+      ],
+      "yaw": -45.0,
+      "pitch": -18.0,
+      "flashlight": true,
+      "ui": "none"
+    }
+  ]
+}

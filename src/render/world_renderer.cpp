@@ -1,0 +1,399 @@
+#include "render/world_renderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace sb {
+namespace {
+
+constexpr float kNearPlane = 0.01f;
+constexpr float kFarPlane = 1000.0f;  // matches raylib's default cull distance
+// DrawMesh reads this many MaterialMap entries (MAX_MATERIAL_MAPS in rmodels.c).
+constexpr int kMaterialMapCount = 12;
+
+Matrix matrix_identity() {
+    Matrix m{};
+    m.m0 = 1.0f;
+    m.m5 = 1.0f;
+    m.m10 = 1.0f;
+    m.m15 = 1.0f;
+    return m;
+}
+
+Matrix matrix_translate(float x, float y, float z) {
+    Matrix m = matrix_identity();
+    m.m12 = x;
+    m.m13 = y;
+    m.m14 = z;
+    return m;
+}
+
+std::string join_path(const std::string& root, const std::string& name) {
+    if (root.empty()) return name;
+    if (root.back() == '/') return root + name;
+    return root + "/" + name;
+}
+
+float dot3(float ax, float ay, float az, float bx, float by, float bz) {
+    return ax * bx + ay * by + az * bz;
+}
+
+void unload_shader_safe(Shader& shader) {
+    if (shader.locs == nullptr) {
+        shader = Shader{};
+        return;
+    }
+    if (shader.id > 0) {
+        UnloadShader(shader);
+    } else {
+        MemFree(shader.locs);  // LoadShader allocates locs even when compilation fails
+    }
+    shader = Shader{};
+}
+
+bool load_shader_pair(const std::string& vs_path, const std::string& fs_path, Shader& out, std::string& error) {
+    out = Shader{};
+    Shader loaded = LoadShader(vs_path.c_str(), fs_path.c_str());
+    if (!IsShaderValid(loaded)) {
+        error = "could not compile shader " + vs_path + " + " + fs_path;
+        unload_shader_safe(loaded);
+        return false;
+    }
+    out = loaded;
+    return true;
+}
+
+bool upload_fullscreen_quad(Mesh& quad, std::string& error) {
+    quad = Mesh{};
+    quad.vertexCount = 4;
+    quad.triangleCount = 2;
+    quad.vertices = static_cast<float*>(MemAlloc(4u * 3u * sizeof(float)));
+    quad.texcoords = static_cast<float*>(MemAlloc(4u * 2u * sizeof(float)));
+    quad.indices = static_cast<unsigned short*>(MemAlloc(6u * sizeof(unsigned short)));
+    if (quad.vertices == nullptr || quad.texcoords == nullptr || quad.indices == nullptr) {
+        MemFree(quad.vertices);
+        MemFree(quad.texcoords);
+        MemFree(quad.indices);
+        quad = Mesh{};
+        error = "out of memory while building the fullscreen quad";
+        return false;
+    }
+    const float positions[4][3] = {{-1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 0.0f}};
+    const float uvs[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
+    const unsigned short indices[6] = {0, 1, 2, 0, 2, 3};
+    for (int i = 0; i < 4; ++i) {
+        std::memcpy(quad.vertices + i * 3, positions[i], 3u * sizeof(float));
+        std::memcpy(quad.texcoords + i * 2, uvs[i], 2u * sizeof(float));
+    }
+    std::memcpy(quad.indices, indices, sizeof(indices));
+    UploadMesh(&quad, false);
+    if (quad.vaoId == 0 || quad.vboId == nullptr) {
+        MemFree(quad.vertices);
+        MemFree(quad.texcoords);
+        MemFree(quad.indices);
+        MemFree(quad.vboId);
+        quad = Mesh{};
+        error = "GPU upload of the fullscreen quad failed";
+        return false;
+    }
+    return true;
+}
+
+Color color_from_floats(const float rgb[3]) {
+    Color color{};
+    color.r = static_cast<unsigned char>(std::lround(std::min(1.0f, std::max(0.0f, rgb[0])) * 255.0f));
+    color.g = static_cast<unsigned char>(std::lround(std::min(1.0f, std::max(0.0f, rgb[1])) * 255.0f));
+    color.b = static_cast<unsigned char>(std::lround(std::min(1.0f, std::max(0.0f, rgb[2])) * 255.0f));
+    color.a = 255;
+    return color;
+}
+
+void draw_indexed(WorldRenderer& renderer, const Mesh& mesh, const Texture2D& texture, Matrix transform,
+                  FrameStats& stats) {
+    MaterialMap maps[kMaterialMapCount] = {};
+    maps[MATERIAL_MAP_DIFFUSE].texture = texture;
+    maps[MATERIAL_MAP_DIFFUSE].color = WHITE;
+    Material material{};
+    material.shader = renderer.world_shader;
+    material.maps = maps;
+    DrawMesh(mesh, material, transform);
+    ++stats.draw_calls;
+    stats.triangles += mesh.triangleCount;
+}
+
+void draw_fullscreen(const WorldRenderer& renderer, const Shader& shader, const Texture2D& texture, FrameStats& stats) {
+    MaterialMap maps[kMaterialMapCount] = {};
+    maps[MATERIAL_MAP_DIFFUSE].texture = texture;
+    maps[MATERIAL_MAP_DIFFUSE].color = WHITE;
+    Material material{};
+    material.shader = shader;
+    material.maps = maps;
+    DrawMesh(renderer.quad, material, matrix_identity());
+    ++stats.draw_calls;
+}
+
+// Conservative bounding-sphere test against the camera frustum and fog end.
+bool sphere_visible(const float center[3], float radius, const Vec3& cam, const CameraBasis& basis,
+                    float tan_half_y, float aspect, float fog_end) {
+    const float px = center[0] - cam.x;
+    const float py = center[1] - cam.y;
+    const float pz = center[2] - cam.z;
+    const float z = dot3(px, py, pz, basis.forward.x, basis.forward.y, basis.forward.z);
+    if (z + radius < kNearPlane) return false;
+    if (z - radius > kFarPlane) return false;
+    if (z - radius > fog_end) return false;
+
+    const float x = dot3(px, py, pz, basis.right.x, basis.right.y, basis.right.z);
+    const float y = dot3(px, py, pz, basis.up.x, basis.up.y, basis.up.z);
+    const float tan_x = tan_half_y * aspect;
+    const float inv_x = 1.0f / std::sqrt(1.0f + tan_x * tan_x);
+    if ((x + z * tan_x) * inv_x < -radius) return false;
+    if ((-x + z * tan_x) * inv_x < -radius) return false;
+    const float inv_y = 1.0f / std::sqrt(1.0f + tan_half_y * tan_half_y);
+    if ((y + z * tan_half_y) * inv_y < -radius) return false;
+    if ((-y + z * tan_half_y) * inv_y < -radius) return false;
+
+    const float distance = std::sqrt(px * px + py * py + pz * pz);
+    if (distance - radius > fog_end) return false;
+    return true;
+}
+
+}  // namespace
+
+bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const std::string& shaders_root,
+                   std::string& error) {
+    renderer = WorldRenderer{};
+    error.clear();
+    if (window_w <= 0 || window_h <= 0) {
+        error = "window size must be positive";
+        return false;
+    }
+
+    renderer.window_w = window_w;
+    renderer.window_h = window_h;
+    renderer.scale = std::max(1, window_h / 216);
+    renderer.internal_w = window_w / renderer.scale;
+    renderer.internal_h = window_h / renderer.scale;
+    renderer.offset_x = (window_w - renderer.internal_w * renderer.scale) / 2;
+    renderer.offset_y = (window_h - renderer.internal_h * renderer.scale) / 2;
+    if (renderer.internal_w <= 0 || renderer.internal_h <= 0) {
+        error = "window is too small for an internal frame";
+        return false;
+    }
+
+    if (!load_shader_pair(join_path(shaders_root, "world.vert"), join_path(shaders_root, "world.frag"),
+                          renderer.world_shader, error) ||
+        !load_shader_pair(join_path(shaders_root, "fullscreen.vert"), join_path(shaders_root, "post.frag"),
+                          renderer.post_shader, error) ||
+        !load_shader_pair(join_path(shaders_root, "fullscreen.vert"), join_path(shaders_root, "blit.frag"),
+                          renderer.blit_shader, error)) {
+        renderer_shutdown(renderer);
+        return false;
+    }
+
+    renderer.loc_internal_size = GetShaderLocation(renderer.world_shader, "internalSize");
+    renderer.loc_snap_amount = GetShaderLocation(renderer.world_shader, "snapAmount");
+    renderer.loc_snap_coarseness = GetShaderLocation(renderer.world_shader, "snapCoarseness");
+    renderer.loc_camera_pos = GetShaderLocation(renderer.world_shader, "cameraPos");
+    renderer.loc_flashlight_dir = GetShaderLocation(renderer.world_shader, "flashlightDir");
+    renderer.loc_flashlight_color = GetShaderLocation(renderer.world_shader, "flashlightColor");
+    renderer.loc_flashlight_intensity = GetShaderLocation(renderer.world_shader, "flashlightIntensity");
+    renderer.loc_flashlight_on = GetShaderLocation(renderer.world_shader, "flashlightOn");
+    renderer.loc_flashlight_range = GetShaderLocation(renderer.world_shader, "flashlightRange");
+    renderer.loc_flashlight_inner = GetShaderLocation(renderer.world_shader, "flashlightInnerCos");
+    renderer.loc_flashlight_outer = GetShaderLocation(renderer.world_shader, "flashlightOuterCos");
+    renderer.loc_fog_color = GetShaderLocation(renderer.world_shader, "fogColor");
+    renderer.loc_fog_start = GetShaderLocation(renderer.world_shader, "fogStart");
+    renderer.loc_fog_end = GetShaderLocation(renderer.world_shader, "fogEnd");
+    renderer.loc_affine_amount = GetShaderLocation(renderer.world_shader, "affineAmount");
+    renderer.loc_tint = GetShaderLocation(renderer.world_shader, "tint");
+
+    renderer.post_loc_resolution = GetShaderLocation(renderer.post_shader, "resolution");
+    renderer.post_loc_brightness = GetShaderLocation(renderer.post_shader, "brightness");
+    renderer.post_loc_gamma = GetShaderLocation(renderer.post_shader, "gamma");
+    renderer.post_loc_quantize = GetShaderLocation(renderer.post_shader, "quantizeAmount");
+    renderer.post_loc_vignette = GetShaderLocation(renderer.post_shader, "vignetteAmount");
+
+    renderer.scene_target =
+        LoadRenderTextureEx(renderer.internal_w, renderer.internal_h, PIXELFORMAT_UNCOMPRESSED_R32G32B32A32);
+    if (renderer.scene_target.id == 0 || renderer.scene_target.texture.id == 0 ||
+        !rlFramebufferComplete(renderer.scene_target.id)) {
+        error = "float scene render target is not supported by this OpenGL driver";
+        renderer_shutdown(renderer);
+        return false;
+    }
+    renderer.post_target =
+        LoadRenderTextureEx(renderer.internal_w, renderer.internal_h, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    if (renderer.post_target.id == 0 || renderer.post_target.texture.id == 0 ||
+        !rlFramebufferComplete(renderer.post_target.id)) {
+        error = "post render target could not be created";
+        renderer_shutdown(renderer);
+        return false;
+    }
+    SetTextureFilter(renderer.scene_target.texture, TEXTURE_FILTER_POINT);
+    SetTextureWrap(renderer.scene_target.texture, TEXTURE_WRAP_CLAMP);
+    SetTextureFilter(renderer.post_target.texture, TEXTURE_FILTER_POINT);
+    SetTextureWrap(renderer.post_target.texture, TEXTURE_WRAP_CLAMP);
+
+    if (!upload_fullscreen_quad(renderer.quad, error)) {
+        renderer_shutdown(renderer);
+        return false;
+    }
+    renderer.quad_uploaded = true;
+    return true;
+}
+
+void renderer_shutdown(WorldRenderer& renderer) {
+    if (renderer.quad_uploaded) {
+        UnloadMesh(renderer.quad);
+    }
+    renderer.quad = Mesh{};
+    renderer.quad_uploaded = false;
+
+    if (renderer.scene_target.texture.id != 0 || renderer.scene_target.id != 0) {
+        UnloadRenderTexture(renderer.scene_target);
+    }
+    if (renderer.post_target.texture.id != 0 || renderer.post_target.id != 0) {
+        UnloadRenderTexture(renderer.post_target);
+    }
+    renderer.scene_target = RenderTexture2D{};
+    renderer.post_target = RenderTexture2D{};
+    unload_shader_safe(renderer.world_shader);
+    unload_shader_safe(renderer.post_shader);
+    unload_shader_safe(renderer.blit_shader);
+}
+
+bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
+                   const RenderSettings& settings, const char* screenshot_path, FrameStats& stats,
+                   std::string& error) {
+    stats = FrameStats{};
+    error.clear();
+
+    const CameraBasis basis = camera_basis(camera.yaw_degrees, camera.pitch_degrees);
+    const float tan_half_y = std::tan(settings.fov_y_degrees * 0.5f * 3.14159265358979323846f / 180.0f);
+    const float aspect = static_cast<float>(renderer.internal_w) / static_cast<float>(renderer.internal_h);
+
+    Camera3D raylib_camera{};
+    raylib_camera.position = Vector3{camera.pos.x, camera.pos.y, camera.pos.z};
+    raylib_camera.target =
+        Vector3{camera.pos.x + basis.forward.x, camera.pos.y + basis.forward.y, camera.pos.z + basis.forward.z};
+    raylib_camera.up = Vector3{basis.up.x, basis.up.y, basis.up.z};
+    raylib_camera.fovy = settings.fov_y_degrees;
+    raylib_camera.projection = CAMERA_PERSPECTIVE;
+
+    BeginDrawing();
+    ClearBackground(BLACK);
+
+    // ---- Scene pass into the float internal target ----
+    BeginTextureMode(renderer.scene_target);
+    ClearBackground(color_from_floats(map.fog_color));
+    BeginMode3D(raylib_camera);
+    rlDisableBackfaceCulling();
+    rlEnableDepthTest();
+
+    float internal_size[2] = {static_cast<float>(renderer.internal_w), static_cast<float>(renderer.internal_h)};
+    float camera_pos[3] = {camera.pos.x, camera.pos.y, camera.pos.z};
+    float flashlight_dir[3] = {basis.forward.x, basis.forward.y, basis.forward.z};
+    float flashlight_color[3] = {settings.flashlight_color[0], settings.flashlight_color[1],
+                                 settings.flashlight_color[2]};
+    float flashlight_on = camera.flashlight ? 1.0f : 0.0f;
+    float fog_color[3] = {map.fog_color[0], map.fog_color[1], map.fog_color[2]};
+    float fog_start = map.fog_start;
+    float fog_end = map.fog_end;
+    float static_tint[3] = {1.0f, 1.0f, 1.0f};
+
+    SetShaderValue(renderer.world_shader, renderer.loc_internal_size, internal_size, SHADER_UNIFORM_VEC2);
+    SetShaderValue(renderer.world_shader, renderer.loc_snap_amount, &settings.vertex_snap_amount, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_snap_coarseness, &settings.vertex_snap_coarseness,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_camera_pos, camera_pos, SHADER_UNIFORM_VEC3);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_dir, flashlight_dir, SHADER_UNIFORM_VEC3);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_color, flashlight_color, SHADER_UNIFORM_VEC3);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_intensity, &settings.flashlight_intensity,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_on, &flashlight_on, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_range, &settings.flashlight_range,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_inner, &settings.flashlight_inner_cos,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_flashlight_outer, &settings.flashlight_outer_cos,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_fog_color, fog_color, SHADER_UNIFORM_VEC3);
+    SetShaderValue(renderer.world_shader, renderer.loc_fog_start, &fog_start, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_fog_end, &fog_end, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_affine_amount, &settings.affine_amount, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.world_shader, renderer.loc_tint, static_tint, SHADER_UNIFORM_VEC3);
+
+    for (const GpuChunk& chunk : scene.chunks) {
+        const float center[3] = {(chunk.bounds_min[0] + chunk.bounds_max[0]) * 0.5f,
+                                 (chunk.bounds_min[1] + chunk.bounds_max[1]) * 0.5f,
+                                 (chunk.bounds_min[2] + chunk.bounds_max[2]) * 0.5f};
+        const float dx = chunk.bounds_max[0] - chunk.bounds_min[0];
+        const float dy = chunk.bounds_max[1] - chunk.bounds_min[1];
+        const float dz = chunk.bounds_max[2] - chunk.bounds_min[2];
+        const float radius = 0.5f * std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (!sphere_visible(center, radius, camera.pos, basis, tan_half_y, aspect, map.fog_end)) {
+            ++stats.chunks_culled;
+            continue;
+        }
+        ++stats.chunks_drawn;
+        for (const GpuPart& part : chunk.parts) {
+            draw_indexed(renderer, scene.meshes[static_cast<std::size_t>(part.mesh_index)],
+                         scene.textures[static_cast<std::size_t>(part.texture_index)].texture, matrix_identity(),
+                         stats);
+        }
+    }
+
+    for (const GpuDoor& door : scene.doors) {
+        float tint[3] = {door.tint[0], door.tint[1], door.tint[2]};
+        SetShaderValue(renderer.world_shader, renderer.loc_tint, tint, SHADER_UNIFORM_VEC3);
+        const Matrix transform = matrix_translate(door.closed_pos[0], door.closed_pos[1], door.closed_pos[2]);
+        for (const GpuPart& part : door.parts) {
+            draw_indexed(renderer, scene.meshes[static_cast<std::size_t>(part.mesh_index)],
+                         scene.textures[static_cast<std::size_t>(part.texture_index)].texture, transform, stats);
+        }
+    }
+
+    EndMode3D();
+    EndTextureMode();
+
+    // ---- Post pass at internal resolution ----
+    rlDisableDepthTest();
+    rlDisableBackfaceCulling();
+    BeginTextureMode(renderer.post_target);
+    ClearBackground(BLACK);
+    float resolution[2] = {static_cast<float>(renderer.internal_w), static_cast<float>(renderer.internal_h)};
+    SetShaderValue(renderer.post_shader, renderer.post_loc_resolution, resolution, SHADER_UNIFORM_VEC2);
+    SetShaderValue(renderer.post_shader, renderer.post_loc_brightness, &settings.brightness, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.post_shader, renderer.post_loc_gamma, &settings.gamma, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.post_shader, renderer.post_loc_quantize, &settings.quantize_amount,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(renderer.post_shader, renderer.post_loc_vignette, &settings.vignette_amount,
+                   SHADER_UNIFORM_FLOAT);
+    draw_fullscreen(renderer, renderer.post_shader, renderer.scene_target.texture, stats);
+    EndTextureMode();
+
+    // ---- Integer nearest upscale to the window, black around the leftover edge ----
+    rlDisableDepthTest();
+    rlViewport(renderer.offset_x, renderer.offset_y, renderer.internal_w * renderer.scale,
+               renderer.internal_h * renderer.scale);
+    draw_fullscreen(renderer, renderer.blit_shader, renderer.post_target.texture, stats);
+    rlViewport(0, 0, renderer.window_w, renderer.window_h);
+
+    bool saved = true;
+    if (screenshot_path != nullptr) {
+        rlDrawRenderBatchActive();
+        Image image = LoadImageFromScreen();
+        saved = IsImageValid(image) && ExportImage(image, screenshot_path);
+        UnloadImage(image);
+    }
+    EndDrawing();
+    if (!saved) {
+        error = std::string("could not write ") + screenshot_path;
+        return false;
+    }
+    return true;
+}
+
+}  // namespace sb

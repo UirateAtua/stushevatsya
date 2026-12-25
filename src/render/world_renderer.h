@@ -1,0 +1,100 @@
+#pragma once
+
+#include <string>
+
+#include "assets/gpu_scene.h"
+#include "assets/map.h"
+#include "core/camera.h"
+#include "raylib.h"
+#include "rlgl.h"
+
+namespace sb {
+
+// Tunables for the look. Gate 1 uses fixed defaults; settings UI arrives later.
+struct RenderSettings {
+    float fov_y_degrees = 70.0f;
+    float vertex_snap_amount = 1.0f;
+    float vertex_snap_coarseness = 1.0f;
+    float affine_amount = 0.0f;
+    float brightness = 1.0f;
+    float gamma = 1.0f;
+    float quantize_amount = 1.0f;
+    float vignette_amount = 0.0f;
+    float flashlight_color[3] = {1.0f, 0.95f, 0.82f};
+    float flashlight_intensity = 2.6f;
+    float flashlight_range = 8.0f;  // must stay below the map's fog end
+    float flashlight_inner_cos = 0.975f;
+    float flashlight_outer_cos = 0.92f;
+};
+
+struct FrameCamera {
+    Vec3 pos;
+    float yaw_degrees = 0.0f;
+    float pitch_degrees = 0.0f;
+    bool flashlight = false;
+};
+
+// Per-frame counters. Draw calls include scene meshes, the post pass and the
+// final blit; triangles are world geometry only.
+struct FrameStats {
+    int draw_calls = 0;
+    int triangles = 0;
+    int chunks_drawn = 0;
+    int chunks_culled = 0;
+};
+
+struct WorldRenderer {
+    int window_w = 0;
+    int window_h = 0;
+    int scale = 1;
+    int internal_w = 0;
+    int internal_h = 0;
+    int offset_x = 0;
+    int offset_y = 0;
+
+    Shader world_shader{};
+    Shader post_shader{};
+    Shader blit_shader{};
+
+    int loc_internal_size = -1;
+    int loc_snap_amount = -1;
+    int loc_snap_coarseness = -1;
+    int loc_camera_pos = -1;
+    int loc_flashlight_dir = -1;
+    int loc_flashlight_color = -1;
+    int loc_flashlight_intensity = -1;
+    int loc_flashlight_on = -1;
+    int loc_flashlight_range = -1;
+    int loc_flashlight_inner = -1;
+    int loc_flashlight_outer = -1;
+    int loc_fog_color = -1;
+    int loc_fog_start = -1;
+    int loc_fog_end = -1;
+    int loc_affine_amount = -1;
+    int loc_tint = -1;
+
+    int post_loc_resolution = -1;
+    int post_loc_brightness = -1;
+    int post_loc_gamma = -1;
+    int post_loc_quantize = -1;
+    int post_loc_vignette = -1;
+
+    RenderTexture2D scene_target{};
+    RenderTexture2D post_target{};
+    Mesh quad{};
+    bool quad_uploaded = false;
+};
+
+// `shaders_root` is the directory holding world.vert, world.frag, etc.
+bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const std::string& shaders_root,
+                   std::string& error);
+void renderer_shutdown(WorldRenderer& renderer);
+
+// Draws one complete frame. If `screenshot_path` is not null the finished
+// window image is saved as a PNG before the buffers swap. Returns false and
+// fills `error` only if the screenshot could not be saved.
+bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
+                   const RenderSettings& settings, const char* screenshot_path, FrameStats& stats,
+                   std::string& error);
+
+}  // namespace sb

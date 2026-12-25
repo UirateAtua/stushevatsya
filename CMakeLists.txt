@@ -13,7 +13,6 @@ endif()
 
 option(SB_BUILD_GAME "Build the game window (needs X11/OpenGL headers on Linux)" ON)
 option(SB_SANITIZE "Instrument our code with AddressSanitizer and UBSan" OFF)
-set(SB_GAME_TITLE "SIGNAL BELOW" CACHE STRING "Window title")
 
 # Flags for our code only. third_party is never compiled with these.
 add_library(sb_flags INTERFACE)
@@ -32,11 +31,38 @@ if(SB_SANITIZE)
     target_link_options(sb_flags INTERFACE -fsanitize=address,undefined)
 endif()
 
+# Vendored cJSON, behind our own loader in src/assets/json.*.
+add_library(cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(cjson PUBLIC third_party/cjson)
+
 # Everything here must build without raylib.
 add_library(game_core STATIC
-    src/core/launch_options.cpp)
+    src/core/launch_options.cpp
+    src/core/camera.cpp
+    src/assets/json.cpp
+    src/assets/cmesh.cpp
+    src/assets/map.cpp)
 target_include_directories(game_core PUBLIC src)
-target_link_libraries(game_core PUBLIC sb_flags)
+target_link_libraries(game_core PUBLIC sb_flags PRIVATE cjson)
+
+# `cmake --build ... --target cook` regenerates textures and cooked maps.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    file(GLOB SB_LEVEL_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/levels_src/*.json")
+    set(SB_COOK_COMMANDS
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_textures.py"
+                --out "${CMAKE_SOURCE_DIR}/assets/textures")
+    foreach(level IN LISTS SB_LEVEL_SOURCES)
+        list(APPEND SB_COOK_COMMANDS
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cook_level.py"
+                    --level "${level}" --out "${CMAKE_SOURCE_DIR}/assets")
+    endforeach()
+    add_custom_target(cook ${SB_COOK_COMMANDS}
+        COMMENT "Cooking textures and levels into assets/"
+        VERBATIM)
+else()
+    message(STATUS "Python 3 not found: the 'cook' target is not available")
+endif()
 
 # Makes the process use UTF-8 for narrow file paths on Windows.
 function(sb_use_utf8 target)
@@ -52,13 +78,24 @@ if(SB_BUILD_GAME)
     add_executable(signal_below
         src/main.cpp
         src/platform/window.cpp
-        src/render/frame.cpp)
+        src/platform/input.cpp
+        src/platform/paths.cpp
+        src/assets/gpu_scene.cpp
+        src/render/world_renderer.cpp)
     target_link_libraries(signal_below PRIVATE game_core raylib)
-    target_compile_definitions(signal_below PRIVATE SB_GAME_TITLE="${SB_GAME_TITLE}")
     sb_use_utf8(signal_below)
 endif()
 
 enable_testing()
+
+# The Python checkers test their own ability to fail, when Python is present.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME check_assets_self_test
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_assets.py" --self-test)
+    add_test(NAME check_views_self_test
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_views.py" --self-test)
+endif()
+
 add_executable(unit_tests
     tests/test_main.cpp)
 target_link_libraries(unit_tests PRIVATE game_core)

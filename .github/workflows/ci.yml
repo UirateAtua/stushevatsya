@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake --preset windows-x64
+      - name: Build Debug
+        run: cmake --build --preset windows-debug --parallel
+      - name: Test Debug
+        run: ctest --preset windows-debug
+      - name: Build Release
+        run: cmake --build --preset windows-release --parallel
+      - name: Test Release
+        run: ctest --preset windows-release
+      - name: Check the game starts (no rendering, runner has no GPU)
+        run: build\windows-x64\bin\Release\signal_below.exe --help
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p package
+          cp build/windows-x64/bin/Release/signal_below.exe LICENSES.md package/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signal-below-windows-x64
+          path: package/
+          retention-days: 14
+
+  linux-test:
+    name: Linux sanitizers and render check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libgl1-mesa-dev libgl1-mesa-dri xvfb xauth
+      - name: Configure
+        run: cmake --preset linux-debug
+      - name: Build
+        run: cmake --build --preset linux-debug
+      - name: Test
+        run: ctest --preset linux-debug
+      - name: Render check
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          # Mesa and X11 keep allocations until exit; unit tests still check leaks.
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \
+            --screenshot out/clear.png --exit-after 10 2>&1 | tee out/render.log
+          python3 tools/check_screenshot.py out/clear.png --size 1280x720 --color 26,38,36
+          # The checker must be able to fail.
+          if python3 tools/check_screenshot.py out/clear.png --size 1280x720 --color 255,0,255; then
+            echo "checker accepted the wrong colour"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-render-check
+          path: out/
+          retention-days: 14
+
+  linux-release:
+    name: Linux release (Steam Runtime 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake --preset linux-release
+      - name: Build
+        run: cmake --build --preset linux-release
+      - name: Test
+        run: ctest --preset linux-release
+      - name: Package
+        run: |
+          ./build/linux-release/bin/signal_below --help
+          echo "Newest glibc symbol needed:"
+          objdump -T build/linux-release/bin/signal_below | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1
+          mkdir -p package
+          cp build/linux-release/bin/signal_below LICENSES.md package/
+          tar -czf signal-below-linux-x64.tar.gz -C package .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signal-below-linux-x64
+          path: signal-below-linux-x64.tar.gz
+          retention-days: 14

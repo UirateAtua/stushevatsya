@@ -54,3 +54,41 @@ Small implementation choices and why. Locked design rules live in `docs/SPEC.md`
   on/off pairs, also with `--self-test`. Both self-tests run under ctest when Python is
   found. The C++ unit tests cover path syntax in the map validator; the Python tool covers
   the filesystem case check.
+- 2026-12-25: Gate 2 fixed step uses a 60 Hz accumulator, clamps each frame delta to 0.25 s
+  (at most 15 ticks per frame), and interpolates player position between the previous and
+  current tick. Mouse look applies every rendered frame; button edges are latched until a
+  tick consumes them so frames without a tick never drop `E` or `F`.
+- 2026-12-25: Player config: 0.6 x 0.6 m footprint, 1.75 m tall, eye 1.60 m, walk 2.2 m/s,
+  Shift 2.8 m/s, 0.001 m skin width. At 2.8 m/s a tick moves 0.047 m, below half the
+  thinnest collider (the 0.1 m door, half = 0.05 m); `game_start` rejects a config that
+  breaks this. Collision resolves X then Z against all static and current door boxes in
+  XZ; Y is ignored because the world has one floor and no low/high passages.
+- 2026-12-25: Sliding doors use `DoorState.progress` from 0 (closed_pos) to 1 (open_pos)
+  and move their local box with the same interpolation. Opening/closing speed comes from
+  the map. A closing door whose next position overlaps the player stops and flips back to
+  opening. Render positions interpolate previous to current progress.
+- 2026-12-25: AABB raycasts use the slab test. An origin inside a box returns the exit
+  face and its outward normal. `RayHit.collider_id` is the static collider index in map
+  order, then `static_count + door_index` for doors; `door_index` is -1 for static hits.
+  When a door and a wall are hit at nearly the same distance (`1e-4` m), the door wins so
+  the open `alcove_door`, whose box sits inside the wall pocket, stays interactable.
+- 2026-12-25: Reload rebuilds the world from the runtime map, resets doors closed, keeps
+  the player position if it is free (else spawn), and preserves yaw, pitch, flashlight,
+  RNG state and tick count. `Reload` is exercised by the smoke test; the F5 key binding
+  arrives with the Gate 3 debug keys.
+- 2026-12-25: Gameplay RNG is a small SplitMix64 generator seeded through `--seed`; future
+  gameplay randomness will share that one `Rng` in `GameState`. The headless smoke test
+  runs exactly N fixed ticks with no wall-clock sleeps and prints the normal `--stats`
+  JSON line (plus `errors` and `collider_count`). `--smoke-test` implies headless;
+  `--headless` without `--smoke-test` requires `--exit-after`.
+- 2026-12-25: `tools/check_smoke.py` runs the valid smoke test, then writes a temporary
+  fixture from the cooked relay map with `wall_0` removed and requires that run to exit
+  nonzero with a parse-free `errors > 0` stats line. CTest runs the valid smoke test with
+  skip code 77 when `assets/` is not cooked yet; CI runs the full check after cooking on
+  both Windows and Linux.
+- 2026-12-25: The window asks for vsync instead of a hard 60 fps cap so the fixed
+  accumulator and interpolation are actually exercised on faster displays. `--noaudio` is
+  parsed and stored now; Gate 2 has no audio device calls yet.
+- 2026-12-25: `F2` draws static colliders green, door boxes yellow and the player box cyan
+  with depth testing off in raylib's default shader so they stay visible through geometry.
+  The debug pass is not counted in `--stats` draw calls or triangles.

@@ -4,9 +4,10 @@ Read `docs/SPEC.md` in full before changing code. It is the design contract; if 
 summary and the spec disagree, the spec wins.
 
 ## Current state
-Gate 1 (the look): one cooked room, procedural textures, baked vertex light, `.cmesh`
-loader, world shader (flashlight, fog, snap, affine hook), post pass, free-fly camera,
-views and `--stats`. Next is Gate 2 (player, collision, doors, smoke test).
+Gate 2 (play): Gate 1 look plus `PlayerInput`, fixed 60 Hz simulation with render
+interpolation, 2D XZ player collision, raycasts, sliding doors, `F2` collider boxes,
+`--headless` and the scripted smoke test with its must-fail fixture. Next is Gate 3
+(sandbox, audio, pause menu, settings, F1/F4/F5).
 
 ## Working rules
 - One gate per session: pass it, commit, report, stop.

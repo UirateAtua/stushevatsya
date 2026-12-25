@@ -1,0 +1,27 @@
+#pragma once
+
+namespace sb {
+
+// Platform-independent input seam. The platform layer (or a scripted test)
+// fills this; the game only reads this struct.
+struct PlayerInput {
+    float move_forward = 0.0f;  // -1 back .. +1 forward, relative to yaw
+    float move_right = 0.0f;    // -1 left .. +1 right, relative to yaw
+    float look_dx = 0.0f;       // mouse delta in pixels, applied every rendered frame
+    float look_dy = 0.0f;
+    bool faster = false;        // Shift
+    bool interact = false;      // E press event, latched until a tick consumes it
+    bool flashlight = false;    // F or right mouse press event, latched until a tick consumes it
+};
+
+// Button edge presses are held until a simulation tick consumes them, so frames
+// with no tick (144 Hz output) never drop a press.
+struct ButtonLatch {
+    bool interact = false;
+    bool flashlight = false;
+};
+
+void latch_buttons(ButtonLatch& latch, const PlayerInput& frame_input);
+void consume_buttons(ButtonLatch& latch, PlayerInput& tick_input);
+
+}  // namespace sb

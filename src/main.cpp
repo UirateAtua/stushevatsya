@@ -1,14 +1,19 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "assets/gpu_scene.h"
 #include "assets/map.h"
-#include "core/camera.h"
+#include "core/fixed_step.h"
 #include "core/launch_options.h"
+#include "game/game.h"
+#include "game/input.h"
+#include "game/smoke.h"
 #include "platform/input.h"
 #include "platform/paths.h"
 #include "platform/window.h"
@@ -20,10 +25,6 @@ namespace {
 
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
-constexpr float kEyeHeight = 1.60f;  // matches the planned player eye height
-constexpr float kFreeFlySpeed = 3.0f;
-constexpr float kFreeFlyFastSpeed = 8.0f;
-constexpr float kLookDegreesPerPixel = 0.12f;
 
 struct RunStats {
     int frames = 0;
@@ -88,7 +89,50 @@ int report_error(RunStats& stats, const std::string& message) {
     return 1;
 }
 
-int run(const sb::LaunchOptions& options, RunStats& stats) {
+bool resolve_map_path(const sb::LaunchOptions& options, std::string& map_path, std::string& error) {
+    if (!options.map_path.empty()) {
+        map_path = options.map_path;
+        return true;
+    }
+    std::string data_root;
+    if (!sb::find_data_root(data_root, error)) return false;
+    map_path = data_root + "assets/maps/relay/map.json";
+    return true;
+}
+
+int run_headless(const sb::LaunchOptions& options, RunStats& stats) {
+    using Clock = std::chrono::steady_clock;
+    const auto load_start = Clock::now();
+    std::string error;
+    std::string map_path;
+    if (!resolve_map_path(options, map_path, error)) return report_error(stats, error);
+
+    const sb::GameConfig config;
+    if (options.smoke_test_ticks > 0) {
+        int collider_count = 0;
+        const bool ok = sb::smoke_test_run(map_path, options.smoke_test_ticks, options.seed, config, collider_count,
+                                           error);
+        stats.collider_count = collider_count;
+        stats.load_ms = std::chrono::duration<double, std::milli>(Clock::now() - load_start).count();
+        if (!ok) return report_error(stats, error);
+        return 0;
+    }
+
+    sb::RuntimeMap map;
+    if (!sb::load_runtime_map(map_path, map, error)) return report_error(stats, map_path + ": " + error);
+    sb::GameState game;
+    if (!sb::game_start(game, map, options.seed, config, error)) return report_error(stats, error);
+    stats.collider_count = static_cast<int>(game.map.colliders.size());
+    stats.load_ms = std::chrono::duration<double, std::milli>(Clock::now() - load_start).count();
+
+    const sb::PlayerInput idle;
+    for (int tick = 0; tick < options.exit_after; ++tick) {
+        sb::game_tick(game, idle, config);
+    }
+    return 0;
+}
+
+int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     using Clock = std::chrono::steady_clock;
     const auto load_start = Clock::now();
 
@@ -100,24 +144,28 @@ int run(const sb::LaunchOptions& options, RunStats& stats) {
     const std::string map_path =
         options.map_path.empty() ? assets_root + "maps/relay/map.json" : options.map_path;
 
-    sb::RuntimeMap map;
-    if (!sb::load_runtime_map(map_path, map, error)) return report_error(stats, map_path + ": " + error);
-    stats.collider_count = static_cast<int>(map.colliders.size());
+    sb::RuntimeMap loaded_map;
+    if (!sb::load_runtime_map(map_path, loaded_map, error)) return report_error(stats, map_path + ": " + error);
+
+    const sb::GameConfig config;
+    sb::GameState game;
+    if (!sb::game_start(game, loaded_map, options.seed, config, error)) return report_error(stats, error);
+    stats.collider_count = static_cast<int>(game.map.colliders.size());
 
     const sb::MapView* view = nullptr;
     if (!options.view_name.empty()) {
-        view = sb::find_view(map, options.view_name);
+        view = sb::find_view(game.map, options.view_name);
         if (view == nullptr) return report_error(stats, "unknown view: " + options.view_name);
     }
 
-    const std::string title = map.title.empty() ? map.name : map.title;
+    const std::string title = game.map.title.empty() ? game.map.name : game.map.title;
     if (!sb::window_open(kWindowWidth, kWindowHeight, title.c_str())) {
         return report_error(stats, "could not open a window with an OpenGL 3.3 context");
     }
     stats.gl_renderer = query_gl_renderer();
 
     sb::GpuScene scene;
-    if (!sb::gpu_scene_load(map, assets_root, scene, error)) {
+    if (!sb::gpu_scene_load(game.map, assets_root, scene, error)) {
         sb::window_close();
         return report_error(stats, error);
     }
@@ -129,30 +177,47 @@ int run(const sb::LaunchOptions& options, RunStats& stats) {
     }
     stats.load_ms = std::chrono::duration<double, std::milli>(Clock::now() - load_start).count();
 
-    sb::FreeCam free_cam;
+    const sb::RenderSettings settings;
+    sb::FixedClock clock;
+    sb::fixed_clock_reset(clock);
+    sb::ButtonLatch latch;
+    std::vector<sb::Vec3> door_positions(scene.doors.size());
+    bool show_colliders = false;
+    bool mouse_captured = false;
     if (view == nullptr) {
-        free_cam.pos = sb::Vec3{map.spawn_pos[0], map.spawn_pos[1] + kEyeHeight, map.spawn_pos[2]};
-        free_cam.yaw_degrees = map.spawn_yaw_degrees;
-        free_cam.pitch_degrees = 0.0f;
-        sb::freefly_capture_mouse(true);
+        sb::capture_mouse(true);
+        mouse_captured = true;
     }
 
-    const sb::RenderSettings settings;
     int exit_code = 0;
     bool screenshot_taken = false;
     bool first_frame = true;
 
     for (int frame = 1; !sb::window_close_requested(); ++frame) {
+        double frame_dt = static_cast<double>(GetFrameTime());
+        if (first_frame) frame_dt = 0.0;
+        float alpha = 0.0f;
+
         if (view == nullptr) {
-            const float dt = std::min(GetFrameTime(), 0.1f);
-            const sb::FreeFlyInput input = sb::poll_freefly_input();
-            // DisableCursor can produce one large delta as the pointer is warped.
-            if (!first_frame) {
-                sb::freecam_look(free_cam, input.look_dx, input.look_dy, kLookDegreesPerPixel, false);
+            sb::PlayerInput frame_input = sb::poll_player_input();
+            if (first_frame) {
+                // DisableCursor can produce one large delta as the pointer is warped.
+                frame_input.look_dx = 0.0f;
+                frame_input.look_dy = 0.0f;
             }
-            sb::freecam_move(free_cam, input.forward, input.right, input.lift, dt,
-                             input.faster ? kFreeFlyFastSpeed : kFreeFlySpeed);
+            sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+            sb::latch_buttons(latch, frame_input);
+            const int ticks = sb::fixed_step_advance(clock, frame_dt);
+            for (int tick = 0; tick < ticks; ++tick) {
+                sb::PlayerInput tick_input = frame_input;
+                sb::consume_buttons(latch, tick_input);
+                sb::game_tick(game, tick_input, config);
+            }
+            alpha = sb::fixed_step_alpha(clock);
         }
+
+        const sb::DebugKeys debug_keys = sb::poll_debug_keys();
+        if (debug_keys.toggle_colliders) show_colliders = !show_colliders;
 
         sb::FrameCamera camera;
         if (view != nullptr) {
@@ -161,18 +226,25 @@ int run(const sb::LaunchOptions& options, RunStats& stats) {
             camera.pitch_degrees = view->pitch;
             camera.flashlight = view->flashlight;
         } else {
-            camera.pos = free_cam.pos;
-            camera.yaw_degrees = free_cam.yaw_degrees;
-            camera.pitch_degrees = free_cam.pitch_degrees;
-            camera.flashlight = true;  // F toggles this once gameplay input arrives
+            camera = sb::game_camera(game, config, alpha);
+        }
+
+        sb::game_door_render_positions(game, alpha, door_positions.data());
+        sb::DebugRenderState debug;
+        if (show_colliders) {
+            debug.show_colliders = true;
+            debug.world = &game.world;
+            debug.player_pos = sb::game_player_render_position(game, alpha);
+            debug.player_half_extent = config.player.half_extent;
+            debug.player_height = config.player.height;
         }
 
         const bool capture = sb::should_capture(options, frame);
         const char* screenshot_path = capture ? options.screenshot_path.c_str() : nullptr;
         sb::FrameStats frame_stats;
         const auto frame_start = Clock::now();
-        const bool drew =
-            sb::renderer_draw(renderer, scene, map, camera, settings, screenshot_path, frame_stats, error);
+        const bool drew = sb::renderer_draw(renderer, scene, game.map, camera, settings, door_positions.data(), debug,
+                                            screenshot_path, frame_stats, error);
         const auto frame_end = Clock::now();
         if (!drew) {
             exit_code = report_error(stats, error);
@@ -193,11 +265,16 @@ int run(const sb::LaunchOptions& options, RunStats& stats) {
     if (exit_code == 0 && !options.screenshot_path.empty() && !screenshot_taken) {
         exit_code = report_error(stats, "window closed before the screenshot frame");
     }
-    if (view == nullptr) sb::freefly_capture_mouse(false);
+    if (mouse_captured) sb::capture_mouse(false);
     sb::renderer_shutdown(renderer);
     sb::gpu_scene_unload(scene);
     sb::window_close();
     return exit_code;
+}
+
+int run(const sb::LaunchOptions& options, RunStats& stats) {
+    if (options.headless || options.smoke_test_ticks > 0) return run_headless(options, stats);
+    return run_window(options, stats);
 }
 
 }  // namespace

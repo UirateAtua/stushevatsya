@@ -39,6 +39,8 @@ jobs:
           python tools/check_assets.py --assets assets --require-view lit_doorway --require-view lit_doorway_off --require-view mixed_light --require-view joints
           python tools/check_assets.py --self-test
           python tools/check_views.py --self-test
+      - name: Headless smoke test
+        run: python tools/check_smoke.py --binary build\windows-x64\bin\Release\signal_below.exe --map assets\maps\relay\map.json --ticks 600
       - name: Check the game starts (no rendering, runner has no GPU)
         run: build\windows-x64\bin\Release\signal_below.exe --help
       - name: Package
@@ -81,6 +83,8 @@ jobs:
           python3 tools/check_assets.py --assets assets \
             --require-view lit_doorway --require-view lit_doorway_off \
             --require-view mixed_light --require-view joints
+      - name: Headless smoke test
+        run: python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below --map assets/maps/relay/map.json --ticks 600
       - name: Render check
         shell: bash
         env:

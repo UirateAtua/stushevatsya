@@ -30,10 +30,12 @@ void stderr_trace_log(int log_level, const char* text, va_list args) {
 bool window_open(int width, int height, const char* title) {
     SetTraceLogLevel(LOG_WARNING);
     SetTraceLogCallback(stderr_trace_log);
+    SetConfigFlags(FLAG_VSYNC_HINT);
     InitWindow(width, height, title);
     if (!IsWindowReady()) return false;
     SetExitKey(KEY_NULL);  // Esc is reserved for the pause menu, not window close
-    SetTargetFPS(60);
+    // Leave the frame rate to vsync so the fixed 60 Hz accumulator and render
+    // interpolation matter on displays faster than 60 Hz.
     return true;
 }
 

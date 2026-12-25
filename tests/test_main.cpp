@@ -13,7 +13,13 @@
 #include "assets/json.h"
 #include "assets/map.h"
 #include "core/camera.h"
+#include "core/fixed_step.h"
 #include "core/launch_options.h"
+#include "core/rng.h"
+#include "game/game.h"
+#include "game/input.h"
+#include "world/collision.h"
+#include "world/world.h"
 
 namespace {
 
@@ -66,6 +72,15 @@ void test_launch_options() {
     CHECK(parse({"--help"}, options, error));
     CHECK(options.help);
 
+    CHECK(parse({"--seed", "42", "--noaudio", "--headless", "--exit-after", "3"}, options, error));
+    CHECK(options.seed == 42u);
+    CHECK(options.noaudio);
+    CHECK(options.headless);
+    CHECK(options.exit_after == 3);
+    CHECK(parse({"--smoke-test", "600", "--seed", "18446744073709551615"}, options, error));
+    CHECK(options.smoke_test_ticks == 600);
+    CHECK(options.seed == 18446744073709551615ULL);
+
     CHECK(rejects({"--nope"}));
     CHECK(rejects({"--screenshot"}));
     CHECK(rejects({"--screenshot", "a.jpg"}));
@@ -81,6 +96,16 @@ void test_launch_options() {
     CHECK(rejects({"--map", ""}));
     CHECK(rejects({"--view"}));
     CHECK(rejects({"--view", ""}));
+    CHECK(rejects({"--seed"}));
+    CHECK(rejects({"--seed", ""}));
+    CHECK(rejects({"--seed", "-1"}));
+    CHECK(rejects({"--seed", "12x"}));
+    CHECK(rejects({"--seed", "18446744073709551616"}));
+    CHECK(rejects({"--smoke-test"}));
+    CHECK(rejects({"--smoke-test", "0"}));
+    CHECK(rejects({"--smoke-test", "-2"}));
+    CHECK(rejects({"--headless"}));
+    CHECK(rejects({"--headless", "--exit-after", "2", "--screenshot", "a.png"}));
 }
 
 void test_frame_schedule() {
@@ -444,6 +469,266 @@ void test_utf8_paths() {
     std::filesystem::remove(path, ignored);
 }
 
+
+void test_fixed_step_and_latch() {
+    sb::FixedClock clock;
+    CHECK(sb::fixed_step_alpha(clock) == 0.0f);
+    CHECK(sb::fixed_step_advance(clock, 0.0) == 0);
+    CHECK(sb::fixed_step_advance(clock, -1.0) == 0);
+    CHECK(sb::fixed_step_advance(clock, 0.01) == 0);
+    CHECK(near(sb::fixed_step_alpha(clock), 0.6f));
+    const int expect_one = sb::fixed_step_advance(clock, 0.01);
+    CHECK(expect_one == 1);
+
+    sb::FixedClock clamped;
+    CHECK(sb::fixed_step_advance(clamped, 10.0) == 15);  // 0.25 s * 60 Hz
+    CHECK(near(sb::fixed_step_alpha(clamped), 0.0f));
+
+    sb::FixedClock hz;
+    int total_ticks = 0;
+    for (int frame = 0; frame < 144; ++frame) {
+        total_ticks += sb::fixed_step_advance(hz, 1.0 / 144.0);
+        CHECK(sb::fixed_step_alpha(hz) >= 0.0f && sb::fixed_step_alpha(hz) < 1.0f);
+    }
+    CHECK(total_ticks == 60);
+
+    sb::ButtonLatch latch;
+    sb::PlayerInput frame;
+    frame.interact = true;
+    sb::latch_buttons(latch, frame);
+    frame.interact = false;
+    sb::latch_buttons(latch, frame);
+    frame.interact = false;
+    sb::latch_buttons(latch, frame);
+    sb::PlayerInput tick;
+    sb::consume_buttons(latch, tick);
+    CHECK(tick.interact);
+    CHECK(!tick.flashlight);
+    tick = sb::PlayerInput{};
+    sb::consume_buttons(latch, tick);
+    CHECK(!tick.interact);
+    CHECK(!tick.flashlight);
+}
+
+void test_rng() {
+    sb::Rng a, b, c;
+    sb::rng_seed(a, 12345u);
+    sb::rng_seed(b, 12345u);
+    sb::rng_seed(c, 12346u);
+    bool differs = false;
+    for (int i = 0; i < 64; ++i) {
+        const uint32_t va = sb::rng_next_u32(a);
+        const uint32_t vb = sb::rng_next_u32(b);
+        const uint32_t vc = sb::rng_next_u32(c);
+        CHECK(va == vb);
+        if (va != vc) differs = true;
+    }
+    CHECK(differs);
+    sb::rng_seed(a, 9u);
+    for (int i = 0; i < 64; ++i) {
+        const float f = sb::rng_next_float(a);
+        CHECK(f >= 0.0f && f < 1.0f);
+    }
+}
+
+void test_ray_box() {
+    const sb::Aabb box{{0.0f, 0.0f, 0.0f}, {2.0f, 1.0f, 1.0f}};
+    float t = 0.0f;
+    sb::Vec3 p{};
+    sb::Vec3 n{};
+
+    CHECK(sb::ray_aabb(box, sb::Vec3{-1, 0.5f, 0.5f}, sb::Vec3{1, 0, 0}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 0.0f, 0.5f, 0.5f) && near3(n, -1.0f, 0.0f, 0.0f));
+    CHECK(sb::ray_aabb(box, sb::Vec3{3, 0.5f, 0.5f}, sb::Vec3{-1, 0, 0}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 2.0f, 0.5f, 0.5f) && near3(n, 1.0f, 0.0f, 0.0f));
+    CHECK(sb::ray_aabb(box, sb::Vec3{1, -1, 0.5f}, sb::Vec3{0, 1, 0}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 1.0f, 0.0f, 0.5f) && near3(n, 0.0f, -1.0f, 0.0f));
+    CHECK(sb::ray_aabb(box, sb::Vec3{1, 2, 0.5f}, sb::Vec3{0, -1, 0}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 1.0f, 1.0f, 0.5f) && near3(n, 0.0f, 1.0f, 0.0f));
+    CHECK(sb::ray_aabb(box, sb::Vec3{1, 0.5f, -1}, sb::Vec3{0, 0, 1}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 1.0f, 0.5f, 0.0f) && near3(n, 0.0f, 0.0f, -1.0f));
+    CHECK(sb::ray_aabb(box, sb::Vec3{1, 0.5f, 2}, sb::Vec3{0, 0, -1}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 1.0f, 0.5f, 1.0f) && near3(n, 0.0f, 0.0f, 1.0f));
+
+    // Misses: outside, parallel and too far, plus zero direction.
+    CHECK(!sb::ray_aabb(box, sb::Vec3{-1, 2, 0.5f}, sb::Vec3{1, 0, 0}, 10.0f, t, p, n));
+    CHECK(!sb::ray_aabb(box, sb::Vec3{-1, 0.5f, 2}, sb::Vec3{1, 0, 0}, 10.0f, t, p, n));
+    CHECK(!sb::ray_aabb(box, sb::Vec3{-1, 0.5f, 0.5f}, sb::Vec3{1, 0, 0}, 0.5f, t, p, n));
+    CHECK(!sb::ray_aabb(box, sb::Vec3{-1, 0.5f, 0.5f}, sb::Vec3{0, 1, 0}, 10.0f, t, p, n));
+    CHECK(!sb::ray_aabb(box, sb::Vec3{-1, 0.5f, 0.5f}, sb::Vec3{0, 0, 0}, 10.0f, t, p, n));
+
+    // Origin inside returns the exit surface.
+    CHECK(sb::ray_aabb(box, sb::Vec3{1, 0.5f, 0.5f}, sb::Vec3{1, 0, 0}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 2.0f, 0.5f, 0.5f) && near3(n, 1.0f, 0.0f, 0.0f));
+    CHECK(sb::ray_aabb(box, sb::Vec3{1, 0.5f, 0.5f}, sb::Vec3{-1, 0, 0}, 10.0f, t, p, n));
+    CHECK(near(t, 1.0f) && near3(p, 0.0f, 0.5f, 0.5f) && near3(n, -1.0f, 0.0f, 0.0f));
+
+    const sb::Aabb a{{0, 0, 0}, {1, 1, 1}};
+    CHECK(!sb::aabb_overlap(a, sb::Aabb{{1, 0, 0}, {2, 1, 1}}));
+    CHECK(sb::aabb_overlap(a, sb::Aabb{{0.5f, 0, 0}, {2, 1, 1}}));
+}
+
+const char* kPlayMap = R"({
+  "version": 1,
+  "name": "play",
+  "title": "Play Test",
+  "ambient": [0.1, 0.1, 0.1],
+  "spawn": {"pos": [2, 0, 2], "yaw_degrees": 0},
+  "fog": {"color": [0.02, 0.02, 0.02], "start": 1, "end": 20},
+  "chunks": [],
+  "colliders": [
+    {"id": "north", "min": [-1, 0, -0.5], "max": [5, 2.5, 0], "kind": "wall"},
+    {"id": "south", "min": [-1, 0, 4.5], "max": [5, 2.5, 5], "kind": "wall"},
+    {"id": "west", "min": [-0.5, 0, -0.5], "max": [0, 2.5, 5], "kind": "wall"},
+    {"id": "east_top", "min": [4, 0, -0.5], "max": [4.5, 2.5, 1.5], "kind": "wall"},
+    {"id": "east_bottom", "min": [4, 0, 2.5], "max": [4.5, 2.5, 4.5], "kind": "wall"},
+    {"id": "block", "min": [2.5, 0, 2.5], "max": [3, 2.5, 3], "kind": "prop"}
+  ],
+  "doors": [{
+    "id": "d",
+    "parts": [{"texture": "textures/a.png", "mesh": "maps/d.cmesh"}],
+    "closed_pos": [4.0, 0, 2.0], "open_pos": [4.0, 0, 3.0],
+    "box_min": [-0.05, 0, -0.5], "box_max": [0.05, 2, 0.5],
+    "speed": 1.2, "tint": [1, 1, 1]
+  }],
+  "lights": [],
+  "views": [{"name": "v", "pos": [0, 0, 0], "yaw": 0, "pitch": 0, "flashlight": false, "ui": "none"}]
+})";
+
+bool play_map(sb::RuntimeMap& map, std::string& error) {
+    return sb::parse_runtime_map(kPlayMap, map, error);
+}
+
+void test_world_raycast_and_movement() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+
+    sb::World world;
+    CHECK(sb::world_init(map, world, error));
+    CHECK(world.static_boxes.size() == 6);
+    CHECK(world.doors.size() == 1);
+    CHECK(near(sb::world_min_collider_thickness(world), 0.1f));
+
+    // Sliding collision: X moves, Z is stopped by the north wall with skin.
+    sb::Vec3 pos{2.0f, 0.0f, 0.4f};
+    sb::world_move_player(world, pos, 0.3f, 0.001f, sb::Vec3{0.5f, 0.0f, -0.5f});
+    CHECK(near(pos.x, 2.5f));
+    CHECK(near(pos.z, 0.301f));
+    CHECK(!sb::world_player_overlaps(world, pos, 0.3f));
+
+    // Ray hits the closed door, and the wall blocks the ray when off the opening.
+    sb::RayHit hit;
+    sb::world_raycast(world, sb::Vec3{2.2f, 1.6f, 2.0f}, sb::Vec3{1, 0, 0}, 2.0f, hit);
+    CHECK(hit.hit && hit.door_index == 0);
+    CHECK(near(hit.distance, 1.75f) && near3(hit.normal, -1, 0, 0));
+    CHECK(hit.collider_id == 6);
+    sb::world_raycast(world, sb::Vec3{2.2f, 1.6f, 1.0f}, sb::Vec3{1, 0, 0}, 2.0f, hit);
+    CHECK(hit.hit && hit.door_index == -1);
+    CHECK(near(hit.distance, 1.8f) && near3(hit.normal, -1, 0, 0));
+    sb::world_raycast(world, sb::Vec3{2.2f, 1.6f, 2.0f}, sb::Vec3{-1, 0, 0}, 1.0f, hit);
+    CHECK(!hit.hit);  // wall is beyond the 1 m reach? west wall at x=0, distance 2.2 > 1
+
+    // Player cannot hide inside a collider.
+    CHECK(sb::world_player_overlaps(world, sb::Vec3{0.0f, 0.0f, 2.0f}, 0.3f));
+    CHECK(!sb::world_player_overlaps(world, sb::Vec3{2.0f, 0.0f, 2.0f}, 0.3f));
+}
+
+void test_game_interaction_reload_and_random_walk() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 7u, config, error));
+
+    // Interaction toggles the door under the crosshair and flashlight is a tick toggle.
+    game.player.pos = sb::Vec3{2.2f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 90.0f;
+    sb::PlayerInput input;
+    input.interact = true;
+    input.flashlight = true;
+    sb::game_tick(game, input, config);
+    CHECK(game.world.doors[0].open_target);
+    CHECK(!game.player.flashlight);
+
+    // Run the door open, then put the player in the doorway and try to close it.
+    for (int i = 0; i < 80; ++i) {
+        sb::PlayerInput idle;
+        sb::game_tick(game, idle, config);
+    }
+    CHECK(near(game.world.doors[0].progress, 1.0f));
+    game.player.pos = sb::Vec3{4.0f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 180.0f;  // face the slid-open door pocket (+Z)
+    sb::PlayerInput close;
+    close.interact = true;
+    sb::game_tick(game, close, config);
+    CHECK(!game.world.doors[0].open_target);
+    bool saw_closing = false;
+    for (int i = 0; i < 120; ++i) {
+        sb::PlayerInput idle;
+        sb::game_tick(game, idle, config);
+        if (game.world.doors[0].progress < 0.999f) saw_closing = true;
+        CHECK(!sb::world_player_overlaps(game.world, game.player.pos, config.player.half_extent));
+    }
+    CHECK(saw_closing);
+    CHECK(game.world.doors[0].open_target);
+    CHECK(near(game.world.doors[0].progress, 1.0f));
+
+    // Reload keeps a free position, resets doors closed and keeps look/flashlight.
+    game.player.pos = sb::Vec3{1.5f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 33.0f;
+    game.player.pitch_degrees = -4.0f;
+    CHECK(sb::game_reload(game, map, config, error));
+    CHECK(near3(game.player.pos, 1.5f, 0.0f, 2.0f));
+    CHECK(near(game.player.yaw_degrees, 33.0f));
+    CHECK(!game.player.flashlight);
+    CHECK(game.world.doors[0].progress == 0.0f && !game.world.doors[0].open_target);
+    CHECK(game.reload_count == 1);
+
+    // Reload falls back to spawn when the old position is now inside a collider.
+    game.player.pos = sb::Vec3{0.0f, 0.0f, 2.0f};
+    CHECK(sb::game_reload(game, map, config, error));
+    CHECK(near3(game.player.pos, 2.0f, 0.0f, 2.0f));
+
+    // A too-fast player config violates the half-thinnest-collider rule.
+    sb::GameConfig fast = config;
+    fast.player.fast_speed = 10.0f;
+    sb::GameState rejected;
+    CHECK(!sb::game_start(rejected, map, 1u, fast, error));
+    CHECK(!error.empty());
+
+    // Long seeded random walk never penetrates a collider.
+    sb::GameState walk;
+    CHECK(sb::game_start(walk, map, 99u, config, error));
+    sb::Rng rng;
+    sb::rng_seed(rng, 0xBADC0FFEEULL);
+    bool penetrated = false;
+    bool bad_state = false;
+    for (int tick = 0; tick < 5000; ++tick) {
+        sb::PlayerInput move;
+        move.move_forward = sb::rng_next_float(rng) * 2.0f - 1.0f;
+        move.move_right = sb::rng_next_float(rng) * 2.0f - 1.0f;
+        move.faster = (sb::rng_next_u32(rng) % 4u) == 0u;
+        move.look_dx = (sb::rng_next_float(rng) * 2.0f - 1.0f) * 30.0f;
+        move.look_dy = (sb::rng_next_float(rng) * 2.0f - 1.0f) * 10.0f;
+        move.flashlight = (sb::rng_next_u32(rng) % 53u) == 0u;
+        sb::game_apply_look(walk, move.look_dx, move.look_dy, config);
+        sb::game_tick(walk, move, config);
+        if (!std::isfinite(walk.player.pos.x) || !std::isfinite(walk.player.pos.y) ||
+            !std::isfinite(walk.player.pos.z)) {
+            bad_state = true;
+        }
+        if (sb::world_player_overlaps(walk.world, walk.player.pos, config.player.half_extent)) penetrated = true;
+    }
+    CHECK(!penetrated);
+    CHECK(!bad_state);
+    CHECK(walk.tick_count == 5000);
+}
+
 }  // namespace
 
 int main() {
@@ -455,6 +740,11 @@ int main() {
     test_json();
     test_map_validation();
     test_cmesh();
+    test_fixed_step_and_latch();
+    test_rng();
+    test_ray_box();
+    test_world_raycast_and_movement();
+    test_game_interaction_reload_and_random_walk();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

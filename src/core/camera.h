@@ -1,15 +1,8 @@
 #pragma once
 
+#include "core/math.h"
+
 namespace sb {
-
-struct Vec3 {
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-};
-
-Vec3 vec3_add(Vec3 a, Vec3 b);
-Vec3 vec3_scale(Vec3 v, float s);
 
 // Basis for a right-handed camera: +Y up, yaw 0 looks down -Z, positive yaw
 // turns toward +X, positive pitch looks up.
@@ -20,6 +13,14 @@ struct CameraBasis {
 };
 
 CameraBasis camera_basis(float yaw_degrees, float pitch_degrees);
+
+// Camera pose produced by the game (or a fixed map view) and consumed by the renderer.
+struct FrameCamera {
+    Vec3 pos;
+    float yaw_degrees = 0.0f;
+    float pitch_degrees = 0.0f;
+    bool flashlight = false;
+};
 
 struct FreeCam {
     Vec3 pos;

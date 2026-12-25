@@ -38,10 +38,18 @@ target_include_directories(cjson PUBLIC third_party/cjson)
 # Everything here must build without raylib.
 add_library(game_core STATIC
     src/core/launch_options.cpp
+    src/core/math.cpp
     src/core/camera.cpp
+    src/core/fixed_step.cpp
+    src/core/rng.cpp
     src/assets/json.cpp
     src/assets/cmesh.cpp
-    src/assets/map.cpp)
+    src/assets/map.cpp
+    src/world/collision.cpp
+    src/world/world.cpp
+    src/game/input.cpp
+    src/game/game.cpp
+    src/game/smoke.cpp)
 target_include_directories(game_core PUBLIC src)
 target_link_libraries(game_core PUBLIC sb_flags PRIVATE cjson)
 
@@ -94,6 +102,15 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_assets.py" --self-test)
     add_test(NAME check_views_self_test
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_views.py" --self-test)
+    if(SB_BUILD_GAME)
+        add_test(NAME smoke_test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_smoke.py"
+                    --binary "$<TARGET_FILE:signal_below>"
+                    --map "${CMAKE_SOURCE_DIR}/assets/maps/relay/map.json"
+                    --ticks 600
+                    --skip-if-missing)
+        set_tests_properties(smoke_test PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 add_executable(unit_tests

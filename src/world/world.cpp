@@ -1,0 +1,243 @@
+#include "world/world.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace sb {
+namespace {
+
+bool overlaps_xz(Vec3 pos, float half, const float box_min[3], const float box_max[3], float margin) {
+    const float ext = half + margin;
+    return pos.x + ext > box_min[0] && pos.x - ext < box_max[0] && pos.z + ext > box_min[2] &&
+           pos.z - ext < box_max[2];
+}
+
+bool overlaps_xz_box(Vec3 pos, float half, const Aabb& box, float margin) {
+    return overlaps_xz(pos, half, box.min, box.max, margin);
+}
+
+void resolve_axis(const World& world, Vec3& pos, float half, float skin, float delta, bool x_axis) {
+    if (delta == 0.0f) return;
+    float& coord = x_axis ? pos.x : pos.z;
+    const float other = x_axis ? pos.z : pos.x;
+    float candidate = coord + delta;
+
+    auto resolve_one = [&](const float box_min[3], const float box_max[3]) {
+        const float b_x0 = box_min[0];
+        const float b_x1 = box_max[0];
+        const float b_z0 = box_min[2];
+        const float b_z1 = box_max[2];
+        if (x_axis) {
+            if (!(other - half < b_z1 && other + half > b_z0)) return;
+            if (delta > 0.0f) {
+                if (coord + half <= b_x0 + 1e-5f && candidate + half + skin > b_x0) {
+                    candidate = std::min(candidate, b_x0 - half - skin);
+                }
+            } else {
+                if (coord - half >= b_x1 - 1e-5f && candidate - half - skin < b_x1) {
+                    candidate = std::max(candidate, b_x1 + half + skin);
+                }
+            }
+        } else {
+            if (!(other - half < b_x1 && other + half > b_x0)) return;
+            if (delta > 0.0f) {
+                if (coord + half <= b_z0 + 1e-5f && candidate + half + skin > b_z0) {
+                    candidate = std::min(candidate, b_z0 - half - skin);
+                }
+            } else {
+                if (coord - half >= b_z1 - 1e-5f && candidate - half - skin < b_z1) {
+                    candidate = std::max(candidate, b_z1 + half + skin);
+                }
+            }
+        }
+    };
+
+    for (const ColliderBox& box : world.static_boxes) {
+        resolve_one(box.bounds.min, box.bounds.max);
+    }
+    for (const DoorState& door : world.doors) {
+        const Aabb box = world_door_box(door, door.progress);
+        resolve_one(box.min, box.max);
+    }
+    coord = candidate;
+}
+
+}  // namespace
+
+bool world_init(const RuntimeMap& map, World& out, std::string& error) {
+    out = World{};
+    error.clear();
+    out.static_boxes.reserve(map.colliders.size());
+    out.doors.reserve(map.doors.size());
+    for (const MapCollider& collider : map.colliders) {
+        ColliderBox box;
+        for (int axis = 0; axis < 3; ++axis) {
+            box.bounds.min[axis] = collider.min[axis];
+            box.bounds.max[axis] = collider.max[axis];
+            if (!std::isfinite(box.bounds.min[axis]) || !std::isfinite(box.bounds.max[axis]) ||
+                box.bounds.min[axis] > box.bounds.max[axis]) {
+                error = "collider " + collider.id + " has invalid bounds";
+                return false;
+            }
+        }
+        box.collider_id = static_cast<int>(out.static_boxes.size());
+        out.static_boxes.push_back(box);
+    }
+    out.static_collider_count = static_cast<int>(out.static_boxes.size());
+
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        const MapDoor& source = map.doors[i];
+        DoorState door;
+        door.collider_id = out.static_collider_count + static_cast<int>(i);
+        for (int axis = 0; axis < 3; ++axis) {
+            door.closed_pos[axis] = source.closed_pos[axis];
+            door.open_pos[axis] = source.open_pos[axis];
+            door.local_box.min[axis] = source.box_min[axis];
+            door.local_box.max[axis] = source.box_max[axis];
+            if (!std::isfinite(door.closed_pos[axis]) || !std::isfinite(door.open_pos[axis]) ||
+                !std::isfinite(door.local_box.min[axis]) || !std::isfinite(door.local_box.max[axis]) ||
+                door.local_box.min[axis] > door.local_box.max[axis]) {
+                error = "door " + source.id + " has invalid box or position";
+                return false;
+            }
+        }
+        door.speed = source.speed;
+        door.open_target = false;
+        door.progress = 0.0f;
+        door.prev_progress = 0.0f;
+        out.doors.push_back(door);
+    }
+    return true;
+}
+
+float world_min_collider_thickness(const World& world) {
+    float thinnest = std::numeric_limits<float>::infinity();
+    auto consider = [&](const Aabb& box) {
+        const float dx = box.max[0] - box.min[0];
+        const float dz = box.max[2] - box.min[2];
+        if (dx > 0.0f) thinnest = std::min(thinnest, dx);
+        if (dz > 0.0f) thinnest = std::min(thinnest, dz);
+    };
+    for (const ColliderBox& box : world.static_boxes) consider(box.bounds);
+    for (const DoorState& door : world.doors) consider(door.local_box);
+    return std::isfinite(thinnest) ? thinnest : 0.0f;
+}
+
+Vec3 world_door_position(const DoorState& door, float progress) {
+    return Vec3{door.closed_pos[0] + (door.open_pos[0] - door.closed_pos[0]) * progress,
+                door.closed_pos[1] + (door.open_pos[1] - door.closed_pos[1]) * progress,
+                door.closed_pos[2] + (door.open_pos[2] - door.closed_pos[2]) * progress};
+}
+
+Aabb world_door_box(const DoorState& door, float progress) {
+    const Vec3 pos = world_door_position(door, progress);
+    Aabb box;
+    const float offset[3] = {pos.x, pos.y, pos.z};
+    for (int axis = 0; axis < 3; ++axis) {
+        box.min[axis] = door.local_box.min[axis] + offset[axis];
+        box.max[axis] = door.local_box.max[axis] + offset[axis];
+    }
+    return box;
+}
+
+void world_door_render_positions(const World& world, float alpha, Vec3* out_positions) {
+    if (out_positions == nullptr) return;
+    const float a = std::min(1.0f, std::max(0.0f, alpha));
+    for (std::size_t i = 0; i < world.doors.size(); ++i) {
+        const DoorState& door = world.doors[i];
+        const float progress = door.prev_progress + (door.progress - door.prev_progress) * a;
+        out_positions[i] = world_door_position(door, progress);
+    }
+}
+
+bool world_player_overlaps_with_margin(const World& world, Vec3 pos, float half_extent, float margin) {
+    for (const ColliderBox& box : world.static_boxes) {
+        if (overlaps_xz_box(pos, half_extent, box.bounds, margin)) return true;
+    }
+    for (const DoorState& door : world.doors) {
+        if (overlaps_xz_box(pos, half_extent, world_door_box(door, door.progress), margin)) return true;
+    }
+    return false;
+}
+
+bool world_player_overlaps(const World& world, Vec3 pos, float half_extent) {
+    return world_player_overlaps_with_margin(world, pos, half_extent, 0.0f);
+}
+
+void world_move_player(const World& world, Vec3& pos, float half_extent, float skin_width, Vec3 delta) {
+    resolve_axis(world, pos, half_extent, skin_width, delta.x, true);
+    resolve_axis(world, pos, half_extent, skin_width, delta.z, false);
+}
+
+void world_raycast(const World& world, Vec3 origin, Vec3 direction, float max_distance, RayHit& out_hit) {
+    out_hit = RayHit{};
+    const float dir_len = vec3_length(direction);
+    if (dir_len < 1e-8f || max_distance < 0.0f) return;
+    const Vec3 dir{direction.x / dir_len, direction.y / dir_len, direction.z / dir_len};
+    constexpr float kTie = 1e-4f;
+    float best_t = 0.0f;
+    bool found = false;
+    bool best_is_door = false;
+
+    auto consider = [&](const Aabb& box, int collider_id, int door_index) {
+        float t = 0.0f;
+        Vec3 point{};
+        Vec3 normal{};
+        if (!ray_aabb(box, origin, dir, max_distance, t, point, normal)) return;
+        const bool is_door = door_index >= 0;
+        const bool closer = !found || t < best_t - kTie;
+        const bool tie_prefers_door = found && is_door && !best_is_door && std::fabs(t - best_t) <= kTie;
+        if (!closer && !tie_prefers_door) return;
+        found = true;
+        best_t = t;
+        best_is_door = is_door;
+        out_hit.hit = true;
+        out_hit.distance = t;
+        out_hit.point = point;
+        out_hit.normal = normal;
+        out_hit.collider_id = collider_id;
+        out_hit.door_index = door_index;
+    };
+
+    for (const ColliderBox& box : world.static_boxes) {
+        consider(box.bounds, box.collider_id, -1);
+    }
+    for (std::size_t i = 0; i < world.doors.size(); ++i) {
+        const DoorState& door = world.doors[i];
+        consider(world_door_box(door, door.progress), door.collider_id, static_cast<int>(i));
+    }
+}
+
+void world_set_door_target(World& world, int door_index, bool open) {
+    if (door_index < 0 || static_cast<std::size_t>(door_index) >= world.doors.size()) return;
+    world.doors[static_cast<std::size_t>(door_index)].open_target = open;
+}
+
+void world_tick_doors(World& world, Vec3 player_pos, float half_extent, float dt) {
+    for (DoorState& door : world.doors) {
+        door.prev_progress = door.progress;
+        const float dx = door.open_pos[0] - door.closed_pos[0];
+        const float dy = door.open_pos[1] - door.closed_pos[1];
+        const float dz = door.open_pos[2] - door.closed_pos[2];
+        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance < 1e-6f || dt <= 0.0f) continue;
+        const float step = (door.speed / distance) * dt;
+        if (door.open_target) {
+            if (door.progress < 1.0f) {
+                door.progress = std::min(1.0f, door.progress + step);
+            }
+        } else if (door.progress > 0.0f) {
+            const float candidate = std::max(0.0f, door.progress - step);
+            const Aabb box = world_door_box(door, candidate);
+            if (overlaps_xz_box(player_pos, half_extent, box, 0.0f)) {
+                // Stop closing and reopen instead of crushing the player.
+                door.open_target = true;
+            } else {
+                door.progress = candidate;
+            }
+        }
+    }
+}
+
+}  // namespace sb

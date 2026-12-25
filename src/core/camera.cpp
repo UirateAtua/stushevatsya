@@ -8,32 +8,15 @@ namespace {
 constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 constexpr float kMaxPitch = 89.0f;
 
-Vec3 cross(Vec3 a, Vec3 b) {
-    return Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
-Vec3 normalize(Vec3 v) {
-    const float length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-    return length > 1e-6f ? Vec3{v.x / length, v.y / length, v.z / length} : Vec3{0.0f, 0.0f, 0.0f};
-}
-
 }  // namespace
-
-Vec3 vec3_add(Vec3 a, Vec3 b) {
-    return Vec3{a.x + b.x, a.y + b.y, a.z + b.z};
-}
-
-Vec3 vec3_scale(Vec3 v, float s) {
-    return Vec3{v.x * s, v.y * s, v.z * s};
-}
 
 CameraBasis camera_basis(float yaw_degrees, float pitch_degrees) {
     const float yaw = yaw_degrees * kDegToRad;
     const float pitch = pitch_degrees * kDegToRad;
     const float cos_pitch = std::cos(pitch);
     const Vec3 forward{std::sin(yaw) * cos_pitch, std::sin(pitch), -std::cos(yaw) * cos_pitch};
-    const Vec3 right = normalize(cross(forward, Vec3{0.0f, 1.0f, 0.0f}));
-    const Vec3 up = normalize(cross(right, forward));
+    const Vec3 right = vec3_normalize(vec3_cross(forward, Vec3{0.0f, 1.0f, 0.0f}));
+    const Vec3 up = vec3_normalize(vec3_cross(right, forward));
     return CameraBasis{forward, right, up};
 }
 

@@ -1,19 +1,18 @@
 #pragma once
 
+#include "game/input.h"
+
 namespace sb {
 
-// Raw input sampled once per rendered frame. Gate 1 only drives the free-fly
-// debug camera; the PlayerInput seam replaces this in Gate 2.
-struct FreeFlyInput {
-    float look_dx = 0.0f;
-    float look_dy = 0.0f;
-    float forward = 0.0f;
-    float right = 0.0f;
-    float lift = 0.0f;
-    bool faster = false;
+// Samples keyboard/mouse once per rendered frame into the PlayerInput seam.
+// Button edges are one-frame events; the game latches them until a tick runs.
+PlayerInput poll_player_input();
+void capture_mouse(bool capture);
+
+struct DebugKeys {
+    bool toggle_colliders = false;
 };
 
-FreeFlyInput poll_freefly_input();
-void freefly_capture_mouse(bool capture);
+DebugKeys poll_debug_keys();
 
 }  // namespace sb

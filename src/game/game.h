@@ -1,0 +1,65 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "assets/map.h"
+#include "core/camera.h"
+#include "core/math.h"
+#include "core/rng.h"
+#include "game/input.h"
+#include "world/world.h"
+
+namespace sb {
+
+struct PlayerConfig {
+    float half_extent = 0.3f;  // 0.6 x 0.6 m footprint
+    float height = 1.75f;
+    float eye_height = 1.60f;
+    float walk_speed = 2.2f;   // metres per second
+    float fast_speed = 2.8f;   // Shift; keeps a tick's travel below half a door's thickness
+    float skin_width = 0.001f;
+};
+
+struct GameConfig {
+    PlayerConfig player;
+    float look_degrees_per_pixel = 0.12f;
+    float interact_reach = 2.0f;
+    bool invert_y = false;
+};
+
+struct PlayerState {
+    Vec3 pos;       // feet centre on the floor
+    Vec3 prev_pos;  // position at the previous tick, for render interpolation
+    float yaw_degrees = 0.0f;
+    float pitch_degrees = 0.0f;
+    bool flashlight = true;
+};
+
+struct GameState {
+    RuntimeMap map;
+    World world;
+    PlayerState player;
+    Rng rng;
+    int tick_count = 0;
+    int reload_count = 0;
+};
+
+bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const GameConfig& config,
+                std::string& error);
+
+// Rebuilds the world from `map`. Keeps the player position if it is still free
+// (otherwise uses spawn), preserves look and flashlight, resets doors closed.
+bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& config, std::string& error);
+
+// Mouse look is applied every rendered frame, not per simulation tick.
+void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const GameConfig& config);
+
+// Runs one fixed 60 Hz simulation tick.
+void game_tick(GameState& game, const PlayerInput& input, const GameConfig& config);
+
+Vec3 game_player_render_position(const GameState& game, float alpha);
+FrameCamera game_camera(const GameState& game, const GameConfig& config, float alpha);
+void game_door_render_positions(const GameState& game, float alpha, Vec3* out_positions);
+
+}  // namespace sb

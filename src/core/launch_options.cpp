@@ -19,6 +19,19 @@ bool parse_positive_int(const char* text, int& out) {
     return true;
 }
 
+bool parse_uint64(const char* text, uint64_t& out) {
+    if (text[0] == '\0') return false;
+    uint64_t value = 0;
+    for (const char* c = text; *c != '\0'; ++c) {
+        if (*c < '0' || *c > '9') return false;
+        const uint64_t digit = static_cast<uint64_t>(*c - '0');
+        if (value > (UINT64_MAX - digit) / 10u) return false;
+        value = value * 10u + digit;
+    }
+    out = value;
+    return true;
+}
+
 bool ends_with_png(const std::string& path) {
     return path.size() > 4 && path.compare(path.size() - 4, 4, ".png") == 0;
 }
@@ -26,7 +39,8 @@ bool ends_with_png(const std::string& path) {
 bool takes_value(const char* arg) {
     return std::strcmp(arg, "--screenshot") == 0 || std::strcmp(arg, "--screenshot-frame") == 0 ||
            std::strcmp(arg, "--exit-after") == 0 || std::strcmp(arg, "--map") == 0 ||
-           std::strcmp(arg, "--view") == 0;
+           std::strcmp(arg, "--view") == 0 || std::strcmp(arg, "--seed") == 0 ||
+           std::strcmp(arg, "--smoke-test") == 0;
 }
 
 }  // namespace
@@ -44,6 +58,14 @@ bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out,
         }
         if (std::strcmp(arg, "--stats") == 0) {
             out.stats = true;
+            continue;
+        }
+        if (std::strcmp(arg, "--noaudio") == 0) {
+            out.noaudio = true;
+            continue;
+        }
+        if (std::strcmp(arg, "--headless") == 0) {
+            out.headless = true;
             continue;
         }
         if (!takes_value(arg)) {
@@ -80,9 +102,21 @@ bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out,
                 return false;
             }
             frame_given = true;
-        } else if (!parse_positive_int(value, out.exit_after)) {
-            error = "--exit-after needs a positive whole number";
-            return false;
+        } else if (std::strcmp(arg, "--exit-after") == 0) {
+            if (!parse_positive_int(value, out.exit_after)) {
+                error = "--exit-after needs a positive whole number";
+                return false;
+            }
+        } else if (std::strcmp(arg, "--seed") == 0) {
+            if (!parse_uint64(value, out.seed)) {
+                error = "--seed needs an unsigned whole number";
+                return false;
+            }
+        } else if (std::strcmp(arg, "--smoke-test") == 0) {
+            if (!parse_positive_int(value, out.smoke_test_ticks)) {
+                error = "--smoke-test needs a positive whole number of ticks";
+                return false;
+            }
         }
     }
 
@@ -92,6 +126,14 @@ bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out,
     }
     if (!out.screenshot_path.empty() && out.exit_after != 0 && out.exit_after < out.screenshot_frame) {
         error = "--exit-after would exit before the screenshot frame";
+        return false;
+    }
+    if (out.headless && out.smoke_test_ticks == 0 && out.exit_after == 0) {
+        error = "--headless needs --smoke-test or --exit-after";
+        return false;
+    }
+    if ((out.headless || out.smoke_test_ticks > 0) && !out.screenshot_path.empty()) {
+        error = "--screenshot is not available in headless mode";
         return false;
     }
     return true;
@@ -112,7 +154,11 @@ const char* launch_usage() {
            "  --stats                   print one JSON stats line when the run ends\n"
            "  --screenshot <file.png>   save one frame as a PNG\n"
            "  --screenshot-frame <n>    frame to save (default 5)\n"
-           "  --exit-after <n>          quit after n frames\n"
+           "  --exit-after <n>          quit after n frames (or ticks in headless mode)\n"
+           "  --seed <uint>             gameplay PRNG seed (default 1)\n"
+           "  --noaudio                 never open an audio device\n"
+           "  --headless                no window, GL or audio; simulation only\n"
+           "  --smoke-test <ticks>      scripted headless smoke test, exactly N ticks\n"
            "  --help                    show this text\n";
 }
 

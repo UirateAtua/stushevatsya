@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "world/world.h"
+
 namespace sb {
 namespace {
 
@@ -131,6 +133,30 @@ void draw_fullscreen(const WorldRenderer& renderer, const Shader& shader, const 
     material.maps = maps;
     DrawMesh(renderer.quad, material, matrix_identity());
     ++stats.draw_calls;
+}
+
+void draw_wire_aabb(const Aabb& box, Color color) {
+    const float x0 = box.min[0];
+    const float y0 = box.min[1];
+    const float z0 = box.min[2];
+    const float x1 = box.max[0];
+    const float y1 = box.max[1];
+    const float z1 = box.max[2];
+    rlBegin(RL_LINES);
+    rlColor4ub(color.r, color.g, color.b, color.a);
+    rlVertex3f(x0, y0, z0); rlVertex3f(x1, y0, z0);
+    rlVertex3f(x1, y0, z0); rlVertex3f(x1, y0, z1);
+    rlVertex3f(x1, y0, z1); rlVertex3f(x0, y0, z1);
+    rlVertex3f(x0, y0, z1); rlVertex3f(x0, y0, z0);
+    rlVertex3f(x0, y1, z0); rlVertex3f(x1, y1, z0);
+    rlVertex3f(x1, y1, z0); rlVertex3f(x1, y1, z1);
+    rlVertex3f(x1, y1, z1); rlVertex3f(x0, y1, z1);
+    rlVertex3f(x0, y1, z1); rlVertex3f(x0, y1, z0);
+    rlVertex3f(x0, y0, z0); rlVertex3f(x0, y1, z0);
+    rlVertex3f(x1, y0, z0); rlVertex3f(x1, y1, z0);
+    rlVertex3f(x1, y0, z1); rlVertex3f(x1, y1, z1);
+    rlVertex3f(x0, y0, z1); rlVertex3f(x0, y1, z1);
+    rlEnd();
 }
 
 // Conservative bounding-sphere test against the camera frustum and fog end.
@@ -265,8 +291,8 @@ void renderer_shutdown(WorldRenderer& renderer) {
 }
 
 bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
-                   const RenderSettings& settings, const char* screenshot_path, FrameStats& stats,
-                   std::string& error) {
+                   const RenderSettings& settings, const Vec3* door_positions, const DebugRenderState& debug,
+                   const char* screenshot_path, FrameStats& stats, std::string& error) {
     stats = FrameStats{};
     error.clear();
 
@@ -345,14 +371,50 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         }
     }
 
-    for (const GpuDoor& door : scene.doors) {
+    for (std::size_t door_index = 0; door_index < scene.doors.size(); ++door_index) {
+        const GpuDoor& door = scene.doors[door_index];
         float tint[3] = {door.tint[0], door.tint[1], door.tint[2]};
         SetShaderValue(renderer.world_shader, renderer.loc_tint, tint, SHADER_UNIFORM_VEC3);
-        const Matrix transform = matrix_translate(door.closed_pos[0], door.closed_pos[1], door.closed_pos[2]);
+        Vec3 position{door.closed_pos[0], door.closed_pos[1], door.closed_pos[2]};
+        if (door_positions != nullptr) position = door_positions[door_index];
+        const Matrix transform = matrix_translate(position.x, position.y, position.z);
         for (const GpuPart& part : door.parts) {
             draw_indexed(renderer, scene.meshes[static_cast<std::size_t>(part.mesh_index)],
                          scene.textures[static_cast<std::size_t>(part.texture_index)].texture, transform, stats);
         }
+    }
+
+    if (debug.show_colliders && debug.world != nullptr) {
+        rlDisableDepthTest();
+        // DrawMesh left the world shader bound; debug lines use raylib's default
+        // unlit shader and the white default texture.
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        rlSetTexture(0);
+        const Color static_color{80, 255, 120, 255};
+        const Color door_color{255, 210, 70, 255};
+        const Color player_color{90, 210, 255, 255};
+        for (const ColliderBox& box : debug.world->static_boxes) {
+            draw_wire_aabb(box.bounds, static_color);
+        }
+        for (std::size_t i = 0; i < debug.world->doors.size(); ++i) {
+            const DoorState& door = debug.world->doors[i];
+            Vec3 position{door.closed_pos[0], door.closed_pos[1], door.closed_pos[2]};
+            if (door_positions != nullptr && i < scene.doors.size()) position = door_positions[i];
+            Aabb box = door.local_box;
+            box.min[0] += position.x; box.max[0] += position.x;
+            box.min[1] += position.y; box.max[1] += position.y;
+            box.min[2] += position.z; box.max[2] += position.z;
+            draw_wire_aabb(box, door_color);
+        }
+        Aabb player_box;
+        player_box.min[0] = debug.player_pos.x - debug.player_half_extent;
+        player_box.max[0] = debug.player_pos.x + debug.player_half_extent;
+        player_box.min[1] = debug.player_pos.y;
+        player_box.max[1] = debug.player_pos.y + debug.player_height;
+        player_box.min[2] = debug.player_pos.z - debug.player_half_extent;
+        player_box.max[2] = debug.player_pos.z + debug.player_half_extent;
+        draw_wire_aabb(player_box, player_color);
+        rlEnableDepthTest();
     }
 
     EndMode3D();

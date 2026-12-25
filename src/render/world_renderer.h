@@ -10,6 +10,8 @@
 
 namespace sb {
 
+struct World;
+
 // Tunables for the look. Gate 1 uses fixed defaults; settings UI arrives later.
 struct RenderSettings {
     float fov_y_degrees = 70.0f;
@@ -27,12 +29,7 @@ struct RenderSettings {
     float flashlight_outer_cos = 0.92f;
 };
 
-struct FrameCamera {
-    Vec3 pos;
-    float yaw_degrees = 0.0f;
-    float pitch_degrees = 0.0f;
-    bool flashlight = false;
-};
+
 
 // Per-frame counters. Draw calls include scene meshes, the post pass and the
 // final blit; triangles are world geometry only.
@@ -90,11 +87,21 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
                    std::string& error);
 void renderer_shutdown(WorldRenderer& renderer);
 
+// Optional debug overlay data. `door_positions` is one interpolated position
+// per GpuDoor/scene door, in map order.
+struct DebugRenderState {
+    bool show_colliders = false;
+    const World* world = nullptr;
+    Vec3 player_pos{};  // interpolated feet position
+    float player_half_extent = 0.3f;
+    float player_height = 1.75f;
+};
+
 // Draws one complete frame. If `screenshot_path` is not null the finished
 // window image is saved as a PNG before the buffers swap. Returns false and
 // fills `error` only if the screenshot could not be saved.
 bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
-                   const RenderSettings& settings, const char* screenshot_path, FrameStats& stats,
-                   std::string& error);
+                   const RenderSettings& settings, const Vec3* door_positions, const DebugRenderState& debug,
+                   const char* screenshot_path, FrameStats& stats, std::string& error);
 
 }  // namespace sb

@@ -1,10 +1,10 @@
 # build output
-build/
-out/
+/build/
+/out/
 
 # cooked assets and captures
-assets/
-screenshots/
+/assets/
+/screenshots/
 
 # tools and editors
 __pycache__/

@@ -15,7 +15,7 @@ struct Settings {
     bool invert_y = false;
     float fov_degrees = 70.0f;
     float brightness = 1.0f;
-    bool fullscreen = false;
+    bool fullscreen = true;
     bool vsync = true;
     bool head_bob = true;
     float vertex_snap_amount = 1.0f;    // 0..1

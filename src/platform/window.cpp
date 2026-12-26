@@ -27,10 +27,11 @@ void stderr_trace_log(int log_level, const char* text, va_list args) {
 
 }  // namespace
 
-bool window_open(int width, int height, const char* title) {
+bool window_open(int width, int height, const char* title, bool fullscreen) {
     SetTraceLogLevel(LOG_WARNING);
     SetTraceLogCallback(stderr_trace_log);
     SetConfigFlags(FLAG_VSYNC_HINT);
+    if (fullscreen) SetConfigFlags(FLAG_FULLSCREEN_MODE);
     InitWindow(width, height, title);
     if (!IsWindowReady()) return false;
     SetExitKey(KEY_NULL);  // Esc is reserved for the pause menu, not window close

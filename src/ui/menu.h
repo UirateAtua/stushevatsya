@@ -4,7 +4,7 @@
 
 namespace sb {
 
-enum class MenuPage { Closed, Main, Settings };
+enum class MenuPage { Closed, Main, Settings, Controls };
 
 enum class SettingsRow : int {
     Volume = 0,
@@ -26,8 +26,9 @@ inline int settings_row_count() { return static_cast<int>(SettingsRow::Count); }
 
 struct MenuState {
     MenuPage page = MenuPage::Closed;
-    int main_index = 0;      // Resume, Settings, Quit
-    int settings_index = 0;  // SettingsRow
+    bool title_screen = false;  // startup main menu; first item is Start Game
+    int main_index = 0;         // Start/Resume, Settings, Controls, Quit
+    int settings_index = 0;     // SettingsRow
 };
 
 struct MenuInput {
@@ -46,7 +47,7 @@ struct MenuResult {
     bool quit = false;     // user chose Quit to desktop
 };
 
-void menu_open(MenuState& menu);
+void menu_open(MenuState& menu, bool title_screen = false);
 void menu_close(MenuState& menu);
 MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settings);
 

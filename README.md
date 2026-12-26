@@ -5,8 +5,9 @@ C++17 and raylib 6.2. The title is temporary.
 
 **Status:** Gate 3 (sandbox). One ~20 x 20 m cooked level (`relay`) with intake,
 treatment and storage rooms off an L-shaped hall, three sliding doors, props,
-lights, synthesized audio, a pause/settings menu with saved settings, head bob,
-4:3 mode, and F1/F2/F3/F4/F5 debug controls.
+lights, synthesized audio, a startup main menu and pause/settings menu with saved
+settings, fullscreen by default, head bob, 4:3 mode, and F1/F2/F3/F4/F5 debug
+controls.
 
 ## Get a build without installing anything
 Open the repository's **Actions** tab, pick the latest successful run, and download
@@ -79,14 +80,17 @@ Cooked output is ignored by git; never hand-edit it.
 ```
 
 ## Controls and settings
+The game starts at the title menu (Start Game, Settings, Controls, Quit to desktop)
+with the mouse free; Esc does not dismiss it. Starting the game captures the mouse.
 Mouse looks, `W/A/S/D` moves, `Shift` moves faster, `E` interacts (opens/closes a
 door under the crosshair within 2 m), `F` or right mouse toggles the flashlight, and
 `Esc` pauses and releases the mouse. With the menu open, `W/S` or arrows move, `A/D`
 or arrows change values, `Enter`/`Space` confirms, and `Esc` goes back or resumes play.
 
-The pause menu has Resume, Settings and Quit to desktop. Settings cover master volume,
-mute, mouse sensitivity, invert Y, FOV, brightness, fullscreen/windowed, VSync, head
-bob/flashlight sway, vertex snap amount and 4:3 mode. Changes apply immediately and are
+The pause menu has Resume, Settings, Controls and Quit to desktop; Start Game replaces
+Resume on the title menu. Settings cover master volume, mute, mouse sensitivity, invert
+Y, FOV, brightness, fullscreen/windowed (fullscreen by default), VSync, head bob/
+flashlight sway, vertex snap amount and 4:3 mode. Changes apply immediately and are
 saved atomically (temporary file plus replace) as versioned JSON in
 `%APPDATA%\SignalBelow\settings.json` on Windows, or
 `$XDG_DATA_HOME/signalbelow/settings.json` (else

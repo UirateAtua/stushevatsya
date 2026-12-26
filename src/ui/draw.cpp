@@ -102,12 +102,13 @@ void format_setting_value(const RuntimeMap& map, SettingsRow row, const Settings
     }
 }
 
-const char* main_item_key(int index) {
+const char* main_item_key(int index, bool title_screen) {
     switch (index) {
-        case 0: return "menu_resume";
+        case 0: return title_screen ? "menu_start" : "menu_resume";
         case 1: return "menu_settings";
-        case 2: return "menu_quit";
-        default: return "menu_resume";
+        case 2: return "menu_controls";
+        case 3: return "menu_quit";
+        default: return title_screen ? "menu_start" : "menu_resume";
     }
 }
 
@@ -128,24 +129,43 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
     const float margin = std::max(18.0f, w * 0.09f);
 
     if (menu.page == MenuPage::Main) {
-        draw_centered(font, text(map, "menu_title"), w * 0.5f, 58.0f, 22.0f, kAccent, 2.0f);
+        const char* heading = menu.title_screen ? map.title.c_str() : text(map, "menu_title");
+        draw_centered(font, heading, w * 0.5f, 58.0f, 22.0f, kAccent, 2.0f);
         DrawRectangle(static_cast<int>(margin), 88, static_cast<int>(w - margin * 2.0f), 1, kBorder);
 
-        const float item_y = 109.0f;
-        const float item_step = 22.0f;
+        const float item_y = 106.0f;
+        const float item_step = 21.0f;
         const float bar_w = std::min(w - margin * 2.0f, 210.0f);
         const float bar_x = std::round((w - bar_w) * 0.5f);
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 4; ++i) {
             const float y = item_y + item_step * static_cast<float>(i);
             if (i == menu.main_index) {
                 DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 3.0f), static_cast<int>(bar_w), 19,
                               kSelect);
                 DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 3.0f), 2, 19, kAccent);
             }
-            draw_centered(font, text(map, main_item_key(i)), w * 0.5f, y, 13.0f,
+            draw_centered(font, text(map, main_item_key(i, menu.title_screen)), w * 0.5f, y, 13.0f,
                           i == menu.main_index ? kText : kDimText, 1.0f);
         }
-        draw_centered(font, text(map, "menu_hint"), w * 0.5f, h - 25.0f, 9.0f, kDimText, 0.5f);
+        draw_centered(font, text(map, menu.title_screen ? "menu_hint_title" : "menu_hint"), w * 0.5f,
+                      h - 25.0f, 9.0f, kDimText, 0.5f);
+        return;
+    }
+
+    if (menu.page == MenuPage::Controls) {
+        draw_centered(font, text(map, "controls_title"), w * 0.5f, 30.0f, 18.0f, kAccent, 2.0f);
+        DrawRectangle(static_cast<int>(margin), 58, static_cast<int>(w - margin * 2.0f), 1, kBorder);
+        static const char* const kControlKeys[] = {
+            "controls_move", "controls_look", "controls_speed",
+            "controls_interact", "controls_flashlight", "controls_pause",
+        };
+        const float row_y = 78.0f;
+        const float row_step = 18.0f;
+        for (int i = 0; i < 6; ++i) {
+            draw_centered(font, text(map, kControlKeys[i]), w * 0.5f, row_y + row_step * static_cast<float>(i),
+                          11.0f, kText, 0.5f);
+        }
+        draw_centered(font, text(map, "controls_hint"), w * 0.5f, h - 25.0f, 9.0f, kDimText, 0.5f);
         return;
     }
 

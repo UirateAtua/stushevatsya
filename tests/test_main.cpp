@@ -861,7 +861,7 @@ void test_menu_model() {
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
-    CHECK(result.changed && settings.fullscreen);
+    CHECK(result.changed && !settings.fullscreen);
     menu.settings_index = static_cast<int>(sb::SettingsRow::FourThree);
     input = sb::MenuInput{};
     input.confirm = true;
@@ -899,15 +899,57 @@ void test_menu_model() {
     result = sb::menu_handle(menu, input, settings);
     CHECK(menu.page == sb::MenuPage::Main && !result.resumed);
 
-    // Quit item.
+    // Controls page opens from main and returns on confirm/back.
     sb::menu_open(menu);
     input = sb::MenuInput{};
     input.down = true;
     sb::menu_handle(menu, input, settings);
     input = sb::MenuInput{};
     input.down = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.main_index == 2);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Controls);
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Main && !result.resumed);
+
+    // Title menu: first item is Start Game, Esc does not dismiss it, and
+    // returning from Settings keeps the title-menu mode.
+    sb::menu_open(menu, true);
+    CHECK(menu.page == sb::MenuPage::Main && menu.title_screen && menu.main_index == 0);
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(menu.page == sb::MenuPage::Main && !result.resumed && !result.click);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.resumed && menu.page == sb::MenuPage::Closed);
+    sb::menu_open(menu, true);
+    input = sb::MenuInput{};
+    input.down = true;
     sb::menu_handle(menu, input, settings);
-    CHECK(menu.main_index == 2);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(menu.page == sb::MenuPage::Settings);
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(menu.page == sb::MenuPage::Main && menu.title_screen && !result.resumed);
+
+    // Quit item.
+    sb::menu_open(menu);
+    for (int i = 0; i < 3; ++i) {
+        input = sb::MenuInput{};
+        input.down = true;
+        sb::menu_handle(menu, input, settings);
+    }
+    CHECK(menu.main_index == 3);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
@@ -931,7 +973,8 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(near(parsed.brightness, defaults.brightness));
     CHECK(near(parsed.vertex_snap_amount, defaults.vertex_snap_amount));
     CHECK(parsed.muted == defaults.muted && parsed.invert_y == defaults.invert_y);
-    CHECK(parsed.fullscreen == defaults.fullscreen && parsed.vsync == defaults.vsync);
+    CHECK(parsed.fullscreen == defaults.fullscreen && defaults.fullscreen);
+    CHECK(parsed.vsync == defaults.vsync);
     CHECK(parsed.head_bob == defaults.head_bob && parsed.four_three_mode == defaults.four_three_mode);
 
     sb::Settings custom = defaults;
@@ -941,7 +984,7 @@ void test_settings_file_round_trip_and_corrupt() {
     custom.invert_y = true;
     custom.fov_degrees = 95.0f;
     custom.brightness = 1.4f;
-    custom.fullscreen = true;
+    custom.fullscreen = false;
     custom.vsync = false;
     custom.head_bob = false;
     custom.vertex_snap_amount = 0.4f;
@@ -954,7 +997,7 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(parsed.invert_y);
     CHECK(near(parsed.fov_degrees, 95.0f));
     CHECK(near(parsed.brightness, 1.4f));
-    CHECK(parsed.fullscreen && !parsed.vsync && !parsed.head_bob);
+    CHECK(!parsed.fullscreen && !parsed.vsync && !parsed.head_bob);
     CHECK(near(parsed.vertex_snap_amount, 0.4f));
     CHECK(parsed.four_three_mode);
 

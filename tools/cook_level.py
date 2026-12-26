@@ -748,11 +748,19 @@ def main():
         })
 
     # ---- door meshes ----
+    # Inset the rendered leaf slightly inside its collider/opening so its
+    # edge faces never lie coplanar with the doorway reveal (which z-fights
+    # because the renderer has backface culling disabled).
+    door_visibility_inset = 0.01
     doors_out = []
     for door in door_meshes:
         faces_door = []
-        add_box_faces(faces_door, (door["min"][0], door["min"][1], door["min"][2],
-                                   door["max"][0], door["max"][1], door["max"][2]),
+        add_box_faces(faces_door, (door["min"][0] + door_visibility_inset,
+                                   door["min"][1] + door_visibility_inset,
+                                   door["min"][2] + door_visibility_inset,
+                                   door["max"][0] - door_visibility_inset,
+                                   door["max"][1] - door_visibility_inset,
+                                   door["max"][2] - door_visibility_inset),
                       door["material"], keep_face=None)
         builder = CmeshBuilder()
         for face in faces_door:

@@ -222,7 +222,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     }
 
     const std::string title = game.map.title.empty() ? game.map.name : game.map.title;
-    if (!sb::window_open(kWindowWidth, kWindowHeight, title.c_str())) {
+    if (!sb::window_open(kWindowWidth, kWindowHeight, title.c_str(), user_settings.fullscreen)) {
         return report_error(stats, "could not open a window with an OpenGL 3.3 context");
     }
     sb::window_set_vsync(user_settings.vsync);
@@ -267,7 +267,12 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     stats.load_ms = std::chrono::duration<double, std::milli>(Clock::now() - load_start).count();
 
     sb::MenuState menu;
-    if (view != nullptr && view->ui == sb::ViewUi::Menu) sb::menu_open(menu);
+    if (view != nullptr) {
+        if (view->ui == sb::ViewUi::Menu) sb::menu_open(menu);
+    } else {
+        // The game opens on the title menu; Esc in play brings up the pause menu.
+        sb::menu_open(menu, true);
+    }
     bool overlay_visible = view != nullptr && view->ui == sb::ViewUi::Overlay;
     int preset_index = 0;
 
@@ -279,7 +284,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     bool show_colliders = false;
     bool mouse_captured = false;
     bool suppress_look = true;
-    if (view == nullptr) {
+    if (view == nullptr && menu.page == sb::MenuPage::Closed) {
         sb::capture_mouse(true);
         mouse_captured = true;
     }
@@ -368,8 +373,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     sb::window_set_fullscreen(user_settings.fullscreen);
                 }
                 if (result.resumed) {
-                    sb::capture_mouse(true);
-                    mouse_captured = true;
+                    if (!mouse_captured) {
+                        sb::capture_mouse(true);
+                        mouse_captured = true;
+                    }
                     suppress_look = true;
                 }
                 if (result.quit) quit_requested = true;

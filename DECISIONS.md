@@ -152,3 +152,20 @@ Small implementation choices and why. Locked design rules live in `docs/SPEC.md`
   `menu`, `overlay`) with `--noaudio`; `check_views.py` thresholds are unchanged.
   Manual Linux verification also covered 4:3 startup and live menu toggle, settings
   persistence, xdotool pause/settings/debug keys, and an F5 reload with a changed map.
+- 2026-12-26: Follow-up: normal runs open on a title menu (`Start Game`, `Settings`,
+  `Controls`, `Quit to desktop`) without capturing the mouse or advancing ticks; Esc
+  does not dismiss the title screen. `menu_open(menu, true)` records title mode in the
+  raylib-free `MenuState`, returning from Settings/Controls keeps it, and Esc in play
+  still opens the pause menu (`Resume` in place of `Start Game`). Controls lists WASD,
+  mouse look, Shift, E, F/right mouse and Esc from map strings.
+- 2026-12-26: Follow-up: `fullscreen` now defaults to true. Normal runs create the
+  window with raylib's `FLAG_FULLSCREEN_MODE` at `InitWindow` so no windowed frame is
+  shown first; runtime Settings changes still call `ToggleFullscreen`. Existing saved
+  settings files keep their stored `fullscreen` value. `window_open` takes the startup
+  fullscreen flag so headless/smoke paths remain untouched.
+- 2026-12-26: Follow-up: closed-door rendering z-fighting came from door leaf edge
+  faces lying coplanar with the doorway reveal/floor/lintel while the renderer draws
+  with backface culling disabled. The cooker now insets the rendered door mesh 0.01 m
+  on every axis inside its unchanged collider box/open position; the leaf sits just
+  inside the reveal with no coplanar faces, and the cook-time open-door and movement
+  safety checks still use the collision dimensions.

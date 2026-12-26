@@ -6,7 +6,7 @@
 namespace sb {
 namespace {
 
-constexpr int kMainItemCount = 3;
+constexpr int kMainItemCount = 4;
 
 float snapped(float value) {
     return std::round(value * 100.0f) / 100.0f;
@@ -35,9 +35,11 @@ int wrap(int index, int count) {
 
 }  // namespace
 
-void menu_open(MenuState& menu) {
+void menu_open(MenuState& menu, bool title_screen) {
     menu.page = MenuPage::Main;
+    menu.title_screen = title_screen;
     menu.main_index = 0;
+    menu.settings_index = 0;
 }
 
 void menu_close(MenuState& menu) {
@@ -51,23 +53,28 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     if (input.up) {
         if (menu.page == MenuPage::Main) {
             menu.main_index = wrap(menu.main_index - 1, kMainItemCount);
-        } else {
+            result.click = true;
+        } else if (menu.page == MenuPage::Settings) {
             menu.settings_index = wrap(menu.settings_index - 1, settings_row_count());
+            result.click = true;
         }
-        result.click = true;
     }
     if (input.down) {
         if (menu.page == MenuPage::Main) {
             menu.main_index = wrap(menu.main_index + 1, kMainItemCount);
-        } else {
+            result.click = true;
+        } else if (menu.page == MenuPage::Settings) {
             menu.settings_index = wrap(menu.settings_index + 1, settings_row_count());
+            result.click = true;
         }
-        result.click = true;
     }
 
     if (input.back) {
+        if (menu.page == MenuPage::Main && menu.title_screen) {
+            return result;  // Esc does not dismiss the startup title screen
+        }
         result.click = true;
-        if (menu.page == MenuPage::Settings) {
+        if (menu.page != MenuPage::Main) {
             menu.page = MenuPage::Main;
             menu.settings_index = 0;
         } else {
@@ -78,6 +85,14 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     }
 
     const int direction = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+
+    if (menu.page == MenuPage::Controls) {
+        if (input.confirm) {
+            result.click = true;
+            menu.page = MenuPage::Main;
+        }
+        return result;
+    }
 
     if (menu.page == MenuPage::Main) {
         if (input.confirm) {
@@ -90,6 +105,10 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
             if (menu.main_index == 1) {
                 menu.page = MenuPage::Settings;
                 menu.settings_index = 0;
+                return result;
+            }
+            if (menu.main_index == 2) {
+                menu.page = MenuPage::Controls;
                 return result;
             }
             menu_close(menu);

@@ -5,9 +5,10 @@ summary and the spec disagree, the spec wins.
 
 ## Current state
 Gate 3 (sandbox): ~20 x 20 m `relay` level (intake, treatment, storage, L-shaped hall,
-three sliding doors, props and lights), synthesized audio, pause/settings menu with
-atomic versioned settings files, subtle head bob/flashlight sway, 4:3 mode, and debug
-keys F1 overlay, F2 collider boxes, F3 noclip, F4 post presets, F5 asset/map reload.
+three sliding doors, props and lights), synthesized audio, startup title menu and
+pause/settings menu with atomic versioned settings files, fullscreen by default,
+subtle head bob/flashlight sway, 4:3 mode, and debug keys F1 overlay, F2 collider
+boxes, F3 noclip, F4 post presets, F5 asset/map reload.
 Stop after Gate 3 unless the user approves M2.
 
 ## Working rules

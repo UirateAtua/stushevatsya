@@ -2,8 +2,9 @@
 
 namespace sb {
 
-// Opens a fixed-size window with an OpenGL 3.3 context. Returns false on failure.
-bool window_open(int width, int height, const char* title);
+// Opens a fixed-size window with an OpenGL 3.3 context. A fullscreen startup
+// lets raylib create the fullscreen window directly instead of windowed first.
+bool window_open(int width, int height, const char* title, bool fullscreen);
 bool window_close_requested();
 void window_close();
 

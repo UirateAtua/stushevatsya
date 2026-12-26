@@ -5,21 +5,27 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "assets/gpu_scene.h"
 #include "assets/map.h"
+#include "audio/audio.h"
 #include "core/fixed_step.h"
 #include "core/launch_options.h"
 #include "game/game.h"
 #include "game/input.h"
+#include "game/settings.h"
 #include "game/smoke.h"
 #include "platform/input.h"
 #include "platform/paths.h"
+#include "platform/user_data.h"
 #include "platform/window.h"
 #include "raylib.h"
 #include "render/world_renderer.h"
 #include "rlgl.h"
+#include "ui/draw.h"
+#include "ui/menu.h"
 
 namespace {
 
@@ -89,6 +95,10 @@ int report_error(RunStats& stats, const std::string& message) {
     return 1;
 }
 
+void warn_message(const std::string& message) {
+    std::fprintf(stderr, "warning: %s\n", message.c_str());
+}
+
 bool resolve_map_path(const sb::LaunchOptions& options, std::string& map_path, std::string& error) {
     if (!options.map_path.empty()) {
         map_path = options.map_path;
@@ -132,6 +142,36 @@ int run_headless(const sb::LaunchOptions& options, RunStats& stats) {
     return 0;
 }
 
+sb::GameConfig game_config_from_settings(const sb::Settings& settings) {
+    sb::GameConfig config;
+    config.look_degrees_per_pixel = settings.mouse_sensitivity;
+    config.invert_y = settings.invert_y;
+    config.head_bob = settings.head_bob;
+    return config;
+}
+
+sb::RenderSettings render_settings_for_preset(const sb::Settings& settings, int preset) {
+    sb::RenderSettings render;
+    render.fov_y_degrees = settings.fov_degrees;
+    render.brightness = settings.brightness;
+    render.vertex_snap_amount = settings.vertex_snap_amount;
+    render.four_three_mode = settings.four_three_mode;
+    switch (preset) {
+        case 1:  // clean: no vertex snap
+            render.vertex_snap_amount = 0.0f;
+            break;
+        case 2:  // affine warp test
+            render.affine_amount = 0.75f;
+            break;
+        case 3:  // raw: skip post effects
+            render.post_enabled = false;
+            break;
+        default:
+            break;
+    }
+    return render;
+}
+
 int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     using Clock = std::chrono::steady_clock;
     const auto load_start = Clock::now();
@@ -144,10 +184,33 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     const std::string map_path =
         options.map_path.empty() ? assets_root + "maps/relay/map.json" : options.map_path;
 
+    // Settings persist in the per-user data directory. A missing file uses
+    // defaults silently; a corrupt/unknown file warns and also uses defaults.
+    std::string settings_path;
+    std::string settings_error;
+    const bool have_settings_path = sb::settings_file_path(settings_path, settings_error);
+    sb::Settings user_settings = sb::settings_defaults();
+    if (have_settings_path) {
+        std::string load_error;
+        sb::settings_load(settings_path, user_settings, load_error);
+        if (!load_error.empty()) {
+            warn_message("settings: " + load_error + "; using defaults");
+        }
+    } else {
+        warn_message("settings: " + settings_error + "; using defaults in memory");
+    }
+    const auto save_settings = [&]() {
+        if (!have_settings_path) return;
+        std::string save_error;
+        if (!sb::settings_save(settings_path, user_settings, save_error)) {
+            warn_message("could not save settings: " + save_error);
+        }
+    };
+
     sb::RuntimeMap loaded_map;
     if (!sb::load_runtime_map(map_path, loaded_map, error)) return report_error(stats, map_path + ": " + error);
 
-    const sb::GameConfig config;
+    sb::GameConfig config = game_config_from_settings(user_settings);
     sb::GameState game;
     if (!sb::game_start(game, loaded_map, options.seed, config, error)) return report_error(stats, error);
     stats.collider_count = static_cast<int>(game.map.colliders.size());
@@ -162,7 +225,17 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     if (!sb::window_open(kWindowWidth, kWindowHeight, title.c_str())) {
         return report_error(stats, "could not open a window with an OpenGL 3.3 context");
     }
+    sb::window_set_vsync(user_settings.vsync);
+    sb::window_set_fullscreen(user_settings.fullscreen);
     stats.gl_renderer = query_gl_renderer();
+
+    int window_w = 0;
+    int window_h = 0;
+    sb::window_get_size(window_w, window_h);
+    if (window_w <= 0 || window_h <= 0) {
+        window_w = kWindowWidth;
+        window_h = kWindowHeight;
+    }
 
     sb::GpuScene scene;
     if (!sb::gpu_scene_load(game.map, assets_root, scene, error)) {
@@ -170,54 +243,173 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         return report_error(stats, error);
     }
     sb::WorldRenderer renderer;
-    if (!sb::renderer_init(renderer, kWindowWidth, kWindowHeight, shaders_root, error)) {
+    if (!sb::renderer_init(renderer, window_w, window_h, shaders_root, error)) {
         sb::gpu_scene_unload(scene);
         sb::window_close();
         return report_error(stats, error);
     }
+    if (!sb::renderer_resize(renderer, window_w, window_h, user_settings.four_three_mode, error)) {
+        sb::renderer_shutdown(renderer);
+        sb::gpu_scene_unload(scene);
+        sb::window_close();
+        return report_error(stats, error);
+    }
+
+    sb::AudioEngine audio;
+    std::string audio_warning;
+    if (!sb::audio_init(audio, assets_root, game.map, options.noaudio, audio_warning, error)) {
+        sb::renderer_shutdown(renderer);
+        sb::gpu_scene_unload(scene);
+        sb::window_close();
+        return report_error(stats, std::string("audio: ") + error);
+    }
+    if (!audio_warning.empty()) warn_message("audio: " + audio_warning);
     stats.load_ms = std::chrono::duration<double, std::milli>(Clock::now() - load_start).count();
 
-    const sb::RenderSettings settings;
+    sb::MenuState menu;
+    if (view != nullptr && view->ui == sb::ViewUi::Menu) sb::menu_open(menu);
+    bool overlay_visible = view != nullptr && view->ui == sb::ViewUi::Overlay;
+    int preset_index = 0;
+
     sb::FixedClock clock;
     sb::fixed_clock_reset(clock);
     sb::ButtonLatch latch;
+    sb::SoundEventQueue ui_sounds;
     std::vector<sb::Vec3> door_positions(scene.doors.size());
     bool show_colliders = false;
     bool mouse_captured = false;
+    bool suppress_look = true;
     if (view == nullptr) {
         sb::capture_mouse(true);
         mouse_captured = true;
     }
 
+    const auto push_ui_click = [&]() {
+        sb::SoundEvent event;
+        event.cue = sb::SoundCue::UiClick;
+        event.spatial = false;
+        event.volume = 0.7f;
+        sb::sound_push(ui_sounds, event);
+    };
+
+    const auto reload_assets = [&]() {
+        sb::RuntimeMap new_map;
+        std::string reload_error;
+        if (!sb::load_runtime_map(map_path, new_map, reload_error)) {
+            warn_message("reload failed: " + map_path + ": " + reload_error);
+            return;
+        }
+        if (!options.view_name.empty() && sb::find_view(new_map, options.view_name) == nullptr) {
+            warn_message("reload failed: view " + options.view_name + " is missing from the map");
+            return;
+        }
+        sb::GpuScene new_scene;
+        if (!sb::gpu_scene_load(new_map, assets_root, new_scene, reload_error)) {
+            warn_message("reload failed: " + reload_error);
+            return;
+        }
+        if (!sb::audio_refresh(audio, assets_root, new_map, reload_error)) {
+            sb::gpu_scene_unload(new_scene);
+            warn_message("reload failed: " + reload_error);
+            return;
+        }
+        const sb::GameConfig reload_config = game_config_from_settings(user_settings);
+        if (!sb::game_reload(game, new_map, reload_config, reload_error)) {
+            sb::gpu_scene_unload(new_scene);
+            std::string ignored;
+            sb::audio_refresh(audio, assets_root, game.map, ignored);
+            warn_message("reload failed: " + reload_error);
+            return;
+        }
+        sb::gpu_scene_unload(scene);
+        scene = std::move(new_scene);
+        door_positions.assign(scene.doors.size(), sb::Vec3{});
+        if (!options.view_name.empty()) view = sb::find_view(game.map, options.view_name);
+        stats.collider_count = static_cast<int>(game.map.colliders.size());
+        sb::fixed_clock_reset(clock);
+        latch = sb::ButtonLatch{};
+    };
+
     int exit_code = 0;
     bool screenshot_taken = false;
     bool first_frame = true;
+    bool quit_requested = false;
+    sb::FrameStats last_frame_stats;
 
-    for (int frame = 1; !sb::window_close_requested(); ++frame) {
+    for (int frame = 1; !sb::window_close_requested() && !quit_requested; ++frame) {
         double frame_dt = static_cast<double>(GetFrameTime());
         if (first_frame) frame_dt = 0.0;
-        float alpha = 0.0f;
-
-        if (view == nullptr) {
-            sb::PlayerInput frame_input = sb::poll_player_input();
-            if (first_frame) {
-                // DisableCursor can produce one large delta as the pointer is warped.
-                frame_input.look_dx = 0.0f;
-                frame_input.look_dy = 0.0f;
-            }
-            sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
-            sb::latch_buttons(latch, frame_input);
-            const int ticks = sb::fixed_step_advance(clock, frame_dt);
-            for (int tick = 0; tick < ticks; ++tick) {
-                sb::PlayerInput tick_input = frame_input;
-                sb::consume_buttons(latch, tick_input);
-                sb::game_tick(game, tick_input, config);
-            }
-            alpha = sb::fixed_step_alpha(clock);
-        }
+        config = game_config_from_settings(user_settings);
 
         const sb::DebugKeys debug_keys = sb::poll_debug_keys();
+        if (debug_keys.toggle_overlay) overlay_visible = !overlay_visible;
         if (debug_keys.toggle_colliders) show_colliders = !show_colliders;
+        if (debug_keys.cycle_post) preset_index = (preset_index + 1) % sb::kPostPresetCount;
+        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed) {
+            sb::game_set_noclip(game, !game.noclip);
+        }
+        const bool reload_requested =
+            debug_keys.reload_assets && (view != nullptr || menu.page == sb::MenuPage::Closed);
+
+        if (view == nullptr) {
+            if (debug_keys.pause && menu.page == sb::MenuPage::Closed) {
+                sb::menu_open(menu);
+                if (mouse_captured) {
+                    sb::capture_mouse(false);
+                    mouse_captured = false;
+                }
+            } else if (menu.page != sb::MenuPage::Closed) {
+                const sb::MenuInput menu_input = sb::poll_menu_input();
+                const sb::MenuResult result = sb::menu_handle(menu, menu_input, user_settings);
+                if (result.click) push_ui_click();
+                if (result.changed) {
+                    save_settings();
+                    sb::window_set_vsync(user_settings.vsync);
+                    sb::window_set_fullscreen(user_settings.fullscreen);
+                }
+                if (result.resumed) {
+                    sb::capture_mouse(true);
+                    mouse_captured = true;
+                    suppress_look = true;
+                }
+                if (result.quit) quit_requested = true;
+            }
+        }
+        if (quit_requested) break;
+
+        if (reload_requested) reload_assets();
+
+        if (view == nullptr) {
+            if (menu.page == sb::MenuPage::Closed) {
+                sb::PlayerInput frame_input = sb::poll_player_input();
+                if (suppress_look) {
+                    frame_input.look_dx = 0.0f;
+                    frame_input.look_dy = 0.0f;
+                    suppress_look = false;
+                }
+                sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+                sb::latch_buttons(latch, frame_input);
+                const int ticks = sb::fixed_step_advance(clock, frame_dt);
+                for (int tick = 0; tick < ticks; ++tick) {
+                    sb::PlayerInput tick_input = frame_input;
+                    sb::consume_buttons(latch, tick_input);
+                    sb::game_tick(game, tick_input, config);
+                }
+            }
+        }
+        const float alpha = sb::fixed_step_alpha(clock);
+
+        int current_w = 0;
+        int current_h = 0;
+        sb::window_get_size(current_w, current_h);
+        if (current_w > 0 && current_h > 0 &&
+            (current_w != renderer.window_w || current_h != renderer.window_h ||
+             user_settings.four_three_mode != renderer.four_three_mode)) {
+            if (!sb::renderer_resize(renderer, current_w, current_h, user_settings.four_three_mode, error)) {
+                exit_code = report_error(stats, error);
+                break;
+            }
+        }
 
         sb::FrameCamera camera;
         if (view != nullptr) {
@@ -239,17 +431,49 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             debug.player_height = config.player.height;
         }
 
+        const sb::RenderSettings render_settings = render_settings_for_preset(user_settings, preset_index);
+        sb::OverlayInfo overlay;
+        overlay.visible = overlay_visible;
+        const int fps = GetFPS();
+        overlay.fps = fps > 0 ? static_cast<float>(fps)
+                              : (frame_dt > 0.0 ? static_cast<float>(1.0 / frame_dt) : 0.0f);
+        overlay.frame_ms = static_cast<float>(frame_dt * 1000.0);
+        overlay.tick = game.tick_count;
+        overlay.draw_calls = last_frame_stats.draw_calls;
+        overlay.triangles = last_frame_stats.triangles;
+        overlay.meshes = static_cast<int>(scene.meshes.size());
+        overlay.textures = static_cast<int>(scene.textures.size());
+        overlay.player_pos = view != nullptr ? camera.pos : game.player.pos;
+        overlay.noclip = game.noclip;
+        overlay.preset_index = preset_index;
+        overlay.snap = render_settings.vertex_snap_amount;
+        overlay.affine = render_settings.affine_amount;
+        overlay.quantize = render_settings.quantize_amount;
+        overlay.vignette = render_settings.vignette_amount;
+        overlay.brightness = render_settings.brightness;
+        overlay.fov = render_settings.fov_y_degrees;
+        overlay.post_enabled = render_settings.post_enabled;
+        overlay.four_three_mode = user_settings.four_three_mode;
+
+        sb::UiFrame ui;
+        ui.menu = &menu;
+        ui.settings = &user_settings;
+        ui.overlay = overlay;
+
+        sb::audio_update(audio, user_settings, game.sounds, ui_sounds, camera.pos, camera.yaw_degrees);
+
         const bool capture = sb::should_capture(options, frame);
         const char* screenshot_path = capture ? options.screenshot_path.c_str() : nullptr;
         sb::FrameStats frame_stats;
         const auto frame_start = Clock::now();
-        const bool drew = sb::renderer_draw(renderer, scene, game.map, camera, settings, door_positions.data(), debug,
-                                            screenshot_path, frame_stats, error);
+        const bool drew = sb::renderer_draw(renderer, scene, game.map, camera, render_settings, door_positions.data(),
+                                            debug, ui, screenshot_path, frame_stats, error);
         const auto frame_end = Clock::now();
         if (!drew) {
             exit_code = report_error(stats, error);
             break;
         }
+        last_frame_stats = frame_stats;
         screenshot_taken = screenshot_taken || capture;
         const double frame_ms = std::chrono::duration<double, std::milli>(frame_end - frame_start).count();
         ++stats.frames;
@@ -268,6 +492,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     if (mouse_captured) sb::capture_mouse(false);
     sb::renderer_shutdown(renderer);
     sb::gpu_scene_unload(scene);
+    sb::audio_shutdown(audio);
     sb::window_close();
     return exit_code;
 }

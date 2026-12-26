@@ -153,16 +153,16 @@ def split_range(a, b):
     return [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
 
 
-def add_quad_face(faces, material, corners, normal):
+def add_quad_face(faces, material, corners, normal, lattice=True):
     center = (
         sum(c[0] for c in corners) / 4.0,
         sum(c[1] for c in corners) / 4.0,
         sum(c[2] for c in corners) / 4.0,
     )
-    faces.append({"material": material, "corners": corners, "normal": normal, "center": center})
+    faces.append({"material": material, "corners": corners, "normal": normal, "center": center, "lattice": lattice})
 
 
-def add_box_faces(faces, box, material, keep_face=None):
+def add_box_faces(faces, box, material, keep_face=None, lattice=True):
     x0, y0, z0, x1, y1, z1 = box
     xs = split_range(x0, x1)
     ys = split_range(y0, y1)
@@ -171,7 +171,7 @@ def add_box_faces(faces, box, material, keep_face=None):
     def emit(corners, normal, probe_point):
         if keep_face is not None and not keep_face(probe_point, normal):
             return
-        add_quad_face(faces, material, corners, normal)
+        add_quad_face(faces, material, corners, normal, lattice)
 
     # -X / +X
     for x, nx in ((x0, (-1.0, 0.0, 0.0)), (x1, (1.0, 0.0, 0.0))):
@@ -533,9 +533,6 @@ def main():
         pid = need_str(raw.get("id"), f"props[{index}].id")
         lo = need_vec3(raw.get("min"), f"props[{index}].min")
         hi = need_vec3(raw.get("max"), f"props[{index}].max")
-        for axis in range(3):
-            on_grid(lo[axis], f"props[{index}].min")
-            on_grid(hi[axis], f"props[{index}].max")
         if any(lo[a] >= hi[a] for a in range(3)):
             fail(f"prop {pid} has empty bounds")
         material = need_str(raw.get("material"), f"props[{index}].material")
@@ -544,7 +541,7 @@ def main():
         box = (lo[0], lo[1], lo[2], hi[0], hi[1], hi[2])
         prop_boxes.append(box)
         add_box_faces(faces, box, material,
-                      keep_face=lambda point, normal: point_in_air(point))
+                      keep_face=lambda point, normal: point_in_air(point), lattice=False)
         if collide:
             collide_box("prop_" + pid, box, "prop")
 
@@ -657,6 +654,8 @@ def main():
     def q(v):
         return int(round(v / GRID))
     for face in faces:
+        if not face.get("lattice", True):
+            continue
         for corner in face["corners"]:
             for axis in range(3):
                 if abs(corner[axis] / GRID - round(corner[axis] / GRID)) > 1e-6:
@@ -806,6 +805,18 @@ def main():
     if not views_out:
         fail("level needs at least one view")
 
+    # ---- UI strings (text lives in data, not code) ----
+    strings_out = {}
+    raw_strings = level.get("strings", {})
+    if not isinstance(raw_strings, dict):
+        fail("strings must be an object")
+    for key, value in raw_strings.items():
+        if not isinstance(key, str) or not key:
+            fail("strings keys must be non-empty strings")
+        if not isinstance(value, str):
+            fail(f"strings[{key!r}] must be a string")
+        strings_out[key] = value
+
     runtime_map = {
         "version": 1,
         "name": name,
@@ -830,6 +841,7 @@ def main():
             for (pos, color, radius, intensity) in lights
         ],
         "views": views_out,
+        "strings": strings_out,
     }
     map_path = os.path.join(map_dir, "map.json")
     with open(map_path, "w", encoding="utf-8", newline="\n") as handle:

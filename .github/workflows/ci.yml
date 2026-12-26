@@ -36,7 +36,7 @@ jobs:
         run: cmake --build --preset windows-release --target cook
       - name: Check asset references
         run: |
-          python tools/check_assets.py --assets assets --require-view lit_doorway --require-view lit_doorway_off --require-view mixed_light --require-view joints
+          python tools/check_assets.py --assets assets --require-view lit_doorway --require-view lit_doorway_off --require-view mixed_light --require-view joints --require-view intake --require-view treatment --require-view storage --require-view hall --require-view menu --require-view overlay
           python tools/check_assets.py --self-test
           python tools/check_views.py --self-test
       - name: Headless smoke test
@@ -82,7 +82,10 @@ jobs:
           cmake --build --preset linux-debug --target cook 2>&1 | tee out/cook.log
           python3 tools/check_assets.py --assets assets \
             --require-view lit_doorway --require-view lit_doorway_off \
-            --require-view mixed_light --require-view joints
+            --require-view mixed_light --require-view joints \
+            --require-view intake --require-view treatment \
+            --require-view storage --require-view hall \
+            --require-view menu --require-view overlay
       - name: Headless smoke test
         run: python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below --map assets/maps/relay/map.json --ticks 600
       - name: Render check
@@ -93,13 +96,15 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
         run: |
           set -euo pipefail
-          for view in lit_doorway mixed_light joints lit_doorway_off; do
+          views="lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay"
+          for view in $views; do
             xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \
-              --view "$view" --screenshot "out/$view.png" --screenshot-frame 5 \
+              --view "$view" --noaudio --screenshot "out/$view.png" --screenshot-frame 5 \
               --exit-after 8 --stats > "out/stats_$view.json" 2> "out/render_$view.log"
           done
-          python3 tools/check_views.py out/lit_doorway.png out/mixed_light.png \
-            out/joints.png out/lit_doorway_off.png \
+          images=""
+          for view in $views; do images="$images out/$view.png"; done
+          python3 tools/check_views.py $images \
             --pair out/lit_doorway.png out/lit_doorway_off.png
           # The checker must be able to fail.
           if python3 tools/check_views.py --pair out/lit_doorway.png out/lit_doorway.png; then
@@ -122,12 +127,16 @@ jobs:
       - name: Cook assets
         run: |
           python3 tools/gen_textures.py --out assets/textures
+          python3 tools/gen_audio.py --out assets/audio
           for level in levels_src/*.json; do
             python3 tools/cook_level.py --level "$level" --out assets
           done
           python3 tools/check_assets.py --assets assets \
             --require-view lit_doorway --require-view lit_doorway_off \
-            --require-view mixed_light --require-view joints
+            --require-view mixed_light --require-view joints \
+            --require-view intake --require-view treatment \
+            --require-view storage --require-view hall \
+            --require-view menu --require-view overlay
       - name: Build and test in Steam Runtime 4 SDK
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \

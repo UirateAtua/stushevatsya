@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/input.h"
+#include "ui/menu.h"
 
 namespace sb {
 
@@ -10,9 +11,17 @@ PlayerInput poll_player_input();
 void capture_mouse(bool capture);
 
 struct DebugKeys {
-    bool toggle_colliders = false;
+    bool toggle_overlay = false;  // F1
+    bool toggle_colliders = false;  // F2
+    bool toggle_noclip = false;  // F3
+    bool cycle_post = false;  // F4
+    bool reload_assets = false;  // F5
+    bool pause = false;  // Esc
 };
 
 DebugKeys poll_debug_keys();
+
+// Keyboard navigation for the pause/settings menu. Esc is reported as `back`.
+MenuInput poll_menu_input();
 
 }  // namespace sb

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -67,6 +68,7 @@ struct RuntimeMap {
     std::vector<MapDoor> doors;
     std::vector<MapLight> lights;
     std::vector<MapView> views;
+    std::map<std::string, std::string> strings;  // UI text lives in map data
 };
 
 const char* view_ui_name(ViewUi ui);
@@ -74,5 +76,6 @@ const char* view_ui_name(ViewUi ui);
 bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::string& error);
 bool load_runtime_map(const std::string& path, RuntimeMap& out, std::string& error);
 const MapView* find_view(const RuntimeMap& map, const std::string& name);
+const std::string* map_string(const RuntimeMap& map, const char* key);
 
 }  // namespace sb

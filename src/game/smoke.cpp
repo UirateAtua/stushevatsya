@@ -49,8 +49,7 @@ float move_to(GameState& game, const GameConfig& config, PlayerInput& input, flo
 
 enum class Phase {
     WallWalk,
-    Nav1,
-    Nav2,
+    NavApproach,
     ApproachDoor,
     OpenWait,
     Through,
@@ -62,6 +61,8 @@ enum class Phase {
     Done,
     Failed,
 };
+
+constexpr int kDoorIndex = 0;  // intake_door in the relay sandbox
 
 struct SmokeScript {
     std::string map_path;
@@ -87,47 +88,41 @@ struct SmokeScript {
         const int pt = phase_ticks++;
         switch (phase) {
             case Phase::WallWalk: {
+                // From spawn (7, 3.5) walk north into the intake room's outer wall.
                 aim_at(game, config, input, game.player.pos.x, game.player.pos.z - 1.0f);
                 input.move_forward = 1.0f;
-                if (pt >= 79) {
-                    if (game.player.pos.z < 0.29f || game.player.pos.z > 0.35f) {
+                if (pt >= 90) {
+                    if (game.player.pos.z < 0.78f || game.player.pos.z > 0.82f) {
                         fail("did not stop at the north wall (z=" + std::to_string(game.player.pos.z) + ")");
-                    } else if (std::fabs(game.player.pos.x - 1.5f) > 0.05f) {
+                    } else if (std::fabs(game.player.pos.x - 7.0f) > 0.05f) {
                         fail("drifted along the north wall approach");
                     } else {
-                        go(Phase::Nav1);
+                        go(Phase::NavApproach);
                     }
                 }
                 break;
             }
-            case Phase::Nav1: {
-                const float dist = move_to(game, config, input, 2.5f, 3.5f);
-                if (dist <= 0.03f) {
-                    go(Phase::Nav2);
-                } else if (pt >= 150) {
-                    fail("timed out walking to the first waypoint");
-                }
-                break;
-            }
-            case Phase::Nav2: {
-                const float dist = move_to(game, config, input, 6.5f, 3.0f);
+            case Phase::NavApproach: {
+                const float dist = move_to(game, config, input, 5.5f, 3.0f);
                 if (dist <= 0.03f) {
                     go(Phase::ApproachDoor);
-                } else if (pt >= 180) {
-                    fail("timed out walking to the door approach");
+                } else if (pt >= 150) {
+                    fail("timed out walking to the intake door approach");
                 }
                 break;
             }
             case Phase::ApproachDoor: {
-                aim_at(game, config, input, 8.25f, 3.0f);
+                aim_at(game, config, input, 3.75f, 3.0f);
                 input.move_forward = 1.0f;
                 if (pt > 0) {
                     const float moved = distance_xz(game.player.pos, game.player.prev_pos);
                     if (moved < 1e-4f && pt > 5) {
-                        if (game.player.pos.x < 7.85f || game.player.pos.x > 7.91f ||
+                        if (game.player.pos.x < 4.08f || game.player.pos.x > 4.12f ||
                             std::fabs(game.player.pos.z - 3.0f) > 0.03f) {
-                            fail("closed door did not stop the player at the expected face");
-                        } else if (game.world.doors.empty() || game.world.doors[0].progress != 0.0f) {
+                            fail("closed door did not stop the player at the expected face (x=" +
+                                 std::to_string(game.player.pos.x) + ")");
+                        } else if (game.world.doors.size() <= static_cast<std::size_t>(kDoorIndex) ||
+                                   game.world.doors[kDoorIndex].progress != 0.0f) {
                             fail("door was not closed at the start of the approach");
                         } else {
                             go(Phase::OpenWait);
@@ -140,14 +135,15 @@ struct SmokeScript {
                 break;
             }
             case Phase::OpenWait: {
-                aim_at(game, config, input, 8.25f, 3.0f);
+                aim_at(game, config, input, 3.75f, 3.0f);
                 input.interact = pt == 0;
-                if (game.world.doors.empty()) {
-                    fail("map has no door");
+                if (game.world.doors.size() <= static_cast<std::size_t>(kDoorIndex)) {
+                    fail("map has no intake door");
                     break;
                 }
-                if (pt > 0 && game.world.doors[0].progress >= 0.9999f) {
-                    if (!game.world.doors[0].open_target) fail("door opened without an open target");
+                const DoorState& door = game.world.doors[kDoorIndex];
+                if (pt > 0 && door.progress >= 0.9999f) {
+                    if (!door.open_target) fail("door opened without an open target");
                     else go(Phase::Through);
                 } else if (pt >= 90) {
                     fail("door did not finish opening");
@@ -155,9 +151,9 @@ struct SmokeScript {
                 break;
             }
             case Phase::Through: {
-                const float dist = move_to(game, config, input, 9.0f, 3.0f);
+                const float dist = move_to(game, config, input, 2.5f, 3.0f);
                 if (dist <= 0.03f) {
-                    if (game.player.pos.x < 8.55f) fail("did not walk through the doorway");
+                    if (game.player.pos.x > 3.2f) fail("did not walk through the doorway");
                     else go(Phase::Back);
                 } else if (pt >= 90) {
                     fail("timed out walking through the doorway");
@@ -165,7 +161,7 @@ struct SmokeScript {
                 break;
             }
             case Phase::Back: {
-                const float dist = move_to(game, config, input, 8.25f, 3.0f);
+                const float dist = move_to(game, config, input, 3.75f, 3.0f);
                 if (dist <= 0.03f) {
                     go(Phase::CloseDoorway);
                 } else if (pt >= 90) {
@@ -174,17 +170,18 @@ struct SmokeScript {
                 break;
             }
             case Phase::CloseDoorway: {
-                aim_at(game, config, input, game.player.pos.x, game.player.pos.z + 1.0f);
+                aim_at(game, config, input, 3.75f, 4.0f);  // face the slid-open door pocket
                 input.interact = pt == 0;
-                if (game.world.doors.empty()) {
-                    fail("map has no door");
+                if (game.world.doors.size() <= static_cast<std::size_t>(kDoorIndex)) {
+                    fail("map has no intake door");
                     break;
                 }
+                const DoorState& door = game.world.doors[kDoorIndex];
                 if (pt > 0) {
-                    const float progress = game.world.doors[0].progress;
+                    const float progress = door.progress;
                     if (progress < 0.999f) saw_door_closing = true;
                     if (saw_door_closing && progress >= 0.9999f) {
-                        if (!game.world.doors[0].open_target) {
+                        if (!door.open_target) {
                             fail("door did not reopen after stopping on the player");
                         } else {
                             go(Phase::Flashlight);
@@ -205,7 +202,7 @@ struct SmokeScript {
                 break;
             }
             case Phase::ReloadMove: {
-                const float dist = move_to(game, config, input, 9.0f, 3.0f);
+                const float dist = move_to(game, config, input, 2.5f, 3.0f);
                 if (dist <= 0.03f) {
                     go(Phase::Reloading);
                 } else if (pt >= 90) {
@@ -228,8 +225,9 @@ struct SmokeScript {
                             fail("reload did not keep the free player position");
                         } else if (game.reload_count != before_reloads + 1) {
                             fail("reload did not increment the reload counter");
-                        } else if (game.world.doors.empty() || game.world.doors[0].progress != 0.0f ||
-                                   game.world.doors[0].open_target) {
+                        } else if (game.world.doors.size() <= static_cast<std::size_t>(kDoorIndex) ||
+                                   game.world.doors[kDoorIndex].progress != 0.0f ||
+                                   game.world.doors[kDoorIndex].open_target) {
                             fail("reload did not reset doors to closed");
                         } else {
                             reload_checked = true;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <vector>
 
 #include "core/fixed_step.h"
 
@@ -11,6 +12,9 @@ namespace {
 
 constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 constexpr float kMaxPitch = 89.0f;
+constexpr float kStepLength = 0.8f;
+constexpr float kTwoPi = 6.28318530717958647692f;
+constexpr float kBobRadiansPerMetre = kTwoPi / kStepLength;
 
 bool check_movement_safety(const World& world, const GameConfig& config, std::string& error) {
     const float thinnest = world_min_collider_thickness(world);
@@ -58,6 +62,10 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
     rng_seed(game.rng, seed);
     game.tick_count = 0;
     game.reload_count = 0;
+    game.noclip = false;
+    game.step_distance = 0.0f;
+    game.door_target_before.assign(game.world.doors.size(), 0);
+    game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     return true;
 }
 
@@ -85,6 +93,11 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.player.yaw_degrees = old_yaw;
     game.player.pitch_degrees = old_pitch;
     game.player.flashlight = old_flashlight;
+    game.player.prev_bob_phase = game.player.bob_phase;
+    game.player.prev_bob_weight = game.player.bob_weight;
+    game.step_distance = 0.0f;
+    game.door_target_before.assign(game.world.doors.size(), 0);
+    game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     ++game.reload_count;
     return true;
 }
@@ -100,18 +113,60 @@ void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const Game
 
 void game_tick(GameState& game, const PlayerInput& input, const GameConfig& config) {
     PlayerState& player = game.player;
+    const float dt = static_cast<float>(kTickSeconds);
     player.prev_pos = player.pos;
+    player.prev_bob_phase = player.bob_phase;
+    player.prev_bob_weight = player.bob_weight;
 
     if (input.flashlight) player.flashlight = !player.flashlight;
 
-    const CameraBasis flat = camera_basis(player.yaw_degrees, 0.0f);
-    Vec3 wish = vec3_add(vec3_scale(flat.forward, input.move_forward),
-                         vec3_scale(flat.right, input.move_right));
-    const float wish_len = vec3_length(wish);
-    if (wish_len > 1.0f) wish = vec3_scale(wish, 1.0f / wish_len);
-    const float speed = input.faster ? config.player.fast_speed : config.player.walk_speed;
-    const Vec3 delta = vec3_scale(wish, speed * static_cast<float>(kTickSeconds));
-    world_move_player(game.world, player.pos, config.player.half_extent, config.player.skin_width, delta);
+    bool walking = false;
+    if (game.noclip) {
+        const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
+        const float vertical = (input.move_up ? 1.0f : 0.0f) - (input.move_down ? 1.0f : 0.0f);
+        Vec3 wish = vec3_add(vec3_add(vec3_scale(basis.forward, input.move_forward),
+                                      vec3_scale(basis.right, input.move_right)),
+                             Vec3{0.0f, vertical, 0.0f});
+        const float wish_len = vec3_length(wish);
+        if (wish_len > 1.0f) wish = vec3_scale(wish, 1.0f / wish_len);
+        const float speed = input.faster ? config.player.fast_speed : config.player.walk_speed;
+        player.pos = vec3_add(player.pos, vec3_scale(wish, speed * dt));
+        if (player.pos.y < 0.0f) player.pos.y = 0.0f;
+    } else {
+        const CameraBasis flat = camera_basis(player.yaw_degrees, 0.0f);
+        Vec3 wish = vec3_add(vec3_scale(flat.forward, input.move_forward),
+                             vec3_scale(flat.right, input.move_right));
+        const float wish_len = vec3_length(wish);
+        if (wish_len > 1.0f) wish = vec3_scale(wish, 1.0f / wish_len);
+        const float speed = input.faster ? config.player.fast_speed : config.player.walk_speed;
+        const Vec3 delta = vec3_scale(wish, speed * dt);
+        world_move_player(game.world, player.pos, config.player.half_extent, config.player.skin_width, delta);
+        const float dx = player.pos.x - player.prev_pos.x;
+        const float dz = player.pos.z - player.prev_pos.z;
+        const float moved = std::sqrt(dx * dx + dz * dz);
+        if (moved > 1e-5f) {
+            walking = true;
+            player.bob_phase += moved * kBobRadiansPerMetre;
+            game.step_distance += moved;
+            while (game.step_distance >= kStepLength) {
+                game.step_distance -= kStepLength;
+                SoundEvent footstep;
+                footstep.cue = SoundCue::Footstep;
+                footstep.spatial = false;
+                footstep.volume = 0.55f;
+                sound_push(game.sounds, footstep);
+            }
+        }
+    }
+    const float target_weight = (walking && !game.noclip) ? 1.0f : 0.0f;
+    player.bob_weight += (target_weight - player.bob_weight) * std::min(1.0f, 10.0f * dt);
+    if (player.bob_weight < 1e-4f) player.bob_weight = 0.0f;
+
+    // Snapshot door state so a tick can emit slide/clunk sound events.
+    for (std::size_t i = 0; i < game.world.doors.size(); ++i) {
+        game.door_target_before[i] = game.world.doors[i].open_target ? 1u : 0u;
+        game.door_progress_before[i] = game.world.doors[i].progress;
+    }
 
     if (input.interact) {
         const Vec3 eye{player.pos.x, player.pos.y + config.player.eye_height, player.pos.z};
@@ -124,8 +179,39 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
-    world_tick_doors(game.world, player.pos, config.player.half_extent, static_cast<float>(kTickSeconds));
+    world_tick_doors(game.world, player.pos, config.player.half_extent, dt);
+
+    for (std::size_t i = 0; i < game.world.doors.size(); ++i) {
+        const DoorState& door = game.world.doors[i];
+        const bool target_before = game.door_target_before[i] != 0u;
+        const float progress_before = game.door_progress_before[i];
+        const Vec3 door_pos = world_door_position(door, door.progress);
+        const auto spatial_event = [&](SoundCue cue, float volume) {
+            SoundEvent event;
+            event.cue = cue;
+            event.spatial = true;
+            event.pos[0] = door_pos.x;
+            event.pos[1] = door_pos.y + 1.0f;
+            event.pos[2] = door_pos.z;
+            event.volume = volume;
+            sound_push(game.sounds, event);
+        };
+        if (target_before != door.open_target) spatial_event(SoundCue::DoorSlide, 0.7f);
+        const bool reached_open = door.open_target && progress_before < 1.0f && door.progress >= 1.0f;
+        const bool reached_closed = !door.open_target && progress_before > 0.0f && door.progress <= 0.0f;
+        if (reached_open || reached_closed) spatial_event(SoundCue::DoorClunk, 0.85f);
+    }
     ++game.tick_count;
+}
+
+void game_set_noclip(GameState& game, bool enabled) {
+    game.noclip = enabled;
+    if (!enabled) {
+        game.player.pos.y = 0.0f;
+        game.player.prev_pos.y = 0.0f;
+        game.player.bob_weight = 0.0f;
+        game.player.prev_bob_weight = 0.0f;
+    }
 }
 
 Vec3 game_player_render_position(const GameState& game, float alpha) {
@@ -137,12 +223,29 @@ Vec3 game_player_render_position(const GameState& game, float alpha) {
 }
 
 FrameCamera game_camera(const GameState& game, const GameConfig& config, float alpha) {
+    const float a = std::min(1.0f, std::max(0.0f, alpha));
+    const PlayerState& player = game.player;
     FrameCamera camera;
     camera.pos = game_player_render_position(game, alpha);
     camera.pos.y += config.player.eye_height;
-    camera.yaw_degrees = game.player.yaw_degrees;
-    camera.pitch_degrees = game.player.pitch_degrees;
-    camera.flashlight = game.player.flashlight;
+    camera.yaw_degrees = player.yaw_degrees;
+    camera.pitch_degrees = player.pitch_degrees;
+    camera.flashlight = player.flashlight;
+    if (config.head_bob) {
+        const float phase = player.prev_bob_phase + (player.bob_phase - player.prev_bob_phase) * a;
+        const float weight = player.prev_bob_weight + (player.bob_weight - player.prev_bob_weight) * a;
+        if (weight > 0.0f) {
+            const float yaw = player.yaw_degrees * (kTwoPi / 360.0f);
+            const float right_x = std::cos(yaw);
+            const float right_z = std::sin(yaw);
+            const float lateral = std::sin(phase) * 0.012f * weight;
+            camera.pos.x += right_x * lateral;
+            camera.pos.z += right_z * lateral;
+            camera.pos.y += std::sin(phase * 2.0f) * 0.010f * weight;
+            camera.yaw_degrees += std::sin(phase) * 0.12f * weight;
+            camera.pitch_degrees += std::cos(phase * 2.0f) * 0.08f * weight;
+        }
+    }
     return camera;
 }
 

@@ -8,6 +8,7 @@
 #include "core/math.h"
 #include "core/rng.h"
 #include "game/input.h"
+#include "game/sound.h"
 #include "world/world.h"
 
 namespace sb {
@@ -26,6 +27,7 @@ struct GameConfig {
     float look_degrees_per_pixel = 0.12f;
     float interact_reach = 2.0f;
     bool invert_y = false;
+    bool head_bob = true;
 };
 
 struct PlayerState {
@@ -34,6 +36,11 @@ struct PlayerState {
     float yaw_degrees = 0.0f;
     float pitch_degrees = 0.0f;
     bool flashlight = true;
+    // Head bob / flashlight sway phase and blend, interpolated for rendering.
+    float bob_phase = 0.0f;
+    float prev_bob_phase = 0.0f;
+    float bob_weight = 0.0f;
+    float prev_bob_weight = 0.0f;
 };
 
 struct GameState {
@@ -43,6 +50,11 @@ struct GameState {
     Rng rng;
     int tick_count = 0;
     int reload_count = 0;
+    bool noclip = false;
+    SoundEventQueue sounds;
+    float step_distance = 0.0f;
+    std::vector<uint8_t> door_target_before;
+    std::vector<float> door_progress_before;
 };
 
 bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const GameConfig& config,
@@ -57,6 +69,9 @@ void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const Game
 
 // Runs one fixed 60 Hz simulation tick.
 void game_tick(GameState& game, const PlayerInput& input, const GameConfig& config);
+
+// Debug noclip toggle. Leaving noclip drops the player back to the floor.
+void game_set_noclip(GameState& game, bool enabled);
 
 Vec3 game_player_render_position(const GameState& game, float alpha);
 FrameCamera game_camera(const GameState& game, const GameConfig& config, float alpha);

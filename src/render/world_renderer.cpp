@@ -185,6 +185,42 @@ bool sphere_visible(const float center[3], float radius, const Vec3& cam, const 
     return true;
 }
 
+void unload_targets(WorldRenderer& renderer) {
+    if (renderer.scene_target.texture.id != 0 || renderer.scene_target.id != 0) {
+        UnloadRenderTexture(renderer.scene_target);
+    }
+    if (renderer.post_target.texture.id != 0 || renderer.post_target.id != 0) {
+        UnloadRenderTexture(renderer.post_target);
+    }
+    renderer.scene_target = RenderTexture2D{};
+    renderer.post_target = RenderTexture2D{};
+}
+
+bool create_targets(WorldRenderer& renderer, std::string& error) {
+    unload_targets(renderer);
+    renderer.scene_target =
+        LoadRenderTextureEx(renderer.internal_w, renderer.internal_h, PIXELFORMAT_UNCOMPRESSED_R32G32B32A32);
+    if (renderer.scene_target.id == 0 || renderer.scene_target.texture.id == 0 ||
+        !rlFramebufferComplete(renderer.scene_target.id)) {
+        error = "float scene render target is not supported by this OpenGL driver";
+        unload_targets(renderer);
+        return false;
+    }
+    renderer.post_target =
+        LoadRenderTextureEx(renderer.internal_w, renderer.internal_h, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    if (renderer.post_target.id == 0 || renderer.post_target.texture.id == 0 ||
+        !rlFramebufferComplete(renderer.post_target.id)) {
+        error = "post render target could not be created";
+        unload_targets(renderer);
+        return false;
+    }
+    SetTextureFilter(renderer.scene_target.texture, TEXTURE_FILTER_POINT);
+    SetTextureWrap(renderer.scene_target.texture, TEXTURE_WRAP_CLAMP);
+    SetTextureFilter(renderer.post_target.texture, TEXTURE_FILTER_POINT);
+    SetTextureWrap(renderer.post_target.texture, TEXTURE_WRAP_CLAMP);
+    return true;
+}
+
 }  // namespace
 
 bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const std::string& shaders_root,
@@ -203,6 +239,7 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
     renderer.internal_h = window_h / renderer.scale;
     renderer.offset_x = (window_w - renderer.internal_w * renderer.scale) / 2;
     renderer.offset_y = (window_h - renderer.internal_h * renderer.scale) / 2;
+    renderer.four_three_mode = false;
     if (renderer.internal_w <= 0 || renderer.internal_h <= 0) {
         error = "window is too small for an internal frame";
         return false;
@@ -241,26 +278,10 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
     renderer.post_loc_quantize = GetShaderLocation(renderer.post_shader, "quantizeAmount");
     renderer.post_loc_vignette = GetShaderLocation(renderer.post_shader, "vignetteAmount");
 
-    renderer.scene_target =
-        LoadRenderTextureEx(renderer.internal_w, renderer.internal_h, PIXELFORMAT_UNCOMPRESSED_R32G32B32A32);
-    if (renderer.scene_target.id == 0 || renderer.scene_target.texture.id == 0 ||
-        !rlFramebufferComplete(renderer.scene_target.id)) {
-        error = "float scene render target is not supported by this OpenGL driver";
+    if (!create_targets(renderer, error)) {
         renderer_shutdown(renderer);
         return false;
     }
-    renderer.post_target =
-        LoadRenderTextureEx(renderer.internal_w, renderer.internal_h, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
-    if (renderer.post_target.id == 0 || renderer.post_target.texture.id == 0 ||
-        !rlFramebufferComplete(renderer.post_target.id)) {
-        error = "post render target could not be created";
-        renderer_shutdown(renderer);
-        return false;
-    }
-    SetTextureFilter(renderer.scene_target.texture, TEXTURE_FILTER_POINT);
-    SetTextureWrap(renderer.scene_target.texture, TEXTURE_WRAP_CLAMP);
-    SetTextureFilter(renderer.post_target.texture, TEXTURE_FILTER_POINT);
-    SetTextureWrap(renderer.post_target.texture, TEXTURE_WRAP_CLAMP);
 
     if (!upload_fullscreen_quad(renderer.quad, error)) {
         renderer_shutdown(renderer);
@@ -270,6 +291,42 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
     return true;
 }
 
+bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool four_three_mode, std::string& error) {
+    error.clear();
+    if (window_w <= 0 || window_h <= 0) {
+        error = "window size must be positive";
+        return false;
+    }
+    int scale = 1;
+    int internal_w = 0;
+    int internal_h = 0;
+    if (four_three_mode) {
+        internal_w = 320;
+        internal_h = 240;
+        scale = std::max(1, std::min(window_w / internal_w, window_h / internal_h));
+    } else {
+        scale = std::max(1, window_h / 216);
+        internal_w = window_w / scale;
+        internal_h = window_h / scale;
+    }
+    if (internal_w <= 0 || internal_h <= 0) {
+        error = "window is too small for an internal frame";
+        return false;
+    }
+    const bool same_targets = renderer.internal_w == internal_w && renderer.internal_h == internal_h &&
+                              renderer.scene_target.id != 0 && renderer.post_target.id != 0;
+    renderer.window_w = window_w;
+    renderer.window_h = window_h;
+    renderer.scale = scale;
+    renderer.internal_w = internal_w;
+    renderer.internal_h = internal_h;
+    renderer.offset_x = (window_w - internal_w * scale) / 2;
+    renderer.offset_y = (window_h - internal_h * scale) / 2;
+    renderer.four_three_mode = four_three_mode;
+    if (same_targets) return true;
+    return create_targets(renderer, error);
+}
+
 void renderer_shutdown(WorldRenderer& renderer) {
     if (renderer.quad_uploaded) {
         UnloadMesh(renderer.quad);
@@ -277,14 +334,7 @@ void renderer_shutdown(WorldRenderer& renderer) {
     renderer.quad = Mesh{};
     renderer.quad_uploaded = false;
 
-    if (renderer.scene_target.texture.id != 0 || renderer.scene_target.id != 0) {
-        UnloadRenderTexture(renderer.scene_target);
-    }
-    if (renderer.post_target.texture.id != 0 || renderer.post_target.id != 0) {
-        UnloadRenderTexture(renderer.post_target);
-    }
-    renderer.scene_target = RenderTexture2D{};
-    renderer.post_target = RenderTexture2D{};
+    unload_targets(renderer);
     unload_shader_safe(renderer.world_shader);
     unload_shader_safe(renderer.post_shader);
     unload_shader_safe(renderer.blit_shader);
@@ -292,7 +342,7 @@ void renderer_shutdown(WorldRenderer& renderer) {
 
 bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
                    const RenderSettings& settings, const Vec3* door_positions, const DebugRenderState& debug,
-                   const char* screenshot_path, FrameStats& stats, std::string& error) {
+                   const UiFrame& ui, const char* screenshot_path, FrameStats& stats, std::string& error) {
     stats = FrameStats{};
     error.clear();
 
@@ -420,20 +470,33 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
     EndMode3D();
     EndTextureMode();
 
-    // ---- Post pass at internal resolution ----
+    // ---- Post pass at internal resolution, then menu/UI in the same target ----
     rlDisableDepthTest();
     rlDisableBackfaceCulling();
     BeginTextureMode(renderer.post_target);
     ClearBackground(BLACK);
-    float resolution[2] = {static_cast<float>(renderer.internal_w), static_cast<float>(renderer.internal_h)};
-    SetShaderValue(renderer.post_shader, renderer.post_loc_resolution, resolution, SHADER_UNIFORM_VEC2);
-    SetShaderValue(renderer.post_shader, renderer.post_loc_brightness, &settings.brightness, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(renderer.post_shader, renderer.post_loc_gamma, &settings.gamma, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(renderer.post_shader, renderer.post_loc_quantize, &settings.quantize_amount,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(renderer.post_shader, renderer.post_loc_vignette, &settings.vignette_amount,
-                   SHADER_UNIFORM_FLOAT);
-    draw_fullscreen(renderer, renderer.post_shader, renderer.scene_target.texture, stats);
+    if (settings.post_enabled) {
+        float resolution[2] = {static_cast<float>(renderer.internal_w), static_cast<float>(renderer.internal_h)};
+        SetShaderValue(renderer.post_shader, renderer.post_loc_resolution, resolution, SHADER_UNIFORM_VEC2);
+        SetShaderValue(renderer.post_shader, renderer.post_loc_brightness, &settings.brightness, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(renderer.post_shader, renderer.post_loc_gamma, &settings.gamma, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(renderer.post_shader, renderer.post_loc_quantize, &settings.quantize_amount,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(renderer.post_shader, renderer.post_loc_vignette, &settings.vignette_amount,
+                       SHADER_UNIFORM_FLOAT);
+        draw_fullscreen(renderer, renderer.post_shader, renderer.scene_target.texture, stats);
+    } else {
+        // Raw preset: straight copy of the scene target, no post effects.
+        draw_fullscreen(renderer, renderer.blit_shader, renderer.scene_target.texture, stats);
+    }
+    if (ui.menu != nullptr && ui.settings != nullptr && ui.menu->page != MenuPage::Closed) {
+        rlDisableDepthTest();
+        rlSetTexture(0);
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        BeginBlendMode(BLEND_ALPHA);
+        ui_draw_menu(map, *ui.menu, *ui.settings, renderer.internal_w, renderer.internal_h);
+        EndBlendMode();
+    }
     EndTextureMode();
 
     // ---- Integer nearest upscale to the window, black around the leftover edge ----
@@ -442,6 +505,16 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
                renderer.internal_h * renderer.scale);
     draw_fullscreen(renderer, renderer.blit_shader, renderer.post_target.texture, stats);
     rlViewport(0, 0, renderer.window_w, renderer.window_h);
+
+    // ---- Debug overlay at window resolution, after the blit ----
+    if (ui.overlay.visible) {
+        rlDisableDepthTest();
+        rlSetTexture(0);
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        BeginBlendMode(BLEND_ALPHA);
+        ui_draw_overlay(map, ui.overlay, renderer.window_w, renderer.window_h);
+        EndBlendMode();
+    }
 
     bool saved = true;
     if (screenshot_path != nullptr) {

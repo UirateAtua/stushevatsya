@@ -3,10 +3,10 @@
 A small first-person horror game in a PSX / early-3D style, for Windows and Linux.
 C++17 and raylib 6.2. The title is temporary.
 
-**Status:** Gate 2 (play). One cooked room (`relay`) from `levels_src/relay.json`
-with the Gate 1 look, plus a first-person player on a fixed 60 Hz simulation with render
-interpolation, 2D XZ box collision, raycast interaction, sliding doors, `F2` collider
-boxes, `--headless` mode and a scripted smoke test with a must-fail fixture.
+**Status:** Gate 3 (sandbox). One ~20 x 20 m cooked level (`relay`) with intake,
+treatment and storage rooms off an L-shaped hall, three sliding doors, props,
+lights, synthesized audio, a pause/settings menu with saved settings, head bob,
+4:3 mode, and F1/F2/F3/F4/F5 debug controls.
 
 ## Get a build without installing anything
 Open the repository's **Actions** tab, pick the latest successful run, and download
@@ -49,11 +49,18 @@ executable); the data root is the working directory first, then the executable's
 cmake --build --preset linux-release --target cook
 python3 tools/check_assets.py --assets assets \
   --require-view lit_doorway --require-view lit_doorway_off \
-  --require-view mixed_light --require-view joints
+  --require-view mixed_light --require-view joints \
+  --require-view intake --require-view treatment \
+  --require-view storage --require-view hall \
+  --require-view menu --require-view overlay
 ```
-`cook` generates `assets/textures/*.png` with `tools/gen_textures.py` and cooks every
-`levels_src/*.json` into `assets/maps/<name>/map.json` plus `.cmesh` files. Cooked output
-is ignored by git; never hand-edit it.
+`cook` generates `assets/textures/*.png` with `tools/gen_textures.py`, synthesizes
+`assets/audio/*.wav` with `tools/gen_audio.py`, and cooks every `levels_src/*.json`
+into `assets/maps/<name>/map.json` plus `.cmesh` files. The checker verifies every
+referenced texture/mesh path component by component with exact case, 64x64 PNG
+textures, all six runtime WAVs as 16-bit mono PCM, unique view names and required
+views. It and `tools/check_views.py` both have `--self-test` runs in `ctest`.
+Cooked output is ignored by git; never hand-edit it.
 
 ## Options
 ```
@@ -71,11 +78,36 @@ is ignored by git; never hand-edit it.
 --help
 ```
 
-## Player controls (no `--view`)
-Mouse looks, `W/A/S/D` moves, `Shift` moves faster, `E` interacts (opens/closes a door
-under the crosshair within 2 m), `F` or right mouse toggles the flashlight, `F2` toggles
-the collider box view. The flashlight starts on. `Esc` does nothing yet (reserved for the
-pause menu in Gate 3); close the window to quit.
+## Controls and settings
+Mouse looks, `W/A/S/D` moves, `Shift` moves faster, `E` interacts (opens/closes a
+door under the crosshair within 2 m), `F` or right mouse toggles the flashlight, and
+`Esc` pauses and releases the mouse. With the menu open, `W/S` or arrows move, `A/D`
+or arrows change values, `Enter`/`Space` confirms, and `Esc` goes back or resumes play.
+
+The pause menu has Resume, Settings and Quit to desktop. Settings cover master volume,
+mute, mouse sensitivity, invert Y, FOV, brightness, fullscreen/windowed, VSync, head
+bob/flashlight sway, vertex snap amount and 4:3 mode. Changes apply immediately and are
+saved atomically (temporary file plus replace) as versioned JSON in
+`%APPDATA%\SignalBelow\settings.json` on Windows, or
+`$XDG_DATA_HOME/signalbelow/settings.json` (else
+`~/.local/share/signalbelow/settings.json`) on Linux. A missing file uses defaults; a
+corrupt or unknown-version file warns and falls back to defaults.
+
+Debug keys: `F1` toggles the overlay (FPS, frame ms, tick, draw calls, visible
+triangles, loaded meshes/textures, player position, map, noclip, post settings);
+`F2` toggles static/door/player collider boxes; `F3` toggles noclip (`Space`/`Ctrl` or
+`C` for vertical movement); `F4` cycles post presets (default, clean snap, affine warp,
+raw); `F5` reloads the cooked map, GPU assets and audio, keeping the player position if
+it is still free (else spawn). 4:3 mode renders at 320x240 and integer-scales with
+pillarbox bars.
+
+## Audio
+`tools/gen_audio.py` writes deterministic 16-bit mono WAVs: an 8 s seamless ambient
+drone loop, a 2 s seamless fluorescent buzz loop placed at up to four cold-blue lamps,
+and one-shots for door slide, door clunk, footsteps and UI clicks. Master volume and
+mute apply to everything; point sounds use distance attenuation (20 m range) and stereo
+pan. `--noaudio` and `--headless` never open an audio device; if no device can be opened
+the game warns and continues silently.
 
 ## Headless smoke test
 `--smoke-test` runs scripted input with no window, GL or audio and exits 0 or 1. It walks
@@ -93,25 +125,28 @@ removing `wall_0` from a temporary copy of the cooked map; that run must exit no
 cooking). On Windows use `build\windows-x64\bin\Release\signal_below.exe`.
 
 ## Views and render check (Linux, needs xvfb, libgl1-mesa-dri and Python 3.10+)
-The map defines four Gate 1 views: `lit_doorway`, `mixed_light`, `joints` and
-`lit_doorway_off`.
+The map defines ten views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
+`intake`, `treatment`, `storage`, `hall`, `menu` and `overlay`.
 ```
 cmake --build --preset linux-debug --target cook
 mkdir -p out
-LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
-  xvfb-run -a -s "-screen 0 1280x720x24" \
-  ./build/linux-debug/bin/signal_below --view lit_doorway \
-  --screenshot out/lit_doorway.png --screenshot-frame 5 --exit-after 8 \
-  --stats > out/stats_lit_doorway.json 2> out/render_lit_doorway.log
-```
-Repeat for the other views, then check them:
-```
-python3 tools/check_views.py out/lit_doorway.png out/mixed_light.png \
-  out/joints.png out/lit_doorway_off.png \
+for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay; do
+  LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
+    xvfb-run -a -s "-screen 0 1280x720x24" \
+    ./build/linux-debug/bin/signal_below --view "$view" --noaudio \
+    --screenshot "out/$view.png" --screenshot-frame 5 --exit-after 8 \
+    --stats > "out/stats_$view.json" 2> "out/render_$view.log"
+done
+python3 tools/check_views.py out/lit_doorway.png out/lit_doorway_off.png \
+  out/mixed_light.png out/joints.png out/intake.png out/treatment.png \
+  out/storage.png out/hall.png out/menu.png out/overlay.png \
   --pair out/lit_doorway.png out/lit_doorway_off.png
 python3 tools/check_views.py --self-test
 python3 tools/check_assets.py --self-test
 ```
+`check_views.py` fails on near-black captures, magenta missing-texture pixels or a
+flashlight on/off pair that looks the same. To test 4:3 from startup, write a valid
+settings file with `"four_three_mode": true` under a temporary XDG data directory.
 
 ## Documents
 - Design and milestones: [docs/SPEC.md](docs/SPEC.md)

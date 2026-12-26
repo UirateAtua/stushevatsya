@@ -47,4 +47,23 @@ void window_close() {
     CloseWindow();
 }
 
+void window_set_vsync(bool enabled) {
+    if (!IsWindowReady()) return;
+    if (enabled) {
+        SetWindowState(FLAG_VSYNC_HINT);
+    } else {
+        ClearWindowState(FLAG_VSYNC_HINT);
+    }
+}
+
+void window_set_fullscreen(bool fullscreen) {
+    if (!IsWindowReady()) return;
+    if (IsWindowFullscreen() != fullscreen) ToggleFullscreen();
+}
+
+void window_get_size(int& width, int& height) {
+    width = IsWindowReady() ? GetScreenWidth() : 0;
+    height = IsWindowReady() ? GetScreenHeight() : 0;
+}
+
 }  // namespace sb

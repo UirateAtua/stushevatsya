@@ -12,7 +12,18 @@ import shutil
 import struct
 import sys
 import tempfile
+import wave
 import zlib
+
+# These fixed runtime sounds are loaded by src/audio/audio.cpp.
+REQUIRED_AUDIO = (
+    "audio/ambient_drone.wav",
+    "audio/fluorescent_buzz.wav",
+    "audio/door_slide.wav",
+    "audio/door_clunk.wav",
+    "audio/footstep.wav",
+    "audio/ui_click.wav",
+)
 
 
 def validate_relpath(path):
@@ -66,6 +77,15 @@ def png_is_64x64(path):
         return False
     width, height = struct.unpack(">II", head[16:24])
     return width == 64 and height == 64
+
+
+def wav_is_16bit_mono(path):
+    try:
+        with wave.open(path, "rb") as handle:
+            return (handle.getnchannels() == 1 and handle.getsampwidth() == 2
+                    and handle.getframerate() > 0 and handle.getnframes() > 0)
+    except (OSError, EOFError, wave.Error):
+        return False
 
 
 def check_part(assets_root, where, part, errors):
@@ -157,6 +177,11 @@ def run_check(assets_root, map_paths, required_views):
     errors = []
     if not os.path.isdir(assets_root):
         return [f"assets root not found: {assets_root}"]
+    for relpath in REQUIRED_AUDIO:
+        if not exact_case_file(assets_root, relpath):
+            errors.append(f"missing or wrong case audio asset: {relpath}")
+        elif not wav_is_16bit_mono(os.path.join(assets_root, relpath)):
+            errors.append(f"audio asset is not 16-bit mono PCM WAV: {relpath}")
     if not map_paths:
         map_paths = find_maps(assets_root)
     if not map_paths:
@@ -182,6 +207,14 @@ def write_test_png(path):
         handle.write(data)
 
 
+def write_test_wav(path, frames=220):
+    with wave.open(path, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(22050)
+        handle.writeframes(b"\x00\x00" * frames)
+
+
 def self_test():
     failures = 0
 
@@ -194,8 +227,11 @@ def self_test():
     root = tempfile.mkdtemp(prefix="sb_check_assets_")
     try:
         os.makedirs(os.path.join(root, "textures"))
+        os.makedirs(os.path.join(root, "audio"))
         os.makedirs(os.path.join(root, "maps", "test"))
         write_test_png(os.path.join(root, "textures", "tile.png"))
+        for relpath in REQUIRED_AUDIO:
+            write_test_wav(os.path.join(root, relpath))
         with open(os.path.join(root, "maps", "test", "mesh.cmesh"), "wb") as handle:
             handle.write(b"CMES")
         map_path = os.path.join(root, "maps", "test", "map.json")
@@ -217,6 +253,21 @@ def self_test():
         write_map(good_parts, [{"name": "a"}])
         missing_view = run_check(root, [map_path], ["not_there"])
         expect(len(missing_view) == 1, "missing required view was not reported")
+
+        write_map(good_parts, [{"name": "a"}])
+        missing_audio_path = os.path.join(root, "audio", "footstep.wav")
+        backup_audio = missing_audio_path + ".bak"
+        os.replace(missing_audio_path, backup_audio)
+        expect(run_check(root, [map_path], []) != [], "missing audio asset was accepted")
+        write_test_wav(backup_audio)
+        wrong_audio = os.path.join(root, "audio", "wrong.wav")
+        os.replace(backup_audio, wrong_audio)
+        expect(run_check(root, [map_path], []) != [], "wrong-case audio asset was accepted")
+        with open(os.path.join(root, "audio", "footstep.wav"), "wb") as handle:
+            handle.write(b"not a wav")
+        expect(run_check(root, [map_path], []) != [], "corrupt audio asset was accepted")
+        os.remove(wrong_audio)
+        write_test_wav(missing_audio_path)
 
         wrong_case = [{"texture": "textures/Tile.png", "mesh": "maps/test/mesh.cmesh"}]
         write_map(wrong_case, [{"name": "a"}])

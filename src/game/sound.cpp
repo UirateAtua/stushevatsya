@@ -1,0 +1,45 @@
+#include "game/sound.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace sb {
+
+void sound_push(SoundEventQueue& queue, const SoundEvent& event) {
+    queue.events[queue.written % SoundEventQueue::kCapacity] = event;
+    ++queue.written;
+}
+
+const SoundEvent* sound_event_at(const SoundEventQueue& queue, uint32_t sequence) {
+    if (sequence >= queue.written) return nullptr;
+    if (queue.written - sequence > SoundEventQueue::kCapacity) return nullptr;
+    return &queue.events[sequence % SoundEventQueue::kCapacity];
+}
+
+uint32_t sound_oldest_sequence(const SoundEventQueue& queue) {
+    if (queue.written <= SoundEventQueue::kCapacity) return 0;
+    return queue.written - SoundEventQueue::kCapacity;
+}
+
+SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, const float source_pos[3]) {
+    SoundSpatial out;
+    const float dx = source_pos[0] - listener_pos.x;
+    const float dy = source_pos[1] - listener_pos.y;
+    const float dz = source_pos[2] - listener_pos.z;
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    constexpr float kMaxDistance = 20.0f;
+    const float window = std::clamp(1.0f - distance / kMaxDistance, 0.0f, 1.0f);
+    if (window <= 0.0f) return out;
+    out.gain = window / (1.0f + 0.10f * distance + 0.04f * distance * distance);
+
+    const float flat = std::sqrt(dx * dx + dz * dz);
+    if (flat > 1e-5f) {
+        const float yaw = listener_yaw_degrees * 3.14159265358979323846f / 180.0f;
+        // Camera right for a horizontal view: (cos yaw, 0, sin yaw).
+        const float right_dot = (dx * std::cos(yaw) + dz * std::sin(yaw)) / flat;
+        out.pan = std::clamp(right_dot, -1.0f, 1.0f);
+    }
+    return out;
+}
+
+}  // namespace sb

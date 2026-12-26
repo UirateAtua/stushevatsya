@@ -12,6 +12,8 @@ struct PlayerInput {
     bool faster = false;        // Shift
     bool interact = false;      // E press event, latched until a tick consumes it
     bool flashlight = false;    // F or right mouse press event, latched until a tick consumes it
+    bool move_up = false;       // Space, used only in noclip
+    bool move_down = false;     // Ctrl/C, used only in noclip
 };
 
 // Button edge presses are held until a simulation tick consumes them, so frames

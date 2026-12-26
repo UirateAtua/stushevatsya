@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <string>
 #include <system_error>
@@ -18,6 +19,9 @@
 #include "core/rng.h"
 #include "game/game.h"
 #include "game/input.h"
+#include "game/settings.h"
+#include "game/sound.h"
+#include "ui/menu.h"
 #include "world/collision.h"
 #include "world/world.h"
 
@@ -230,7 +234,8 @@ const char* kValidMap = R"({
     "box_min": [0, 0, 0], "box_max": [1, 2, 0.1], "speed": 2.5, "tint": [1, 0.5, 0.25]
   }],
   "lights": [{"pos": [1, 2, 3], "color": [1, 0.5, 0.2], "radius": 5, "intensity": 1.5}],
-  "views": [{"name": "v", "pos": [1, 1, 1], "yaw": 10, "pitch": -5, "flashlight": true, "ui": "overlay"}]
+  "views": [{"name": "v", "pos": [1, 1, 1], "yaw": 10, "pitch": -5, "flashlight": true, "ui": "overlay"}],
+  "strings": {"menu_title": "Paused", "menu_resume": "Resume"}
 })";
 
 bool parse_map(const std::string& text, sb::RuntimeMap& out, std::string& error) {
@@ -268,6 +273,10 @@ void test_map_validation() {
     CHECK(view != nullptr && view->flashlight);
     CHECK(sb::find_view(map, "other") == nullptr);
     CHECK(std::string(sb::view_ui_name(sb::ViewUi::Menu)) == "menu");
+    CHECK(map.strings.size() == 2);
+    const std::string* title = sb::map_string(map, "menu_title");
+    CHECK(title != nullptr && *title == "Paused");
+    CHECK(sb::map_string(map, "missing") == nullptr);
 
     CHECK(rejects_map_edit("\"version\": 1", "\"version\": 2"));
     CHECK(rejects_map_edit("\"version\": 1", "\"version\": \"1\""));
@@ -297,6 +306,11 @@ void test_map_validation() {
     CHECK(rejects_map_edit("\"flashlight\": true", "\"flashlight\": 1"));
     CHECK(rejects_map_edit("\"ui\": \"overlay\"", "\"ui\": \"pause\""));
     CHECK(rejects_map_edit("\"name\": \"v\"", "\"name\": \"\""));
+    CHECK(rejects_map_edit("\"menu_title\": \"Paused\"", "\"menu_title\": 2"));
+    CHECK(rejects_map_edit("\"strings\": {\"menu_title\": \"Paused\", \"menu_resume\": \"Resume\"}",
+                           "\"strings\": []"));
+    CHECK(rejects_map_edit("\"strings\": {\"menu_title\": \"Paused\", \"menu_resume\": \"Resume\"}",
+                           "\"strings\": {\"\": \"x\"}"));
     // Duplicate ids: reuse the chunk id in a second chunk, and duplicate a view.
     CHECK(rejects_map_edit("\"chunks\": [{",
                            "\"chunks\": [{\"id\": \"c\", \"bounds_min\": [0, 0, 0], \"bounds_max\": [1, 1, 1], "
@@ -729,6 +743,351 @@ void test_game_interaction_reload_and_random_walk() {
     CHECK(walk.tick_count == 5000);
 }
 
+void test_sound_queue_and_spatialization() {
+    sb::SoundEventQueue queue;
+    CHECK(queue.written == 0);
+    CHECK(sb::sound_oldest_sequence(queue) == 0);
+    CHECK(sb::sound_event_at(queue, 0) == nullptr);
+    for (uint32_t i = 0; i < 70; ++i) {
+        sb::SoundEvent event;
+        event.volume = static_cast<float>(i);
+        sb::sound_push(queue, event);
+    }
+    CHECK(queue.written == 70);
+    CHECK(sb::sound_oldest_sequence(queue) == 6);
+    CHECK(sb::sound_event_at(queue, 5) == nullptr);
+    const sb::SoundEvent* first = sb::sound_event_at(queue, 6);
+    const sb::SoundEvent* last = sb::sound_event_at(queue, 69);
+    CHECK(first != nullptr && near(first->volume, 6.0f));
+    CHECK(last != nullptr && near(last->volume, 69.0f));
+    CHECK(sb::sound_event_at(queue, 70) == nullptr);
+
+    const sb::Vec3 listener{0.0f, 1.6f, 0.0f};
+    float ahead[3] = {0.0f, 1.6f, -5.0f};
+    float right[3] = {5.0f, 1.6f, 0.0f};
+    float left[3] = {-5.0f, 1.6f, 0.0f};
+    float behind[3] = {0.0f, 1.6f, 5.0f};
+    float far[3] = {0.0f, 1.6f, -15.0f};
+    float too_far[3] = {0.0f, 1.6f, -25.0f};
+    const sb::SoundSpatial s_ahead = sb::sound_spatialize(listener, 0.0f, ahead);
+    const sb::SoundSpatial s_right = sb::sound_spatialize(listener, 0.0f, right);
+    const sb::SoundSpatial s_left = sb::sound_spatialize(listener, 0.0f, left);
+    const sb::SoundSpatial s_behind = sb::sound_spatialize(listener, 0.0f, behind);
+    const sb::SoundSpatial s_far = sb::sound_spatialize(listener, 0.0f, far);
+    const sb::SoundSpatial s_too_far = sb::sound_spatialize(listener, 0.0f, too_far);
+    CHECK(s_ahead.gain > 0.0f);
+    CHECK(near(s_ahead.pan, 0.0f));
+    CHECK(s_right.pan > 0.9f);
+    CHECK(s_left.pan < -0.9f);
+    CHECK(near(s_behind.pan, 0.0f));
+    CHECK(near(s_right.gain, s_ahead.gain));
+    CHECK(s_far.gain < s_ahead.gain);
+    CHECK(s_too_far.gain == 0.0f);
+    // Yaw 90 looks toward +X, so +Z is to the listener's right.
+    float plus_z[3] = {0.0f, 1.6f, 5.0f};
+    const sb::SoundSpatial s_yaw = sb::sound_spatialize(listener, 90.0f, plus_z);
+    CHECK(s_yaw.pan > 0.9f);
+}
+
+void test_menu_model() {
+    sb::Settings settings = sb::settings_defaults();
+    sb::MenuState menu;
+    CHECK(menu.page == sb::MenuPage::Closed);
+    sb::MenuInput input;
+
+    sb::menu_open(menu);
+    CHECK(menu.page == sb::MenuPage::Main && menu.main_index == 0);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::MenuResult result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.main_index == 1);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Settings && menu.settings_index == 0);
+
+    // Volume step, clamp and click.
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Volume);
+    input = sb::MenuInput{};
+    input.right = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && near(settings.master_volume, 0.85f));
+    for (int i = 0; i < 30; ++i) {
+        input = sb::MenuInput{};
+        input.left = true;
+        result = sb::menu_handle(menu, input, settings);
+        CHECK(result.click);
+        CHECK(result.changed || i >= 17);
+    }
+    CHECK(near(settings.master_volume, 0.0f));
+    input = sb::MenuInput{};
+    input.left = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(!result.changed);
+
+    // Mute toggle by confirm.
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Mute);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && settings.muted);
+
+    // Discrete row values and clamps.
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Fov);
+    input = sb::MenuInput{};
+    input.right = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(near(settings.fov_degrees, 75.0f));
+    for (int i = 0; i < 20; ++i) {
+        input = sb::MenuInput{};
+        input.left = true;
+        sb::menu_handle(menu, input, settings);
+    }
+    CHECK(near(settings.fov_degrees, 40.0f));
+
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Sensitivity);
+    input = sb::MenuInput{};
+    input.left = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(near(settings.mouse_sensitivity, 0.11f));
+
+    menu.settings_index = static_cast<int>(sb::SettingsRow::InvertY);
+    input = sb::MenuInput{};
+    input.right = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && settings.invert_y);
+
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Fullscreen);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && settings.fullscreen);
+    menu.settings_index = static_cast<int>(sb::SettingsRow::FourThree);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && settings.four_three_mode);
+    menu.settings_index = static_cast<int>(sb::SettingsRow::VertexSnap);
+    input = sb::MenuInput{};
+    input.left = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(near(settings.vertex_snap_amount, 0.9f));
+
+    // Back row returns to main; Esc in main resumes.
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Back);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(menu.page == sb::MenuPage::Main);
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.resumed && menu.page == sb::MenuPage::Closed);
+    CHECK(!result.quit);
+
+    // Back from settings goes to main, not to the game.
+    sb::menu_open(menu);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(menu.page == sb::MenuPage::Settings);
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(menu.page == sb::MenuPage::Main && !result.resumed);
+
+    // Quit item.
+    sb::menu_open(menu);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(menu.main_index == 2);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.quit && menu.page == sb::MenuPage::Closed);
+}
+
+void test_settings_file_round_trip_and_corrupt() {
+    std::string error;
+    sb::Settings defaults = sb::settings_defaults();
+    CHECK(sb::settings_validate(defaults, error));
+    CHECK(error.empty());
+
+    std::string text;
+    CHECK(sb::settings_to_json(defaults, text, error));
+    CHECK(text.find("\"version\": 1") != std::string::npos);
+    sb::Settings parsed;
+    CHECK(sb::settings_from_json(text, parsed, error));
+    CHECK(near(parsed.master_volume, defaults.master_volume));
+    CHECK(near(parsed.mouse_sensitivity, defaults.mouse_sensitivity));
+    CHECK(near(parsed.fov_degrees, defaults.fov_degrees));
+    CHECK(near(parsed.brightness, defaults.brightness));
+    CHECK(near(parsed.vertex_snap_amount, defaults.vertex_snap_amount));
+    CHECK(parsed.muted == defaults.muted && parsed.invert_y == defaults.invert_y);
+    CHECK(parsed.fullscreen == defaults.fullscreen && parsed.vsync == defaults.vsync);
+    CHECK(parsed.head_bob == defaults.head_bob && parsed.four_three_mode == defaults.four_three_mode);
+
+    sb::Settings custom = defaults;
+    custom.master_volume = 0.35f;
+    custom.muted = true;
+    custom.mouse_sensitivity = 0.21f;
+    custom.invert_y = true;
+    custom.fov_degrees = 95.0f;
+    custom.brightness = 1.4f;
+    custom.fullscreen = true;
+    custom.vsync = false;
+    custom.head_bob = false;
+    custom.vertex_snap_amount = 0.4f;
+    custom.four_three_mode = true;
+    CHECK(sb::settings_to_json(custom, text, error));
+    CHECK(sb::settings_from_json(text, parsed, error));
+    CHECK(near(parsed.master_volume, 0.35f));
+    CHECK(parsed.muted);
+    CHECK(near(parsed.mouse_sensitivity, 0.21f));
+    CHECK(parsed.invert_y);
+    CHECK(near(parsed.fov_degrees, 95.0f));
+    CHECK(near(parsed.brightness, 1.4f));
+    CHECK(parsed.fullscreen && !parsed.vsync && !parsed.head_bob);
+    CHECK(near(parsed.vertex_snap_amount, 0.4f));
+    CHECK(parsed.four_three_mode);
+
+    // Unknown version, malformed JSON, missing fields and out-of-range values fail.
+    std::string bad = text;
+    bad.replace(bad.find("\"version\": 1"), std::string("\"version\": 1").size(), "\"version\": 2");
+    CHECK(!sb::settings_from_json(bad, parsed, error));
+    CHECK(!error.empty());
+    CHECK(!sb::settings_from_json("{not json", parsed, error));
+    CHECK(!sb::settings_from_json("[]", parsed, error));
+    bad = text;
+    const std::size_t head_bob = bad.find("  \"head_bob\": false,\n");
+    CHECK(head_bob != std::string::npos);
+    bad.erase(head_bob, std::string("  \"head_bob\": false,\n").size());
+    CHECK(!sb::settings_from_json(bad, parsed, error));
+    bad = text;
+    bad.replace(bad.find("0.3500"), 6, "1.5000");
+    CHECK(!sb::settings_from_json(bad, parsed, error));
+    CHECK(sb::settings_validate(custom, error));
+    sb::Settings invalid = defaults;
+    invalid.master_volume = 1.2f;
+    CHECK(!sb::settings_validate(invalid, error));
+    CHECK(!sb::settings_to_json(invalid, text, error));
+
+    // File round trip, overwrite, corrupt fallback and directory creation.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "sb_settings_test_dir";
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+    const std::string path = (dir / "settings.json").u8string();
+    sb::Settings loaded;
+    CHECK(!sb::settings_load(path, loaded, error));
+    CHECK(error.empty());
+    CHECK(near(loaded.master_volume, defaults.master_volume));
+
+    CHECK(sb::settings_save(path, custom, error));
+    CHECK(error.empty());
+    CHECK(std::filesystem::exists(dir / "settings.json"));
+    CHECK(!std::filesystem::exists(dir / "settings.json.tmp"));
+    CHECK(sb::settings_load(path, loaded, error));
+    CHECK(error.empty());
+    CHECK(near(loaded.master_volume, 0.35f) && loaded.four_three_mode);
+
+    sb::Settings updated = defaults;
+    updated.master_volume = 0.55f;
+    updated.fov_degrees = 85.0f;
+    CHECK(sb::settings_save(path, updated, error));
+    CHECK(sb::settings_load(path, loaded, error));
+    CHECK(near(loaded.master_volume, 0.55f) && near(loaded.fov_degrees, 85.0f));
+    CHECK(!std::filesystem::exists(dir / "settings.json.tmp"));
+
+    {
+        std::ofstream out(dir / "settings.json", std::ios::binary | std::ios::trunc);
+        out << "{\"version\": 1, \"master_volume\": ";
+    }
+    CHECK(!sb::settings_load(path, loaded, error));
+    CHECK(!error.empty());
+    CHECK(near(loaded.master_volume, defaults.master_volume));
+    CHECK(loaded.vsync == defaults.vsync);
+    std::filesystem::remove_all(dir, ignored);
+}
+
+void test_game_noclip_sounds_and_events() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 7u, config, error));
+
+    // Noclip ignores collision and leaving it returns to the floor.
+    sb::game_set_noclip(game, true);
+    CHECK(game.noclip);
+    game.player.pos = sb::Vec3{0.2f, 1.2f, 2.0f};  // just inside the room, facing the west wall
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 270.0f;
+    sb::PlayerInput through;
+    through.move_forward = 1.0f;
+    for (int i = 0; i < 10; ++i) sb::game_tick(game, through, config);
+    CHECK(game.player.pos.x < 0.0f);  // crossed the west wall x = -0.5..0
+    CHECK(near(game.player.pos.y, 1.2f));
+    sb::game_set_noclip(game, false);
+    CHECK(!game.noclip);
+    CHECK(near(game.player.pos.y, 0.0f));
+
+    // Walking emits footsteps, and door motion emits slide and clunk cues.
+    sb::GameState walk;
+    CHECK(sb::game_start(walk, map, 3u, config, error));
+    walk.player.pos = sb::Vec3{2.0f, 0.0f, 2.0f};
+    walk.player.prev_pos = walk.player.pos;
+    walk.player.yaw_degrees = 0.0f;
+    int footsteps = 0;
+    for (int i = 0; i < 45; ++i) {
+        sb::PlayerInput move;
+        move.move_forward = 1.0f;
+        sb::game_tick(walk, move, config);
+    }
+    for (uint32_t seq = sb::sound_oldest_sequence(walk.sounds); seq < walk.sounds.written; ++seq) {
+        const sb::SoundEvent* event = sb::sound_event_at(walk.sounds, seq);
+        if (event != nullptr && event->cue == sb::SoundCue::Footstep) ++footsteps;
+    }
+    CHECK(footsteps >= 1);
+
+    sb::GameState door_game;
+    CHECK(sb::game_start(door_game, map, 5u, config, error));
+    door_game.player.pos = sb::Vec3{2.2f, 0.0f, 2.0f};
+    door_game.player.prev_pos = door_game.player.pos;
+    door_game.player.yaw_degrees = 90.0f;
+    sb::PlayerInput open;
+    open.interact = true;
+    sb::game_tick(door_game, open, config);
+    int slides = 0;
+    int clunks = 0;
+    for (int i = 0; i < 90; ++i) {
+        sb::PlayerInput idle;
+        sb::game_tick(door_game, idle, config);
+    }
+    for (uint32_t seq = sb::sound_oldest_sequence(door_game.sounds); seq < door_game.sounds.written; ++seq) {
+        const sb::SoundEvent* event = sb::sound_event_at(door_game.sounds, seq);
+        if (event == nullptr) continue;
+        if (event->cue == sb::SoundCue::DoorSlide) {
+            ++slides;
+            CHECK(event->spatial);
+        }
+        if (event->cue == sb::SoundCue::DoorClunk) {
+            ++clunks;
+            CHECK(event->spatial);
+            CHECK(event->pos[1] > 0.5f);
+        }
+    }
+    CHECK(slides == 1);
+    CHECK(clunks == 1);
+}
+
 }  // namespace
 
 int main() {
@@ -745,6 +1104,10 @@ int main() {
     test_ray_box();
     test_world_raycast_and_movement();
     test_game_interaction_reload_and_random_walk();
+    test_settings_file_round_trip_and_corrupt();
+    test_sound_queue_and_spatialization();
+    test_menu_model();
+    test_game_noclip_sounds_and_events();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

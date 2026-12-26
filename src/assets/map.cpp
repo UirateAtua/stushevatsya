@@ -458,6 +458,27 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     if (!parse_array(root, "lights", out.lights, "map", parse_light, error)) return false;
     if (!parse_array(root, "views", out.views, "map", parse_view, error)) return false;
 
+    const JsonValue* strings = root.member("strings");
+    if (strings != nullptr) {
+        if (!strings->is_object()) {
+            error = "map.strings must be an object";
+            return false;
+        }
+        for (std::size_t i = 0; i < strings->keys.size(); ++i) {
+            const std::string& key = strings->keys[i];
+            if (key.empty()) {
+                error = "map.strings key must not be empty";
+                return false;
+            }
+            const JsonValue& value = strings->items[i];
+            if (!value.is_string()) {
+                error = "map.strings." + key + " must be a string";
+                return false;
+            }
+            out.strings[key] = value.text;
+        }
+    }
+
     std::vector<std::string> seen;
     for (const MapChunk& chunk : out.chunks) {
         if (!check_duplicate(chunk.id, seen, "chunk", error)) return false;
@@ -501,6 +522,12 @@ const MapView* find_view(const RuntimeMap& map, const std::string& name) {
         if (view.name == name) return &view;
     }
     return nullptr;
+}
+
+const std::string* map_string(const RuntimeMap& map, const char* key) {
+    if (key == nullptr) return nullptr;
+    const auto it = map.strings.find(key);
+    return it == map.strings.end() ? nullptr : &it->second;
 }
 
 }  // namespace sb

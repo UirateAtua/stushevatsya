@@ -49,7 +49,12 @@ add_library(game_core STATIC
     src/world/world.cpp
     src/game/input.cpp
     src/game/game.cpp
-    src/game/smoke.cpp)
+    src/game/smoke.cpp
+    src/game/settings.cpp
+    src/game/sound.cpp
+    src/ui/menu.cpp
+    src/platform/atomic_file.cpp
+    src/platform/user_data.cpp)
 target_include_directories(game_core PUBLIC src)
 target_link_libraries(game_core PUBLIC sb_flags PRIVATE cjson)
 
@@ -59,14 +64,16 @@ if(Python3_Interpreter_FOUND)
     file(GLOB SB_LEVEL_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/levels_src/*.json")
     set(SB_COOK_COMMANDS
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_textures.py"
-                --out "${CMAKE_SOURCE_DIR}/assets/textures")
+                --out "${CMAKE_SOURCE_DIR}/assets/textures"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_audio.py"
+                --out "${CMAKE_SOURCE_DIR}/assets/audio")
     foreach(level IN LISTS SB_LEVEL_SOURCES)
         list(APPEND SB_COOK_COMMANDS
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cook_level.py"
                     --level "${level}" --out "${CMAKE_SOURCE_DIR}/assets")
     endforeach()
     add_custom_target(cook ${SB_COOK_COMMANDS}
-        COMMENT "Cooking textures and levels into assets/"
+        COMMENT "Cooking textures, audio and levels into assets/"
         VERBATIM)
 else()
     message(STATUS "Python 3 not found: the 'cook' target is not available")
@@ -89,7 +96,9 @@ if(SB_BUILD_GAME)
         src/platform/input.cpp
         src/platform/paths.cpp
         src/assets/gpu_scene.cpp
-        src/render/world_renderer.cpp)
+        src/audio/audio.cpp
+        src/render/world_renderer.cpp
+        src/ui/draw.cpp)
     target_link_libraries(signal_below PRIVATE game_core raylib)
     sb_use_utf8(signal_below)
 endif()

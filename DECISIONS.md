@@ -92,3 +92,63 @@ Small implementation choices and why. Locked design rules live in `docs/SPEC.md`
 - 2026-12-25: `F2` draws static colliders green, door boxes yellow and the player box cyan
   with depth testing off in raylib's default shader so they stay visible through geometry.
   The debug pass is not counted in `--stats` draw calls or triangles.
+- 2026-12-26: Gate 3 level `relay` is about 20 x 20 m: `hall_a`/`hall_b` form the L-shaped
+  hall, with `intake`, `treatment` and `storage` rooms off it, three sliding doors, 80
+  props (trim, columns, pipes, vents, beds, tables, shelves, lockers) and 11 lights
+  (warm tungsten, sickly green, cold blue). Non-lattice prop boxes are cooked as
+  colliders, and runtime maps carry a `strings` object validated as unique non-empty
+  keys with string values; UI text lives there rather than in C++.
+- 2026-12-26: `tools/gen_audio.py` synthesizes all six runtime WAVs (22050 Hz, 16-bit
+  mono) from periodic partials and decaying envelopes. Ambient drone is an 8 s seamless
+  loop and fluorescent buzz a 2 s seamless loop; one-shots fade their edges. The cook
+  target runs it after textures and before levels. `check_assets.py` requires all six
+  audio paths with exact case and valid 16-bit mono PCM headers, with self-test cases.
+- 2026-12-26: Audio uses raylib `Music` streams for the ambient drone and up to four
+  fluorescent buzz point streams placed at cold-blue map lights (first lights as
+  fallback; `relay` has three). One-shot cues use a loaded `Sound` plus four aliases per
+  cue, so overlapping sounds do not cut each other off. Point cues use the same
+  `sound_spatialize` on `game_core` (20 m window, inverse-ish falloff, pan from
+  listener yaw); UI click and footsteps are non-spatial. `--noaudio` and `--headless`
+  skip `InitAudioDevice`; a failed device init warns and continues silently. F5 reloads
+  WAV content and buzz positions while preserving event sequence cursors.
+- 2026-12-26: Sound events carry over a 64-entry queue; the game pushes a footstep every
+  0.8 m walked (non-spatial), door slide when a door target changes and door clunk when
+  it finishes opening/closing (spatial at the door +1 m). Menu navigation/selection
+  pushes a non-spatial UI click. Audio never reads or writes game state directly.
+- 2026-12-26: Versioned settings (`version: 1`) hold master volume (0..1), muted,
+  mouse sensitivity (0.02..0.50 deg/px), invert Y, FOV (40..110 vertical), brightness
+  (0.5..2.0), fullscreen, VSync, head bob, vertex snap (0..1) and 4:3 mode. Missing
+  files use defaults silently; corrupt JSON, missing fields, bad types/ranges or an
+  unknown version reset to defaults with a warning. Saves write a sibling `.tmp` and
+  replace it atomically (`MoveFileExW(..., MOVEFILE_REPLACE_EXISTING |
+  MOVEFILE_WRITE_THROUGH)` on Windows, `filesystem::rename` on POSIX). Settings are
+  loaded only in windowed runs so headless/smoke tests stay environment-independent;
+  each menu change applies immediately and saves.
+- 2026-12-26: Pause is handled outside `game_core`: Esc opens the menu at window level,
+  freezes simulation/clock and releases the mouse; Esc resumes, recaptures the mouse
+  and suppresses mouse look for the first recaptured frame. Menu page/selection logic is
+  raylib-free (`ui/menu.*`); drawing (`ui/draw.*`) uses raylib's default font and shader
+  into the internal target after post (overlay at window resolution after the integer
+  blit). A small dark panel with green accent bars keeps default inputs readable at
+  426x240 and 320x240.
+- 2026-12-26: Head bob and flashlight sway are subtle (12 mm lateral, 10 mm vertical
+  head motion, 0.12 deg yaw and 0.08 deg pitch sway at 0.8 m stride) and disabled by
+  the `head_bob` setting. F3 noclip moves with camera basis plus Space/Ctrl/C vertical
+  input without collision; leaving noclip snaps height back to the floor. F4 cycles
+  default, clean (no snap), affine warp (`affine_amount = 0.75`) and raw (skip post,
+  since spec says default affine 0 and no other ready raw look); raw copies the float
+  scene through the blit shader. F5 reload validates the map and view, loads GPU/audio
+  resources, calls `game_reload` (keeps free position, else spawn; doors closed, look
+  and flashlight preserved), swaps scenes, resets the fixed clock/latch, and warns
+  without destroying the old state on failure.
+- 2026-12-26: `renderer_resize` switches between normal `N = max(1, floor(h/216))`
+  internals and 4:3 `320x240` with `scale = max(1, min(w/320, h/240))` and centered
+  offsets (black pillarbox/letterbox). The render targets are recreated only when
+  internal dimensions change. F1 overlay visibility can be toggled at runtime; menu and
+  overlay views capture the same renderer paths as gameplay. F5 reload preserves
+  runtime overlay state and collider counter.
+- 2026-12-26: Render checks in CI cover all ten map views (`lit_doorway`,
+  `lit_doorway_off`, `mixed_light`, `joints`, `intake`, `treatment`, `storage`, `hall`,
+  `menu`, `overlay`) with `--noaudio`; `check_views.py` thresholds are unchanged.
+  Manual Linux verification also covered 4:3 startup and live menu toggle, settings
+  persistence, xdotool pause/settings/debug keys, and an F5 reload with a changed map.

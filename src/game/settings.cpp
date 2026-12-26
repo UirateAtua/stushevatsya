@@ -1,0 +1,181 @@
+#include "game/settings.h"
+
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <system_error>
+
+#include "assets/json.h"
+#include "platform/atomic_file.h"
+
+namespace sb {
+namespace {
+
+constexpr std::size_t kMaxSettingsBytes = 64u * 1024u;
+
+bool fail(std::string& error, const std::string& message) {
+    error = message;
+    return false;
+}
+
+bool read_number(const JsonValue& root, const char* key, float& out, std::string& error) {
+    const JsonValue* value = root.member(key);
+    if (value == nullptr) return fail(error, std::string("missing ") + key);
+    if (!value->is_number() || !std::isfinite(value->number)) {
+        return fail(error, std::string(key) + " must be a finite number");
+    }
+    out = static_cast<float>(value->number);
+    return true;
+}
+
+bool read_bool(const JsonValue& root, const char* key, bool& out, std::string& error) {
+    const JsonValue* value = root.member(key);
+    if (value == nullptr) return fail(error, std::string("missing ") + key);
+    if (!value->is_bool()) return fail(error, std::string(key) + " must be true or false");
+    out = value->boolean;
+    return true;
+}
+
+std::string number_text(float value) {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.4f", static_cast<double>(value));
+    return buffer;
+}
+
+bool write_file(const std::filesystem::path& path, const std::string& content, std::string& error) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) return fail(error, "could not open " + path.u8string() + " for writing");
+    file.write(content.data(), static_cast<std::streamsize>(content.size()));
+    file.flush();
+    if (!file.good()) return fail(error, "could not write " + path.u8string());
+    file.close();
+    if (file.fail()) return fail(error, "could not close " + path.u8string());
+    return true;
+}
+
+}  // namespace
+
+Settings settings_defaults() {
+    return Settings{};
+}
+
+bool settings_validate(const Settings& s, std::string& error) {
+    error.clear();
+    if (!std::isfinite(s.master_volume) || s.master_volume < 0.0f || s.master_volume > 1.0f) {
+        return fail(error, "master_volume out of range");
+    }
+    if (!std::isfinite(s.mouse_sensitivity) || s.mouse_sensitivity < 0.02f ||
+        s.mouse_sensitivity > 0.50f) {
+        return fail(error, "mouse_sensitivity out of range");
+    }
+    if (!std::isfinite(s.fov_degrees) || s.fov_degrees < 40.0f || s.fov_degrees > 110.0f) {
+        return fail(error, "fov_degrees out of range");
+    }
+    if (!std::isfinite(s.brightness) || s.brightness < 0.5f || s.brightness > 2.0f) {
+        return fail(error, "brightness out of range");
+    }
+    if (!std::isfinite(s.vertex_snap_amount) || s.vertex_snap_amount < 0.0f ||
+        s.vertex_snap_amount > 1.0f) {
+        return fail(error, "vertex_snap_amount out of range");
+    }
+    return true;
+}
+
+bool settings_to_json(const Settings& s, std::string& output, std::string& error) {
+    if (!settings_validate(s, error)) return false;
+    std::string out;
+    out += "{\n";
+    out += "  \"version\": " + std::to_string(kSettingsVersion) + ",\n";
+    out += "  \"master_volume\": " + number_text(s.master_volume) + ",\n";
+    out += "  \"muted\": " + std::string(s.muted ? "true" : "false") + ",\n";
+    out += "  \"mouse_sensitivity\": " + number_text(s.mouse_sensitivity) + ",\n";
+    out += "  \"invert_y\": " + std::string(s.invert_y ? "true" : "false") + ",\n";
+    out += "  \"fov_degrees\": " + number_text(s.fov_degrees) + ",\n";
+    out += "  \"brightness\": " + number_text(s.brightness) + ",\n";
+    out += "  \"fullscreen\": " + std::string(s.fullscreen ? "true" : "false") + ",\n";
+    out += "  \"vsync\": " + std::string(s.vsync ? "true" : "false") + ",\n";
+    out += "  \"head_bob\": " + std::string(s.head_bob ? "true" : "false") + ",\n";
+    out += "  \"vertex_snap_amount\": " + number_text(s.vertex_snap_amount) + ",\n";
+    out += "  \"four_three_mode\": " + std::string(s.four_three_mode ? "true" : "false") + "\n";
+    out += "}\n";
+    output = out;
+    return true;
+}
+
+bool settings_from_json(const std::string& text, Settings& out, std::string& error) {
+    error.clear();
+    JsonValue root;
+    if (!json_parse(text, root, error)) return false;
+    if (!root.is_object()) return fail(error, "settings root must be an object");
+    const JsonValue* version = root.member("version");
+    if (version == nullptr || !version->is_number() || !std::isfinite(version->number) ||
+        version->number != static_cast<double>(kSettingsVersion)) {
+        return fail(error, "unsupported settings version");
+    }
+
+    Settings parsed;
+    if (!read_number(root, "master_volume", parsed.master_volume, error) ||
+        !read_bool(root, "muted", parsed.muted, error) ||
+        !read_number(root, "mouse_sensitivity", parsed.mouse_sensitivity, error) ||
+        !read_bool(root, "invert_y", parsed.invert_y, error) ||
+        !read_number(root, "fov_degrees", parsed.fov_degrees, error) ||
+        !read_number(root, "brightness", parsed.brightness, error) ||
+        !read_bool(root, "fullscreen", parsed.fullscreen, error) ||
+        !read_bool(root, "vsync", parsed.vsync, error) ||
+        !read_bool(root, "head_bob", parsed.head_bob, error) ||
+        !read_number(root, "vertex_snap_amount", parsed.vertex_snap_amount, error) ||
+        !read_bool(root, "four_three_mode", parsed.four_three_mode, error)) {
+        return false;
+    }
+    if (!settings_validate(parsed, error)) return false;
+    out = parsed;
+    return true;
+}
+
+bool settings_load(const std::string& path, Settings& out, std::string& error) {
+    out = settings_defaults();
+    error.clear();
+    const std::filesystem::path file_path = std::filesystem::u8path(path);
+    std::error_code ec;
+    const bool exists = std::filesystem::exists(file_path, ec);
+    if (ec) return fail(error, "could not inspect " + path);
+    if (!exists) return false;
+
+    std::ifstream file(file_path, std::ios::binary);
+    if (!file) return fail(error, "could not open " + path);
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    if (file.bad()) return fail(error, "could not read " + path);
+    const std::string text = buffer.str();
+    if (text.size() > kMaxSettingsBytes) return fail(error, "settings file is too large");
+    if (!settings_from_json(text, out, error)) {
+        out = settings_defaults();
+        return false;
+    }
+    return true;
+}
+
+bool settings_save(const std::string& path, const Settings& settings, std::string& error) {
+    std::string text;
+    if (!settings_to_json(settings, text, error)) return false;
+    const std::filesystem::path target = std::filesystem::u8path(path);
+    const std::filesystem::path parent = target.parent_path();
+    if (!parent.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(parent, ec);
+        if (ec) return fail(error, "could not create " + parent.u8string());
+    }
+
+    const std::string temp = path + ".tmp";
+    if (!write_file(std::filesystem::u8path(temp), text, error)) return false;
+    if (!atomic_replace_file(temp, path, error)) {
+        std::error_code cleanup_ec;
+        std::filesystem::remove(std::filesystem::u8path(temp), cleanup_ec);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace sb

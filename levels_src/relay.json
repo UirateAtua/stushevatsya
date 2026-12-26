@@ -5,323 +5,873 @@
   "grid": 0.5,
   "ceiling_height": 2.5,
   "chunk_size": 4.0,
-  "ambient": [
-    0.09,
-    0.11,
-    0.115
-  ],
+  "ambient": [0.055, 0.065, 0.06],
   "spawn": {
-    "pos": [
-      1.5,
-      0.0,
-      2.5
-    ],
-    "yaw_degrees": 80.0
+    "pos": [7.0, 0.0, 3.5],
+    "yaw_degrees": 0.0
   },
   "fog": {
-    "color": [
-      0.035,
-      0.05,
-      0.05
-    ],
+    "color": [0.03, 0.042, 0.04],
     "start": 2.0,
-    "end": 11.5
+    "end": 13.5
   },
   "rooms": [
     {
-      "id": "main",
-      "rect": [
-        0.0,
-        0.0,
-        8.0,
-        6.0
-      ],
+      "id": "hall_b",
+      "rect": [0.5, 0.5, 3.5, 7.5],
       "floor": "stained_concrete",
       "wall": "dirty_tile",
       "ceiling": "ceiling_panel"
     },
     {
-      "id": "alcove",
-      "rect": [
-        8.5,
-        2.0,
-        11.0,
-        4.0
-      ],
+      "id": "hall_a",
+      "rect": [0.5, 7.5, 19.5, 10.5],
+      "floor": "stained_concrete",
+      "wall": "dirty_tile",
+      "ceiling": "ceiling_panel"
+    },
+    {
+      "id": "intake",
+      "rect": [4.0, 0.5, 11.0, 6.5],
+      "floor": "stained_concrete",
+      "wall": "dirty_tile",
+      "ceiling": "ceiling_panel"
+    },
+    {
+      "id": "treatment",
+      "rect": [11.5, 0.5, 17.5, 6.5],
       "floor": "grime",
+      "wall": "dirty_tile",
+      "ceiling": "ceiling_panel"
+    },
+    {
+      "id": "storage",
+      "rect": [3.0, 11.0, 9.0, 19.0],
+      "floor": "stained_concrete",
       "wall": "painted_metal",
       "ceiling": "ceiling_panel"
     }
   ],
   "openings": [
     {
-      "id": "alcove_doorway",
-      "min": [
-        8.0,
-        2.5
-      ],
-      "max": [
-        8.5,
-        3.5
-      ],
+      "id": "intake_doorway",
+      "min": [3.5, 2.5],
+      "max": [4.0, 3.5],
       "height": 2.0,
-      "reveal": "painted_metal"
+      "reveal": "painted_metal",
+      "floor": "grime"
+    },
+    {
+      "id": "treatment_doorway",
+      "min": [11.0, 2.5],
+      "max": [11.5, 3.5],
+      "height": 2.0,
+      "reveal": "painted_metal",
+      "floor": "grime"
+    },
+    {
+      "id": "storage_doorway",
+      "min": [5.0, 10.5],
+      "max": [6.0, 11.0],
+      "height": 2.0,
+      "reveal": "rust",
+      "floor": "stained_concrete"
     }
   ],
   "doors": [
     {
-      "id": "alcove_door",
-      "closed_pos": [
-        8.25,
-        0.0,
-        3.0
-      ],
-      "open_pos": [
-        8.25,
-        0.0,
-        4.0
-      ],
-      "size": [
-        0.1,
-        2.0,
-        1.0
-      ],
+      "id": "intake_door",
+      "closed_pos": [3.75, 0.0, 3.0],
+      "open_pos": [3.75, 0.0, 4.0],
+      "size": [0.1, 2.0, 1.0],
       "material": "painted_metal",
       "speed": 1.2
+    },
+    {
+      "id": "treatment_door",
+      "closed_pos": [11.25, 0.0, 3.0],
+      "open_pos": [11.25, 0.0, 4.0],
+      "size": [0.1, 2.0, 1.0],
+      "material": "painted_metal",
+      "speed": 1.2
+    },
+    {
+      "id": "storage_door",
+      "closed_pos": [5.5, 0.0, 10.75],
+      "open_pos": [6.5, 0.0, 10.75],
+      "size": [1.0, 2.0, 0.1],
+      "material": "rust",
+      "speed": 1.3
     }
   ],
   "props": [
     {
-      "id": "column",
-      "min": [
-        3.5,
-        0.0,
-        1.5
-      ],
-      "max": [
-        4.0,
-        2.5,
-        2.0
-      ],
-      "material": "stained_concrete",
-      "collide": true
-    },
-    {
-      "id": "locker",
-      "min": [
-        0.5,
-        0.0,
-        4.0
-      ],
-      "max": [
-        1.0,
-        2.0,
-        5.0
-      ],
-      "material": "painted_metal",
-      "collide": true
-    },
-    {
-      "id": "bench",
-      "min": [
-        5.5,
-        0.0,
-        0.5
-      ],
-      "max": [
-        7.0,
-        0.5,
-        1.0
-      ],
+      "id": "intake_table_top",
+      "min": [8.0, 0.85, 4.5],
+      "max": [10.0, 1.0, 5.0],
       "material": "dark_wood",
       "collide": true
     },
     {
-      "id": "duct",
-      "min": [
-        0.5,
-        2.0,
-        5.5
-      ],
-      "max": [
-        7.5,
-        2.5,
-        6.0
-      ],
-      "material": "rust",
+      "id": "intake_table_leg_a",
+      "min": [8.0, 0.0, 4.5],
+      "max": [8.2, 0.85, 4.7],
+      "material": "dark_wood",
       "collide": false
     },
     {
-      "id": "lamp_warm",
-      "min": [
-        1.5,
-        2.0,
-        1.5
-      ],
-      "max": [
-        2.5,
-        2.5,
-        2.0
-      ],
+      "id": "intake_table_leg_b",
+      "min": [9.8, 0.0, 4.5],
+      "max": [10.0, 0.85, 4.7],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "intake_table_leg_c",
+      "min": [8.0, 0.0, 4.8],
+      "max": [8.2, 0.85, 5.0],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "intake_table_leg_d",
+      "min": [9.8, 0.0, 4.8],
+      "max": [10.0, 0.85, 5.0],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "intake_bench",
+      "min": [8.0, 0.0, 5.5],
+      "max": [10.0, 0.5, 6.0],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "intake_cabinet_south",
+      "min": [4.0, 0.0, 5.0],
+      "max": [5.5, 1.5, 5.5],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "intake_lockers_a",
+      "min": [10.5, 0.0, 0.5],
+      "max": [11.0, 2.0, 1.5],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "intake_lockers_b",
+      "min": [10.5, 0.0, 1.5],
+      "max": [11.0, 2.0, 2.5],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "intake_cabinet_north",
+      "min": [8.5, 0.0, 0.5],
+      "max": [10.0, 2.0, 1.0],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "intake_shelf_west",
+      "min": [4.0, 0.0, 1.0],
+      "max": [4.5, 2.0, 2.5],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "intake_column_sw",
+      "min": [4.0, 0.0, 6.0],
+      "max": [4.5, 2.5, 6.5],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "intake_column_se",
+      "min": [10.5, 0.0, 6.0],
+      "max": [11.0, 2.5, 6.5],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "intake_trim_north",
+      "min": [4.0, 0.0, 0.5],
+      "max": [8.5, 0.12, 0.56],
       "material": "painted_metal",
       "collide": false
     },
     {
-      "id": "lamp_green",
-      "min": [
-        3.5,
-        2.0,
-        3.0
-      ],
-      "max": [
-        4.5,
-        2.5,
-        3.5
-      ],
+      "id": "intake_trim_south",
+      "min": [5.5, 0.0, 6.44],
+      "max": [10.5, 0.12, 6.5],
       "material": "painted_metal",
       "collide": false
     },
     {
-      "id": "lamp_blue",
-      "min": [
-        6.5,
-        2.0,
-        4.5
-      ],
-      "max": [
-        7.5,
-        2.5,
-        5.0
-      ],
+      "id": "intake_pipe_a",
+      "min": [4.0, 2.25, 2.0],
+      "max": [11.0, 2.45, 2.15],
       "material": "rust",
       "collide": false
     },
     {
-      "id": "lamp_alcove",
-      "min": [
-        9.5,
-        2.0,
-        2.5
-      ],
-      "max": [
-        10.5,
-        2.5,
-        3.0
-      ],
+      "id": "intake_pipe_b",
+      "min": [4.0, 2.25, 5.7],
+      "max": [11.0, 2.45, 5.85],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "intake_vent",
+      "min": [9.0, 2.2, 0.5],
+      "max": [10.0, 2.5, 0.56],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "lamp_intake_warm",
+      "min": [5.5, 2.3, 2.2],
+      "max": [6.5, 2.5, 2.8],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_intake_green",
+      "min": [9.0, 2.3, 4.2],
+      "max": [10.0, 2.5, 4.8],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "intake_door_trim_a",
+      "min": [4.0, 0.0, 2.44],
+      "max": [4.06, 2.1, 2.5],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "intake_door_trim_b",
+      "min": [4.0, 0.0, 3.5],
+      "max": [4.06, 2.1, 3.56],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "intake_door_trim_top",
+      "min": [4.0, 2.0, 2.44],
+      "max": [4.06, 2.1, 3.56],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "bed_treatment_1_frame",
+      "min": [12.5, 0.0, 0.5],
+      "max": [14.5, 0.35, 1.5],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "bed_treatment_1_mattress",
+      "min": [12.55, 0.35, 0.55],
+      "max": [14.45, 0.58, 1.45],
+      "material": "grime",
+      "collide": false
+    },
+    {
+      "id": "bed_treatment_2_frame",
+      "min": [15.5, 0.0, 0.5],
+      "max": [17.5, 0.35, 1.5],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "bed_treatment_2_mattress",
+      "min": [15.55, 0.35, 0.55],
+      "max": [17.45, 0.58, 1.45],
+      "material": "grime",
+      "collide": false
+    },
+    {
+      "id": "treatment_table_top",
+      "min": [13.5, 0.85, 4.5],
+      "max": [15.5, 1.0, 5.0],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "treatment_table_leg_a",
+      "min": [13.5, 0.0, 4.5],
+      "max": [13.7, 0.85, 4.7],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "treatment_table_leg_b",
+      "min": [15.3, 0.0, 4.5],
+      "max": [15.5, 0.85, 4.7],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "treatment_table_leg_c",
+      "min": [13.5, 0.0, 4.8],
+      "max": [13.7, 0.85, 5.0],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "treatment_table_leg_d",
+      "min": [15.3, 0.0, 4.8],
+      "max": [15.5, 0.85, 5.0],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "treatment_shelf_east",
+      "min": [17.0, 0.0, 2.5],
+      "max": [17.5, 2.0, 4.5],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "treatment_cabinet_south",
+      "min": [11.5, 0.0, 5.5],
+      "max": [13.0, 1.5, 6.0],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "treatment_lockers_south",
+      "min": [15.5, 0.0, 6.0],
+      "max": [17.0, 2.0, 6.5],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "treatment_column",
+      "min": [13.0, 0.0, 6.0],
+      "max": [13.5, 2.5, 6.5],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "treatment_pipe",
+      "min": [11.5, 2.25, 1.8],
+      "max": [17.5, 2.45, 1.95],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "treatment_vent",
+      "min": [12.0, 2.2, 6.44],
+      "max": [13.0, 2.5, 6.5],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "treatment_trim_north",
+      "min": [11.5, 0.0, 0.5],
+      "max": [12.5, 0.12, 0.56],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_treatment_blue",
+      "min": [14.0, 2.3, 3.0],
+      "max": [15.0, 2.5, 3.6],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_treatment_warm",
+      "min": [13.0, 2.3, 0.5],
+      "max": [14.0, 2.5, 1.1],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_treatment_green",
+      "min": [15.5, 2.3, 4.8],
+      "max": [16.5, 2.5, 5.4],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "storage_shelf_west_a",
+      "min": [3.0, 0.0, 12.0],
+      "max": [3.5, 2.0, 13.5],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_shelf_west_b",
+      "min": [3.0, 0.0, 13.7],
+      "max": [3.5, 2.0, 15.2],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_shelf_west_c",
+      "min": [3.0, 0.0, 15.4],
+      "max": [3.5, 2.0, 16.9],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_shelf_east_a",
+      "min": [8.5, 0.0, 12.5],
+      "max": [9.0, 2.0, 14.0],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_shelf_east_b",
+      "min": [8.5, 0.0, 14.2],
+      "max": [9.0, 2.0, 15.7],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_shelf_east_c",
+      "min": [8.5, 0.0, 15.9],
+      "max": [9.0, 2.0, 17.4],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_lockers_south",
+      "min": [5.0, 0.0, 18.5],
+      "max": [8.0, 2.0, 19.0],
+      "material": "painted_metal",
+      "collide": true
+    },
+    {
+      "id": "storage_table_top",
+      "min": [5.0, 0.85, 14.0],
+      "max": [7.0, 1.0, 14.5],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_table_leg_a",
+      "min": [5.0, 0.0, 14.0],
+      "max": [5.2, 0.85, 14.2],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "storage_table_leg_b",
+      "min": [6.8, 0.0, 14.0],
+      "max": [7.0, 0.85, 14.2],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "storage_table_leg_c",
+      "min": [5.0, 0.0, 14.3],
+      "max": [5.2, 0.85, 14.5],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "storage_table_leg_d",
+      "min": [6.8, 0.0, 14.3],
+      "max": [7.0, 0.85, 14.5],
+      "material": "dark_wood",
+      "collide": false
+    },
+    {
+      "id": "storage_crate_a",
+      "min": [7.0, 0.0, 16.0],
+      "max": [7.5, 0.5, 16.5],
+      "material": "dark_wood",
+      "collide": true
+    },
+    {
+      "id": "storage_column",
+      "min": [6.0, 0.0, 12.5],
+      "max": [6.5, 2.5, 13.0],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "storage_pipe_a",
+      "min": [3.0, 2.25, 11.5],
+      "max": [9.0, 2.45, 11.65],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "storage_pipe_b",
+      "min": [7.0, 2.25, 11.0],
+      "max": [7.15, 2.45, 19.0],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "storage_vent",
+      "min": [3.0, 2.2, 15.0],
+      "max": [3.06, 2.5, 16.0],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "storage_trim_north",
+      "min": [3.0, 0.0, 11.0],
+      "max": [5.0, 0.12, 11.06],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_storage_green",
+      "min": [5.5, 2.3, 13.5],
+      "max": [6.5, 2.5, 14.1],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_storage_blue",
+      "min": [3.0, 2.0, 17.0],
+      "max": [3.06, 2.4, 17.5],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "hall_column_a",
+      "min": [0.5, 0.0, 1.5],
+      "max": [1.0, 2.5, 2.0],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "hall_column_b",
+      "min": [0.5, 0.0, 5.0],
+      "max": [1.0, 2.5, 5.5],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "hall_column_c",
+      "min": [4.0, 0.0, 7.5],
+      "max": [4.5, 2.5, 8.0],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "hall_column_d",
+      "min": [9.0, 0.0, 10.0],
+      "max": [9.5, 2.5, 10.5],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "hall_column_e",
+      "min": [14.0, 0.0, 7.5],
+      "max": [14.5, 2.5, 8.0],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "hall_column_f",
+      "min": [18.5, 0.0, 10.0],
+      "max": [19.0, 2.5, 10.5],
+      "material": "stained_concrete",
+      "collide": true
+    },
+    {
+      "id": "hall_pipe_a",
+      "min": [0.5, 2.25, 9.4],
+      "max": [19.5, 2.45, 9.55],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "hall_pipe_b",
+      "min": [0.5, 2.25, 9.65],
+      "max": [19.5, 2.4, 9.75],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "hall_pipe_c",
+      "min": [1.5, 2.25, 0.5],
+      "max": [1.65, 2.45, 7.5],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "hall_vent_a",
+      "min": [6.0, 2.2, 7.5],
+      "max": [7.0, 2.5, 7.56],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "hall_vent_b",
+      "min": [11.0, 2.2, 10.44],
+      "max": [12.0, 2.5, 10.5],
+      "material": "rust",
+      "collide": false
+    },
+    {
+      "id": "hall_trim_north",
+      "min": [3.5, 0.0, 7.5],
+      "max": [19.5, 0.12, 7.56],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "hall_trim_south",
+      "min": [0.5, 0.0, 10.44],
+      "max": [19.5, 0.12, 10.5],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "hall_trim_west",
+      "min": [0.5, 0.0, 0.5],
+      "max": [0.56, 0.12, 7.5],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_hall_warm",
+      "min": [1.5, 2.3, 2.0],
+      "max": [2.5, 2.5, 2.6],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_hall_green",
+      "min": [5.5, 2.3, 8.8],
+      "max": [6.5, 2.5, 9.4],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_hall_blue",
+      "min": [13.5, 2.3, 9.0],
+      "max": [14.5, 2.5, 9.6],
+      "material": "painted_metal",
+      "collide": false
+    },
+    {
+      "id": "lamp_hall_warm_east",
+      "min": [17.0, 2.3, 9.0],
+      "max": [18.0, 2.5, 9.6],
       "material": "painted_metal",
       "collide": false
     }
   ],
   "lights": [
     {
-      "id": "warm_tungsten",
-      "pos": [
-        2.0,
-        1.9,
-        1.75
-      ],
-      "color": [
-        1.0,
-        0.63,
-        0.32
-      ],
-      "radius": 7.5,
-      "intensity": 2.6
+      "id": "intake_warm",
+      "pos": [6.0, 2.15, 2.5],
+      "color": [1.0, 0.68, 0.38],
+      "radius": 8.0,
+      "intensity": 3.0
     },
     {
-      "id": "sickly_green",
-      "pos": [
-        4.0,
-        1.9,
-        3.25
-      ],
-      "color": [
-        0.44,
-        0.98,
-        0.36
-      ],
-      "radius": 6.0,
+      "id": "intake_green",
+      "pos": [9.5, 2.15, 4.5],
+      "color": [0.45, 0.95, 0.38],
+      "radius": 6.5,
       "intensity": 1.9
     },
     {
-      "id": "cold_blue",
-      "pos": [
-        7.0,
-        1.9,
-        4.75
-      ],
-      "color": [
-        0.26,
-        0.46,
-        1.0
-      ],
-      "radius": 7.0,
+      "id": "treatment_blue",
+      "pos": [14.5, 2.15, 3.3],
+      "color": [0.28, 0.5, 1.0],
+      "radius": 8.0,
+      "intensity": 2.9
+    },
+    {
+      "id": "treatment_warm",
+      "pos": [13.5, 2.15, 0.9],
+      "color": [1.0, 0.62, 0.32],
+      "radius": 5.5,
+      "intensity": 1.9
+    },
+    {
+      "id": "treatment_green",
+      "pos": [16.0, 2.15, 5.1],
+      "color": [0.44, 0.95, 0.36],
+      "radius": 5.5,
+      "intensity": 1.5
+    },
+    {
+      "id": "storage_green",
+      "pos": [6.0, 2.15, 14.0],
+      "color": [0.42, 0.92, 0.34],
+      "radius": 8.5,
+      "intensity": 2.2
+    },
+    {
+      "id": "storage_blue",
+      "pos": [3.6, 2.0, 17.25],
+      "color": [0.25, 0.48, 1.0],
+      "radius": 6.0,
+      "intensity": 2.2
+    },
+    {
+      "id": "hall_warm",
+      "pos": [2.0, 2.15, 2.0],
+      "color": [1.0, 0.66, 0.36],
+      "radius": 6.5,
+      "intensity": 2.3
+    },
+    {
+      "id": "hall_green",
+      "pos": [6.5, 2.15, 9.0],
+      "color": [0.44, 0.96, 0.36],
+      "radius": 7.5,
+      "intensity": 2.0
+    },
+    {
+      "id": "hall_blue",
+      "pos": [13.5, 2.15, 9.0],
+      "color": [0.26, 0.48, 1.0],
+      "radius": 7.5,
       "intensity": 2.5
     },
     {
-      "id": "alcove_warm",
-      "pos": [
-        10.0,
-        1.9,
-        2.75
-      ],
-      "color": [
-        1.0,
-        0.74,
-        0.44
-      ],
-      "radius": 4.5,
-      "intensity": 2.0
+      "id": "hall_warm_east",
+      "pos": [17.5, 2.15, 9.0],
+      "color": [1.0, 0.7, 0.42],
+      "radius": 6.5,
+      "intensity": 2.2
     }
   ],
   "views": [
     {
       "name": "lit_doorway",
-      "pos": [
-        5.0,
-        1.6,
-        3.7
-      ],
-      "yaw": 78.16,
-      "pitch": -10.73,
+      "pos": [6.5, 1.6, 3.1],
+      "yaw": -90.0,
+      "pitch": -4.0,
       "flashlight": true,
       "ui": "none"
     },
     {
       "name": "lit_doorway_off",
-      "pos": [
-        5.0,
-        1.6,
-        3.7
-      ],
-      "yaw": 78.16,
-      "pitch": -10.73,
+      "pos": [6.5, 1.6, 3.1],
+      "yaw": -90.0,
+      "pitch": -4.0,
       "flashlight": false,
       "ui": "none"
     },
     {
       "name": "mixed_light",
-      "pos": [
-        1.3,
-        1.6,
-        5.2
-      ],
-      "yaw": 57.62,
-      "pitch": -4.71,
+      "pos": [4.0, 1.6, 9.0],
+      "yaw": 90.0,
+      "pitch": -3.0,
       "flashlight": false,
       "ui": "none"
     },
     {
       "name": "joints",
-      "pos": [
-        0.95,
-        1.45,
-        0.95
-      ],
-      "yaw": -45.0,
+      "pos": [4.8, 1.45, 1.2],
+      "yaw": -35.0,
       "pitch": -18.0,
       "flashlight": true,
       "ui": "none"
+    },
+    {
+      "name": "intake",
+      "pos": [8.5, 1.6, 5.6],
+      "yaw": -165.0,
+      "pitch": -3.0,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "treatment",
+      "pos": [12.3, 1.6, 3.1],
+      "yaw": 95.0,
+      "pitch": -4.0,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "storage",
+      "pos": [6.0, 1.6, 11.8],
+      "yaw": 175.0,
+      "pitch": -3.0,
+      "flashlight": true,
+      "ui": "none"
+    },
+    {
+      "name": "hall",
+      "pos": [2.0, 1.6, 9.0],
+      "yaw": 90.0,
+      "pitch": -2.0,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "menu",
+      "pos": [8.8, 1.6, 4.9],
+      "yaw": -135.0,
+      "pitch": -3.0,
+      "flashlight": false,
+      "ui": "menu"
+    },
+    {
+      "name": "overlay",
+      "pos": [6.0, 1.6, 9.0],
+      "yaw": 90.0,
+      "pitch": -2.0,
+      "flashlight": true,
+      "ui": "overlay"
     }
-  ]
+  ],
+  "strings": {
+    "menu_title": "PAUSED",
+    "menu_resume": "Resume",
+    "menu_settings": "Settings",
+    "menu_quit": "Quit to desktop",
+    "menu_hint": "W/S select   Enter confirm   Esc resume",
+    "settings_title": "SETTINGS",
+    "settings_volume": "Master volume",
+    "settings_mute": "Mute",
+    "settings_sensitivity": "Mouse sensitivity",
+    "settings_invert_y": "Invert Y",
+    "settings_fov": "Field of view",
+    "settings_brightness": "Brightness",
+    "settings_fullscreen": "Fullscreen",
+    "settings_vsync": "VSync",
+    "settings_head_bob": "Head bob and sway",
+    "settings_vertex_snap": "Vertex snap",
+    "settings_four_three": "4:3 mode (320x240)",
+    "settings_back": "Back",
+    "settings_hint": "W/S select   A/D change   Esc back",
+    "toggle_on": "On",
+    "toggle_off": "Off",
+    "overlay_title": "DEBUG OVERLAY (F1)",
+    "overlay_fps": "FPS",
+    "overlay_frame": "frame ms",
+    "overlay_tick": "tick",
+    "overlay_draws": "draw calls",
+    "overlay_triangles": "visible triangles",
+    "overlay_meshes": "loaded meshes",
+    "overlay_textures": "loaded textures",
+    "overlay_player": "player",
+    "overlay_noclip": "NOCLIP",
+    "overlay_map": "map",
+    "overlay_post": "post",
+    "overlay_preset": "preset",
+    "overlay_snap": "snap",
+    "overlay_affine": "affine",
+    "overlay_quantize": "quantize",
+    "overlay_vignette": "vignette",
+    "overlay_brightness": "brightness",
+    "overlay_fov": "fov",
+    "overlay_four_three": "4:3",
+    "preset_default": "default",
+    "preset_clean": "clean (no snap)",
+    "preset_warped": "affine warp",
+    "preset_flat": "raw (no post)"
+  }
 }

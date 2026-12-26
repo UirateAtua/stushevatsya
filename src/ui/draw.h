@@ -1,0 +1,39 @@
+#pragma once
+
+#include "assets/map.h"
+#include "core/math.h"
+#include "game/settings.h"
+#include "ui/menu.h"
+
+namespace sb {
+
+constexpr int kPostPresetCount = 4;
+
+struct OverlayInfo {
+    bool visible = false;
+    float fps = 0.0f;
+    float frame_ms = 0.0f;
+    int tick = 0;
+    int draw_calls = 0;
+    int triangles = 0;
+    int meshes = 0;
+    int textures = 0;
+    Vec3 player_pos{};
+    bool noclip = false;
+    int preset_index = 0;
+    float snap = 0.0f;
+    float affine = 0.0f;
+    float quantize = 0.0f;
+    float vignette = 0.0f;
+    float brightness = 1.0f;
+    float fov = 70.0f;
+    bool post_enabled = true;
+    bool four_three_mode = false;
+};
+
+// Both draw with raylib's default 2D shader. The menu draws into the internal
+// target after post; the overlay draws into the window after the blit.
+void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& settings, int width, int height);
+void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height);
+
+}  // namespace sb

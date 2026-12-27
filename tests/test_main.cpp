@@ -836,6 +836,44 @@ void test_items_battery_and_throwing() {
     CHECK(noise != nullptr && noise->kind == sb::NoiseKind::Impact && noise->pos.x < game.player.pos.x);
     CHECK(game.player.crouched);
 
+    // Throw aiming starts at the interpolated crouch eye height. A low blocker
+    // should stop a crouched throw while a standing throw clears it.
+    sb::RuntimeMap low_map;
+    CHECK(play_map(low_map, error));
+    sb::MapCollider low_blocker;
+    low_blocker.id = "low_blocker";
+    low_blocker.min[0] = 1.0f;
+    low_blocker.min[1] = 0.8f;
+    low_blocker.min[2] = 1.5f;
+    low_blocker.max[0] = 1.2f;
+    low_blocker.max[1] = 1.3f;
+    low_blocker.max[2] = 2.5f;
+    low_blocker.kind = "prop";
+    low_map.colliders.push_back(low_blocker);
+
+    sb::GameState standing_throw;
+    CHECK(sb::game_start(standing_throw, low_map, 7u, config, error));
+    standing_throw.player.yaw_degrees = 270.0f;
+    standing_throw.throwables = 1;
+    sb::PlayerInput throw_now;
+    throw_now.throw_item = true;
+    sb::game_tick(standing_throw, throw_now, config);
+    const sb::NoiseEvent* standing_impact =
+        sb::noise_log_at(standing_throw.noise_log, standing_throw.noise_log.written - 1u);
+    CHECK(standing_impact != nullptr && near(standing_impact->pos.x, 0.3f));
+
+    sb::GameState crouched_throw;
+    CHECK(sb::game_start(crouched_throw, low_map, 7u, config, error));
+    crouched_throw.player.yaw_degrees = 270.0f;
+    crouched_throw.throwables = 1;
+    sb::PlayerInput crouch_only;
+    crouch_only.crouch = true;
+    for (int i = 0; i < 12; ++i) sb::game_tick(crouched_throw, crouch_only, config);
+    sb::game_tick(crouched_throw, throw_now, config);
+    const sb::NoiseEvent* crouched_impact =
+        sb::noise_log_at(crouched_throw.noise_log, crouched_throw.noise_log.written - 1u);
+    CHECK(crouched_impact != nullptr && near(crouched_impact->pos.x, 1.5f));
+
     std::string json;
     CHECK(sb::game_save_to_json(game, json, error));
     sb::GameState restored;

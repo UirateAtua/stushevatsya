@@ -66,7 +66,9 @@ int required_pickup(const GameState& game, int door_index) {
 // ray, or the end of its range. There is no flight simulation yet.
 void throw_object(GameState& game, const GameConfig& config) {
     const PlayerState& player = game.player;
-    const Vec3 eye{player.pos.x, player.pos.y + config.player.eye_height, player.pos.z};
+    const float eye_height = config.player.eye_height +
+                            (config.player.crouch_eye_height - config.player.eye_height) * player.crouch_blend;
+    const Vec3 eye{player.pos.x, player.pos.y + eye_height, player.pos.z};
     const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
     RayHit hit;
     world_raycast(game.world, eye, basis.forward, config.items.throw_range, hit);

@@ -21,12 +21,26 @@ bool get_member(const JsonValue& object, const char* key, const char* context, c
     return true;
 }
 
+constexpr double kMaxMapScalarMagnitude = 1000000.0;
+
 bool read_number(const JsonValue& value, const char* what, double& out, std::string& error) {
-    if (!value.is_number() || !std::isfinite(value.number)) {
-        error = std::string(what) + " must be a finite number";
+    if (!value.is_number() || !std::isfinite(value.number) ||
+        std::abs(value.number) > kMaxMapScalarMagnitude) {
+        error = std::string(what) + " must be finite and within +/-1,000,000";
         return false;
     }
     out = value.number;
+    return true;
+}
+
+bool read_float(const JsonValue& value, const char* what, float& out, std::string& error) {
+    double number = 0.0;
+    if (!read_number(value, what, number, error)) return false;
+    out = static_cast<float>(number);
+    if (!std::isfinite(out)) {
+        error = std::string(what) + " is outside the supported float range";
+        return false;
+    }
     return true;
 }
 
@@ -98,12 +112,10 @@ bool get_vec3(const JsonValue& object, const char* key, bool required, const flo
         return false;
     }
     for (int i = 0; i < 3; ++i) {
-        if (!value->items[static_cast<std::size_t>(i)].is_number() ||
-            !std::isfinite(value->items[static_cast<std::size_t>(i)].number)) {
-            error = context + "." + key + " must contain finite numbers";
+        if (!read_float(value->items[static_cast<std::size_t>(i)],
+                        (context + "." + key + "[" + std::to_string(i) + "]").c_str(), out[i], error)) {
             return false;
         }
-        out[i] = static_cast<float>(value->items[static_cast<std::size_t>(i)].number);
     }
     return true;
 }
@@ -254,6 +266,7 @@ bool parse_door(const JsonValue& value, std::size_t index, MapDoor& out, std::st
         if (error.empty()) error = context + ".id must not be empty";
         return false;
     }
+    if (!get_string(value, "required_item", false, "", out.required_item, context, error)) return false;
     if (!parse_parts(value, context, out.parts, error)) return false;
     const float zero[3] = {0.0f, 0.0f, 0.0f};
     if (!get_vec3(value, "closed_pos", true, zero, out.closed_pos, context, error) ||
@@ -277,12 +290,53 @@ bool parse_door(const JsonValue& value, std::size_t index, MapDoor& out, std::st
         return false;
     }
     for (int i = 0; i < 3; ++i) {
-        if (!tint->items[static_cast<std::size_t>(i)].is_number() ||
-            !std::isfinite(tint->items[static_cast<std::size_t>(i)].number)) {
-            error = context + ".tint must contain finite numbers";
+        if (!read_float(tint->items[static_cast<std::size_t>(i)],
+                        (context + ".tint[" + std::to_string(i) + "]").c_str(), out.tint[i], error)) {
             return false;
         }
-        out.tint[i] = static_cast<float>(tint->items[static_cast<std::size_t>(i)].number);
+    }
+    return true;
+}
+
+bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std::string& error) {
+    const std::string context = "pickups[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) || out.id.empty()) {
+        if (error.empty()) error = context + ".id must not be empty";
+        return false;
+    }
+    if (!get_string(value, "label", true, "", out.label, context, error) || out.label.empty()) {
+        if (error.empty()) error = context + ".label must not be empty";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "pos", true, zero, out.pos, context, error) ||
+        !get_vec3(value, "bounds_min", true, zero, out.bounds_min, context, error) ||
+        !get_vec3(value, "bounds_max", true, zero, out.bounds_max, context, error)) {
+        return false;
+    }
+    if (!check_bounds(out.bounds_min, out.bounds_max, context, error)) return false;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (out.bounds_min[axis] == out.bounds_max[axis]) {
+            error = context + " interaction bounds must have positive volume";
+            return false;
+        }
+    }
+    if (!parse_parts(value, context, out.parts, error)) return false;
+    const JsonValue* tint = nullptr;
+    if (!get_member(value, "tint", context.c_str(), tint, error)) return false;
+    if (!tint->is_array() || tint->items.size() != 3) {
+        error = context + ".tint must be an array of 3 numbers";
+        return false;
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+        if (!read_float(tint->items[static_cast<std::size_t>(axis)],
+                        (context + ".tint[" + std::to_string(axis) + "]").c_str(), out.tint[axis], error)) {
+            return false;
+        }
     }
     return true;
 }
@@ -323,6 +377,138 @@ bool parse_light(const JsonValue& value, std::size_t index, MapLight& out, std::
     return true;
 }
 
+bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error) {
+    if (!value.is_object()) {
+        error = "map.enemy must be an object";
+        return false;
+    }
+    const JsonValue* spawn = value.member("spawn");
+    if (spawn == nullptr) {
+        error = "map.enemy: missing spawn";
+        return false;
+    }
+    if (!spawn->is_object()) {
+        error = "map.enemy.spawn must be an object";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(*spawn, "pos", true, zero, out.spawn_pos, "enemy.spawn", error)) return false;
+    double yaw = 0.0;
+    if (!get_number(*spawn, "yaw_degrees", false, 0.0, yaw, "enemy.spawn", error)) return false;
+    out.spawn_yaw_degrees = static_cast<float>(yaw);
+
+    const JsonValue* patrol = value.member("patrol");
+    if (patrol == nullptr) {
+        error = "map.enemy: missing patrol";
+        return false;
+    }
+    if (!patrol->is_array() || patrol->items.empty()) {
+        error = "map.enemy.patrol must be a non-empty array";
+        return false;
+    }
+    out.patrol.clear();
+    for (std::size_t i = 0; i < patrol->items.size(); ++i) {
+        const JsonValue& item = patrol->items[i];
+        const std::string context = "enemy.patrol[" + std::to_string(i) + "]";
+        if (!item.is_object()) {
+            error = context + " must be an object";
+            return false;
+        }
+        const JsonValue* pos = item.member("pos");
+        if (pos == nullptr) {
+            error = context + ": missing pos";
+            return false;
+        }
+        if (!pos->is_array() || pos->items.size() != 2) {
+            error = context + ".pos must be an array of 2 numbers";
+            return false;
+        }
+        MapEnemyPoint point;
+        for (int axis = 0; axis < 2; ++axis) {
+            const JsonValue& coordinate = pos->items[static_cast<std::size_t>(axis)];
+            if (!read_float(coordinate, (context + ".pos[" + std::to_string(axis) + "]").c_str(),
+                            point.pos[axis], error)) {
+                return false;
+            }
+        }
+        double wait = 0.0;
+        if (!get_number(item, "wait", false, 0.0, wait, context, error)) return false;
+        if (wait < 0.0) {
+            error = context + ".wait must not be negative";
+            return false;
+        }
+        point.wait = static_cast<float>(wait);
+        out.patrol.push_back(point);
+    }
+    return true;
+}
+
+bool parse_scare(const JsonValue& value, std::size_t index, MapScare& out, std::string& error) {
+    const std::string context = "scares[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) || out.id.empty()) {
+        if (error.empty()) error = context + ".id must not be empty";
+        return false;
+    }
+    if (!get_string(value, "required_item", false, "", out.required_item, context, error) ||
+        !get_string(value, "after_scare", false, "", out.after_scare, context, error) ||
+        !get_string(value, "sound", false, "scare_stinger", out.sound, context, error)) {
+        return false;
+    }
+    if (out.sound != "scare_stinger" && out.sound != "scare_monitor_pop" &&
+        out.sound != "scare_metal_rattle") {
+        error = context + ".sound is not a supported scare cue";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "trigger_min", true, zero, out.trigger_min, context, error) ||
+        !get_vec3(value, "trigger_max", true, zero, out.trigger_max, context, error) ||
+        !get_vec3(value, "source_pos", true, zero, out.source_pos, context, error)) {
+        return false;
+    }
+    if (!check_bounds(out.trigger_min, out.trigger_max, context, error)) return false;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (out.trigger_min[axis] >= out.trigger_max[axis]) {
+            error = context + ": trigger bounds must have positive volume";
+            return false;
+        }
+    }
+    double noise_radius = 0.0;
+    double volume = 0.0;
+    double duration_ticks = 96.0;
+    double flicker_strength = 1.0;
+    if (!get_number(value, "noise_radius", true, 0.0, noise_radius, context, error) ||
+        !get_number(value, "volume", true, 0.0, volume, context, error) ||
+        !get_number(value, "duration_ticks", false, 96.0, duration_ticks, context, error) ||
+        !get_number(value, "flicker_strength", false, 1.0, flicker_strength, context, error)) {
+        return false;
+    }
+    if (noise_radius <= 0.0 || noise_radius > 100.0) {
+        error = context + ".noise_radius must be in (0, 100]";
+        return false;
+    }
+    if (volume < 0.0 || volume > 1.0) {
+        error = context + ".volume must be between 0 and 1";
+        return false;
+    }
+    if (duration_ticks < 12.0 || duration_ticks > 600.0 || std::floor(duration_ticks) != duration_ticks) {
+        error = context + ".duration_ticks must be an integer in 12..600";
+        return false;
+    }
+    if (flicker_strength < 0.0 || flicker_strength > 1.0) {
+        error = context + ".flicker_strength must be between 0 and 1";
+        return false;
+    }
+    out.noise_radius = static_cast<float>(noise_radius);
+    out.volume = static_cast<float>(volume);
+    out.duration_ticks = static_cast<int>(duration_ticks);
+    out.flicker_strength = static_cast<float>(flicker_strength);
+    return true;
+}
+
 bool parse_view(const JsonValue& value, std::size_t index, MapView& out, std::string& error) {
     const std::string context = "views[" + std::to_string(index) + "]";
     if (!value.is_object()) {
@@ -352,8 +538,10 @@ bool parse_view(const JsonValue& value, std::size_t index, MapView& out, std::st
         out.ui = ViewUi::Menu;
     } else if (ui == "overlay") {
         out.ui = ViewUi::Overlay;
+    } else if (ui == "failed") {
+        out.ui = ViewUi::Failed;
     } else {
-        error = context + ".ui must be none, menu or overlay";
+        error = context + ".ui must be none, menu, overlay or failed";
         return false;
     }
     return true;
@@ -387,6 +575,7 @@ const char* view_ui_name(ViewUi ui) {
         case ViewUi::None: return "none";
         case ViewUi::Menu: return "menu";
         case ViewUi::Overlay: return "overlay";
+        case ViewUi::Failed: return "failed";
     }
     return "none";
 }
@@ -452,9 +641,40 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     out.fog_start = static_cast<float>(fog_start);
     out.fog_end = static_cast<float>(fog_end);
 
+    const JsonValue* enemy = root.member("enemy");
+    if (enemy != nullptr) {
+        if (!parse_enemy(*enemy, out.enemy, error)) return false;
+        out.has_enemy = true;
+    }
     if (!parse_array(root, "chunks", out.chunks, "map", parse_chunk, error)) return false;
     if (!parse_array(root, "colliders", out.colliders, "map", parse_collider, error)) return false;
     if (!parse_array(root, "doors", out.doors, "map", parse_door, error)) return false;
+    const JsonValue* pickups = root.member("pickups");
+    if (pickups != nullptr) {
+        if (!pickups->is_array()) {
+            error = "map.pickups must be an array";
+            return false;
+        }
+        out.pickups.clear();
+        for (std::size_t i = 0; i < pickups->items.size(); ++i) {
+            MapPickup pickup;
+            if (!parse_pickup(pickups->items[i], i, pickup, error)) return false;
+            out.pickups.push_back(std::move(pickup));
+        }
+    }
+    const JsonValue* scares = root.member("scares");
+    if (scares != nullptr) {
+        if (!scares->is_array()) {
+            error = "map.scares must be an array";
+            return false;
+        }
+        out.scares.clear();
+        for (std::size_t i = 0; i < scares->items.size(); ++i) {
+            MapScare scare;
+            if (!parse_scare(scares->items[i], i, scare, error)) return false;
+            out.scares.push_back(std::move(scare));
+        }
+    }
     if (!parse_array(root, "lights", out.lights, "map", parse_light, error)) return false;
     if (!parse_array(root, "views", out.views, "map", parse_view, error)) return false;
 
@@ -495,6 +715,56 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
         seen.push_back(door.id);
     }
     seen.clear();
+    for (const MapPickup& pickup : out.pickups) {
+        if (!check_duplicate(pickup.id, seen, "pickup", error)) return false;
+        seen.push_back(pickup.id);
+    }
+    seen.clear();
+    for (std::size_t scare_index = 0; scare_index < out.scares.size(); ++scare_index) {
+        const MapScare& scare = out.scares[scare_index];
+        if (!check_duplicate(scare.id, seen, "scare", error)) return false;
+        seen.push_back(scare.id);
+        if (!scare.after_scare.empty()) {
+            bool previous_found = false;
+            for (std::size_t previous = 0; previous < scare_index; ++previous) {
+                if (out.scares[previous].id == scare.after_scare) {
+                    previous_found = true;
+                    break;
+                }
+            }
+            if (!previous_found) {
+                error = "scare " + scare.id + " must depend on an earlier scare: " + scare.after_scare;
+                return false;
+            }
+        }
+        if (scare.required_item.empty()) continue;
+        bool found = false;
+        for (const MapPickup& pickup : out.pickups) {
+            if (pickup.id == scare.required_item) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            error = "scare " + scare.id + " requires missing pickup " + scare.required_item;
+            return false;
+        }
+    }
+    for (const MapDoor& door : out.doors) {
+        if (door.required_item.empty()) continue;
+        bool found = false;
+        for (const MapPickup& pickup : out.pickups) {
+            if (pickup.id == door.required_item) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            error = "door " + door.id + " requires missing pickup " + door.required_item;
+            return false;
+        }
+    }
+    seen.clear();
     for (const MapView& view : out.views) {
         if (!check_duplicate(view.name, seen, "view", error)) return false;
         seen.push_back(view.name);
@@ -503,18 +773,26 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
 }
 
 bool load_runtime_map(const std::string& path, RuntimeMap& out, std::string& error) {
-    std::ifstream file(path, std::ios::binary);
+    out = RuntimeMap{};
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) {
         error = "could not open " + path;
         return false;
     }
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    if (file.bad()) {
+    const std::streamoff length = file.tellg();
+    constexpr std::streamoff kMaxMapBytes = 64ll * 1024ll * 1024ll;
+    if (length < 0 || length > kMaxMapBytes) {
+        error = "runtime map is too large or could not be measured: " + path;
+        return false;
+    }
+    file.seekg(0, std::ios::beg);
+    std::string contents(static_cast<std::size_t>(length), '\0');
+    if (!contents.empty()) file.read(contents.data(), length);
+    if (!file) {
         error = "could not read " + path;
         return false;
     }
-    return parse_runtime_map(buffer.str(), out, error);
+    return parse_runtime_map(contents, out, error);
 }
 
 const MapView* find_view(const RuntimeMap& map, const std::string& name) {

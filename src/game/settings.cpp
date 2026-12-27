@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <system_error>
 
@@ -23,8 +24,9 @@ bool fail(std::string& error, const std::string& message) {
 bool read_number(const JsonValue& root, const char* key, float& out, std::string& error) {
     const JsonValue* value = root.member(key);
     if (value == nullptr) return fail(error, std::string("missing ") + key);
-    if (!value->is_number() || !std::isfinite(value->number)) {
-        return fail(error, std::string(key) + " must be a finite number");
+    if (!value->is_number() || !std::isfinite(value->number) ||
+        std::fabs(value->number) > static_cast<double>(std::numeric_limits<float>::max())) {
+        return fail(error, std::string(key) + " must be a finite number within the float range");
     }
     out = static_cast<float>(value->number);
     return true;
@@ -76,6 +78,9 @@ bool settings_validate(const Settings& s, std::string& error) {
     if (!std::isfinite(s.brightness) || s.brightness < 0.5f || s.brightness > 2.0f) {
         return fail(error, "brightness out of range");
     }
+    if (!std::isfinite(s.crt_amount) || s.crt_amount < 0.0f || s.crt_amount > 1.0f) {
+        return fail(error, "crt_amount out of range");
+    }
     if (!std::isfinite(s.vertex_snap_amount) || s.vertex_snap_amount < 0.0f ||
         s.vertex_snap_amount > 1.0f) {
         return fail(error, "vertex_snap_amount out of range");
@@ -94,6 +99,7 @@ bool settings_to_json(const Settings& s, std::string& output, std::string& error
     out += "  \"invert_y\": " + std::string(s.invert_y ? "true" : "false") + ",\n";
     out += "  \"fov_degrees\": " + number_text(s.fov_degrees) + ",\n";
     out += "  \"brightness\": " + number_text(s.brightness) + ",\n";
+    out += "  \"crt_amount\": " + number_text(s.crt_amount) + ",\n";
     out += "  \"fullscreen\": " + std::string(s.fullscreen ? "true" : "false") + ",\n";
     out += "  \"vsync\": " + std::string(s.vsync ? "true" : "false") + ",\n";
     out += "  \"head_bob\": " + std::string(s.head_bob ? "true" : "false") + ",\n";
@@ -111,9 +117,10 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
     if (!root.is_object()) return fail(error, "settings root must be an object");
     const JsonValue* version = root.member("version");
     if (version == nullptr || !version->is_number() || !std::isfinite(version->number) ||
-        version->number != static_cast<double>(kSettingsVersion)) {
+        (version->number != 1.0 && version->number != static_cast<double>(kSettingsVersion))) {
         return fail(error, "unsupported settings version");
     }
+    const int file_version = static_cast<int>(version->number);
 
     Settings parsed;
     if (!read_number(root, "master_volume", parsed.master_volume, error) ||
@@ -122,6 +129,7 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
         !read_bool(root, "invert_y", parsed.invert_y, error) ||
         !read_number(root, "fov_degrees", parsed.fov_degrees, error) ||
         !read_number(root, "brightness", parsed.brightness, error) ||
+        (file_version >= 2 && !read_number(root, "crt_amount", parsed.crt_amount, error)) ||
         !read_bool(root, "fullscreen", parsed.fullscreen, error) ||
         !read_bool(root, "vsync", parsed.vsync, error) ||
         !read_bool(root, "head_bob", parsed.head_bob, error) ||
@@ -143,13 +151,16 @@ bool settings_load(const std::string& path, Settings& out, std::string& error) {
     if (ec) return fail(error, "could not inspect " + path);
     if (!exists) return false;
 
-    std::ifstream file(file_path, std::ios::binary);
+    std::ifstream file(file_path, std::ios::binary | std::ios::ate);
     if (!file) return fail(error, "could not open " + path);
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    if (file.bad()) return fail(error, "could not read " + path);
-    const std::string text = buffer.str();
-    if (text.size() > kMaxSettingsBytes) return fail(error, "settings file is too large");
+    const std::streamoff length = file.tellg();
+    if (length < 0 || static_cast<std::uint64_t>(length) > kMaxSettingsBytes) {
+        return fail(error, "settings file is too large or could not be measured");
+    }
+    file.seekg(0, std::ios::beg);
+    std::string text(static_cast<std::size_t>(length), '\0');
+    if (!text.empty()) file.read(text.data(), length);
+    if (!file) return fail(error, "could not read " + path);
     if (!settings_from_json(text, out, error)) {
         out = settings_defaults();
         return false;

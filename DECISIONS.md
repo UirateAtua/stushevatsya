@@ -147,9 +147,9 @@ Small implementation choices and why. Locked design rules live in `docs/SPEC.md`
   internal dimensions change. F1 overlay visibility can be toggled at runtime; menu and
   overlay views capture the same renderer paths as gameplay. F5 reload preserves
   runtime overlay state and collider counter.
-- 2026-12-26: Render checks in CI cover all ten map views (`lit_doorway`,
+- 2026-12-26: Render checks in CI cover all eleven map views (`lit_doorway`,
   `lit_doorway_off`, `mixed_light`, `joints`, `intake`, `treatment`, `storage`, `hall`,
-  `menu`, `overlay`) with `--noaudio`; `check_views.py` thresholds are unchanged.
+  `menu`, `overlay`, `failed`) with `--noaudio`; `check_views.py` thresholds are unchanged.
   Manual Linux verification also covered 4:3 startup and live menu toggle, settings
   persistence, xdotool pause/settings/debug keys, and an F5 reload with a changed map.
 - 2026-12-26: Follow-up: normal runs open on a title menu (`Start Game`, `Settings`,
@@ -169,3 +169,163 @@ Small implementation choices and why. Locked design rules live in `docs/SPEC.md`
   on every axis inside its unchanged collider box/open position; the leaf sits just
   inside the reveal with no coplanar faces, and the cook-time open-door and movement
   safety checks still use the collision dimensions.
+
+- 2026-12-26 (M2): Enemy simulation is fixed-tick and uses the existing seeded game RNG;
+  the 64-event noise ring carries footsteps, sprinting, flashlight toggles and door
+  motion. Hearing radius is multiplied by world sound transmission (0.45 per crossed
+  collider, clamped to 0.10). Audio applies the same transmission to point sounds and
+  fluorescent buzz, reducing gain and pitch without allowing audio to mutate game state.
+- 2026-12-26 (M2): The relay patrol follows the L-shaped hall. The graybox is a simple
+  0.52 x 1.7 x 0.52 m neutral body; caught state freezes simulation and R/Enter retries
+  from spawn with closed doors, a reset enemy/noise log and the original run seed.
+  Fail-screen text is map data and the `failed` view is included in render-check inputs.
+- 2026-12-26 (M2 follow-up): A* returns forward waypoints only (not the start-cell
+  center), and retains intermediate cell centers instead of smoothing. Simulation
+  exposed that replanning toward the start-cell center caused the enemy to oscillate
+  and stall; the regression test now verifies forward chase progress and a real catch.
+
+- 2026-12-26: The M2 render-check instructions in `README.md` now enumerate and capture
+  all eleven cooked views, including `failed`; the previous manual loop omitted the
+  fail-screen capture even though the checker already expected it and CI rendered it.
+
+- 2026-12-26 (M3): The first inventory slice is deliberately one physical `storage_key`
+  pickup and one door requirement in `relay`. A pickup's stable ID is also its
+  inventory item ID; the door stores that ID in `required_item`. The key stays in
+  inventory after unlocking, while retry and F5 reload reset both world pickup
+  visibility and inventory. Pickup bounds are runtime map data and are ray-tested
+  against the nearest world hit, so static geometry and closed doors occlude items.
+  The key mesh is cooked separately from static chunks so collection can hide it
+  without mutating geometry. The game core owns interaction and item state; the HUD
+  and mesh visibility only read that state. `check_assets.py` now validates pickup
+  mesh and texture references in the same way as chunk and door assets.
+- 2026-12-26 (M3 verification): The headless smoke routine now runs a second focused
+  pass over the real cooked relay map after the existing M2 traversal checks. It
+  rejects the storage door without the key, collects the key from the intake table,
+  unlocks without consuming it, and proves both map reload and fail/retry restore the
+  pickup and empty inventory. Asset validation also covers all pickup parts and all
+  eight WAVs actually loaded by the audio bank.
+
+- 2026-12-26 (M4 scope, at user direction): Defer gamepad support rather than adding a
++  second input scheme now. The active M4 pass is enemy-AI improvement; save/load and
++  packaging are deferred with it, so they do not dilute the AI verification gate. The
++  original `docs/SPEC.md` remains unchanged; this scope adjustment is recorded here
++  instead of rewriting the design contract.
++- 2026-12-26 (M4 AI): Noise confidence is based on kind weight times normalized audible
++  proximity: footstep 0.82, sprint 1.25, door slide 1.0, door clunk 1.18, flashlight
++  0.58. Recent stronger sounds resist weaker replacements for 1.8 s (0.72 replacement
++  ratio). Fresh sight memory lasts 1.35 s and suppresses sound-driven chase redirection;
++  the existing 1.1 s visual-loss grace still sends the enemy to its last seen position.
++- 2026-12-26 (M4 AI): Search lasts 10 s including pauses. It samples 20 seeded reachable
++  candidates per choice and rejects targets within 1.15 m of a previously searched
++  point. The best separated candidate is preferred while penalizing targets beyond the
++  configured search radius. Tests cover sound priority, visual-over-audio priority,
++  post-visual sound redirection, distinct search targets and seeded reproducibility.
+
+- 2026-12-26 (M4 save/load): Added one versioned JSON save slot in the existing per-user
+  data directory (`save.json`), written through a sibling `.tmp` and atomic replace.
+  The save binds to a stable FNV-1a topology signature over the map name, static
+  collider geometry, door requirements/geometry, pickup geometry and enemy patrol. A
+  changed map is rejected rather than applying stale indices to new content. The file
+  restores player position/look/flashlight/bob, door targets/progress, pickup state and
+  inventory, all enemy decision memory/path/search state, gameplay RNG, tick counters
+  and the full 64-entry noise ring/cursor. Derived interpolation snapshots and transient
+  sound/HUD messages are rebuilt/reset after load. Saves are disabled after capture or
+  while debug noclip is active. The title menu exposes Continue only when the slot
+  exists; the pause menu exposes Save Game and Load Game, and a successful load resumes
+  play with the fixed-step clock and audio event cursor synchronized.
+
+- 2026-12-26 (M4 save/load validation): The title-screen Continue action is shown only
+  when a save successfully parses and matches the currently loaded map topology. A
+  corrupt or stale save is ignored with a warning instead of presenting a misleading
+  Continue option. The cooked `relay` map is covered by a direct save/load round-trip
+  test in addition to the synthetic malformed-save and deterministic-resume fixtures.
+
+
+- 2026-12-26 (M5 first scare beat): Authored `storage_pipe_crash` in `relay.json`, gated
+  by `storage_key` and fired once when the player enters the storage-room trigger. The event
+  emits a spatial `ScareStinger` from inside storage and a `NoiseKind::Scare` at the
+  same source so the enemy investigates the sound. A 96-tick deterministic pulse is
+  rendered through the existing post pass; no simulation timing or rendering/audio
+  ownership boundary changes. The procedural 0.95 s WAV is generated by `gen_audio.py`
+  and checked with the other runtime sounds. Save format version 2 records the one-shot
+  flag and active pulse phase, and the map signature includes all authored scare fields
+  so stale saves cannot reuse changed trigger/source data. Save v1 slots are rejected
+  rather than migrated because their map signature omitted scare metadata. Tests cover the cooked relay
+  topology, enemy hearing/investigation, duplicate suppression and save round-trip.
+  Release packaging jobs already exist in GitHub Actions; gamepad remains deferred.
+- 2026-12-26 (M5 CRT pass): Added an adjustable CRT effect to the existing internal-size
+  post shader rather than adding another render target or dependency. The mix controls
+  mild barrel curvature, edge-weighted horizontal channel separation, alternating
+  scanline attenuation, a restrained one-pixel RGB phosphor grille and corner masking.
+  The default is 0.30; zero disables the effect. UI and debug text remain sharp because
+  the existing architecture draws them after post. Settings schema v2 persists the
+  amount and migrates schema v1 with the default value. Core tests cover bounds,
+  menu adjustment and the v1 migration path.
+- 2026-12-26 (M5 archive repair): The preceding M5 archive omitted `src/assets/`, which
+  made a clean CMake configure fail because core source files were absent. Restored the
+  directory from the immediately preceding M4 source archive and added the M5 scare
+  schema/parser and validation to `RuntimeMap`; the new package includes these files.
+
+- 2026-12-26 (M5 completion): Expanded the relay scare beat into an authored three-step
+  sequence (`storage_pipe_crash` → `storage_locker_latch` → `treatment_monitor_pop`).
+  Each event is gated by the storage key and its predecessor, and owns its trigger,
+  spatial source, sound cue, AI hearing radius, volume, pulse duration and intensity.
+  The events only emit ordinary sound/noise inputs; the enemy is not hard-forced into
+  an AI mode. Save topology hashing includes the new fields and sequence dependencies.
+- 2026-12-26 (M5 art pass): Added room-specific generated enamel, warning, linen, rubber
+  and monitor-glass textures, treatment-room signage and prop detail, plus a low-poly
+  medical trolley, IV stand and wall monitor. The two floor props receive static AABB
+  colliders; the wall monitor is decorative.
+- 2026-12-26 (M5 Blender import): Added a Blender 3.6+/4.x scene builder and mesh exporter
+  for the versioned `SBMESH` JSON interchange. The cooker transforms and merges triangle
+  geometry into regular `.cmesh` chunks; optional colliders are generated from mesh
+  bounds. Blender is not a runtime/build dependency. `check_blender_assets.py` validates
+  source files and level references; CMake cook and CI run it before cooking. Exporter
+  normals use inverse-transpose transformation and the scene builder generates per-face
+  UVs. The Blender application itself is not installed in the implementation container,
+  so the authoring scripts were syntax-checked and the interchange/cooker path was tested
+  using the shipped schema-valid mesh source, not a live Blender execution.
+- 2026-12-26 (M5 save bounds): Save/load validation now derives the allowed active-scare
+  elapsed-tick range from that scare's authored duration (12–600 ticks), instead of the
+  original 96-tick default. This keeps future longer authored beats safely resumable and
+  rejects a save whose active pulse has already expired.
+
+
+## Repository audit hardening (2026-12-27)
+
+A full first-party source and tooling review found that the Blender exporter used an
+uninitialized transform matrix, cooker identifiers could influence generated output
+paths, symlinked source paths could leave the project root, and several file/map
+readers applied size limits only after allocating input buffers. The audit fixes
+those issues and adds automated regression coverage. Runtime map numeric values are
+limited to +/-1,000,000; navigation grids are capped at 4,194,304 cells; cooked
+`.cmesh` files are capped at 16 MiB; source JSON readers enforce their documented
+64 MiB or 64 KiB limits before allocating the input.
+
+The cooker now accepts only filename-safe identifiers for map names, material names,
+and IDs that participate in generated names. Project-relative source checks reject
+symlink escapes. The Blender exporter initializes its object transform before
+baking rotation/scale, and the source validator checks that invariant even when
+Blender itself is not installed.
+
+## Repository-wide audit hardening (2026-12-27)
+
+A file-level review of the first-party source, build, test, asset, shader, and
+content pipeline found several unbounded-input and path-safety cases. The map
+and settings loaders now enforce byte limits before allocating file contents;
+map scalars and float conversions are range-checked; collision/navigation grid
+creation has a hard cell budget; and cooked mesh inputs/outputs are size-limited.
+The Python cooker and asset validators reject unsafe identifiers and symlink
+escapes, and the cooker bounds room-generation work. Blender export now
+initializes its world linear transform before using it, with a static source
+regression check for environments without Blender installed.
+
+The level cooker now writes each complete map into a sibling staging directory
+and only swaps it into place after meshes and map JSON have been generated.
+This preserves the previous cooked map if a later generation/validation step
+fails. The replacement behavior is covered by the cooker self-test.
+
+GCC Debug, GCC Release, GCC ASan/UBSan, and Clang 17 core builds pass. The
+renderer/client translation units pass strict syntax-only compilation. Actual
+Blender execution, GLSL compiler validation, and the linked graphical runtime
+remain environment-dependent and were not claimed as locally verified.

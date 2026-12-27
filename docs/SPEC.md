@@ -60,7 +60,8 @@ shaders/gl330/  tools/  levels_src/  tests/  third_party/  .github/workflows/
   links into tests with no window and no raylib.
 - OS-specific calls appear only in `src/platform` and the build files.
 - Input seam: the platform layer fills a `PlayerInput` struct (move, look, buttons). The
-  game reads only that, so keyboard, gamepad and scripted tests are interchangeable.
+  game reads only that, so keyboard/mouse and scripted tests are interchangeable. A
+  gamepad adapter is deferred and is not part of the current roadmap.
 - Output seam: render and audio read game state and never write it. The game emits sound
   cues as events.
 
@@ -298,10 +299,11 @@ Blender, story.
 - Screenshot paths and an honest critique.
 - Deviations, risks, and what I should check by hand (mouse feel, audio, Windows).
 
-## 13. After gate 3 (do not start)
+## 13. Post-gate-3 milestones
 
 - M2, enemy graybox: noise events, grid A*, patrol/investigate/search/chase, wall-muffled
   audio, fail and retry. The question to answer: is it tense?
 - M3: one item/key puzzle with a minimal inventory.
-- M4: save/load, gamepad, packaging.
+- M4: enemy AI polish, save/load and packaging. Gamepad support is deferred; do not
+  implement it unless requested separately.
 - M5: pacing, scares, art pass, CRT filter, Blender import.

@@ -14,6 +14,7 @@ struct PlayerInput {
     bool flashlight = false;    // F or right mouse press event, latched until a tick consumes it
     bool move_up = false;       // Space, used only in noclip
     bool move_down = false;     // Ctrl/C, used only in noclip
+    bool retry = false;         // R/Enter press event on the fail screen
 };
 
 // Button edge presses are held until a simulation tick consumes them, so frames
@@ -21,6 +22,7 @@ struct PlayerInput {
 struct ButtonLatch {
     bool interact = false;
     bool flashlight = false;
+    bool retry = false;
 };
 
 void latch_buttons(ButtonLatch& latch, const PlayerInput& frame_input);

@@ -20,9 +20,12 @@
 #include "game/game.h"
 #include "game/input.h"
 #include "game/settings.h"
+#include "game/save_game.h"
 #include "game/sound.h"
+#include "game/smoke.h"
 #include "ui/menu.h"
 #include "world/collision.h"
+#include "world/navigation.h"
 #include "world/world.h"
 
 namespace {
@@ -214,6 +217,18 @@ void test_json() {
     CHECK(!sb::json_parse("{\"a\": 1} trailing", value, error));
     CHECK(sb::json_parse("{\"a\": 1} \n ", value, error));
     CHECK(!sb::json_parse(std::string(65u * 1024u * 1024u, ' '), value, error));
+
+    const std::filesystem::path oversized = std::filesystem::temp_directory_path() / "sb_oversized_json.tmp";
+    std::error_code file_error;
+    { std::ofstream create(oversized, std::ios::binary); }
+    std::filesystem::resize_file(oversized, 64u * 1024u * 1024u + 1u, file_error);
+    CHECK(!file_error);
+    if (!file_error) {
+        CHECK(!sb::json_parse_file(oversized.string(), value, error));
+        sb::RuntimeMap map;
+        CHECK(!sb::load_runtime_map(oversized.string(), map, error));
+    }
+    std::filesystem::remove(oversized, file_error);
 }
 
 const char* kValidMap = R"({
@@ -231,7 +246,19 @@ const char* kValidMap = R"({
   "doors": [{
     "id": "d", "parts": [{"texture": "textures/a.png", "mesh": "maps/d.cmesh"}],
     "closed_pos": [0, 0, 0], "open_pos": [0, 0, 1],
-    "box_min": [0, 0, 0], "box_max": [1, 2, 0.1], "speed": 2.5, "tint": [1, 0.5, 0.25]
+    "box_min": [0, 0, 0], "box_max": [1, 2, 0.1], "speed": 2.5, "tint": [1, 0.5, 0.25],
+    "required_item": "key"
+  }],
+  "pickups": [{
+    "id": "key", "label": "TEST KEY",
+    "parts": [{"texture": "textures/a.png", "mesh": "maps/key.cmesh"}],
+    "pos": [1, 0, 2], "bounds_min": [-0.2, -0.1, -0.1],
+    "bounds_max": [0.2, 0.1, 0.1], "tint": [1, 0.8, 0.6]
+  }],
+  "scares": [{
+    "id": "test_scare", "required_item": "key",
+    "trigger_min": [0, 0, 0], "trigger_max": [2, 2, 2],
+    "source_pos": [1, 1, 1], "noise_radius": 12, "volume": 0.8
   }],
   "lights": [{"pos": [1, 2, 3], "color": [1, 0.5, 0.2], "radius": 5, "intensity": 1.5}],
   "views": [{"name": "v", "pos": [1, 1, 1], "yaw": 10, "pitch": -5, "flashlight": true, "ui": "overlay"}],
@@ -267,6 +294,14 @@ void test_map_validation() {
     CHECK(map.chunks[0].parts[0].texture == "textures/a.png");
     CHECK(map.colliders.size() == 1 && map.colliders[0].kind == "wall");
     CHECK(map.doors.size() == 1 && near(map.doors[0].speed, 2.5f) && near(map.doors[0].tint[2], 0.25f));
+    CHECK(map.doors[0].required_item == "key");
+    CHECK(map.pickups.size() == 1 && map.pickups[0].id == "key");
+    CHECK(map.pickups[0].label == "TEST KEY" && near(map.pickups[0].bounds_max[0], 0.2f));
+    CHECK(map.scares.size() == 1 && map.scares[0].id == "test_scare");
+    CHECK(map.scares[0].required_item == "key" && near(map.scares[0].noise_radius, 12.0f));
+    CHECK(near(map.scares[0].volume, 0.8f));
+    CHECK(map.scares[0].sound == "scare_stinger" && map.scares[0].duration_ticks == 96);
+    CHECK(map.scares[0].after_scare.empty() && near(map.scares[0].flicker_strength, 1.0f));
     CHECK(map.lights.size() == 1 && near(map.lights[0].radius, 5.0f));
     CHECK(map.views.size() == 1 && map.views[0].ui == sb::ViewUi::Overlay);
     const sb::MapView* view = sb::find_view(map, "v");
@@ -287,6 +322,9 @@ void test_map_validation() {
                            "\"spawn\": {\"pos\": [1, 0], \"yaw_degrees\": 45}"));
     CHECK(rejects_map_edit("\"fog\": {\"color\": [0.1, 0.2, 0.3], \"start\": 1, \"end\": 10}",
                            "\"fog\": {\"color\": [0.1, 0.2, 0.3], \"start\": 10, \"end\": 10}"));
+    CHECK(rejects_map_edit("\"id\": \"key\"", "\"id\": \"unknown_key\""));
+    CHECK(rejects_map_edit("\"bounds_max\": [0.2, 0.1, 0.1]",
+                           "\"bounds_max\": [0.2, -0.1, 0.1]"));
     CHECK(rejects_map_edit("\"fog\": {\"color\": [0.1, 0.2, 0.3], \"start\": 1, \"end\": 10}",
                            "\"fog\": {\"color\": [0.1, 0.2, 0.3], \"start\": -1, \"end\": 10}"));
     CHECK(rejects_map_edit("\"chunks\": [{", "\"chunks\": [{\"id\": \"c2\","));
@@ -302,6 +340,47 @@ void test_map_validation() {
     CHECK(rejects_map_edit("\"tint\": [1, 0.5, 0.25]", "\"tint\": [1, 0.5]"));
     CHECK(rejects_map_edit("\"radius\": 5", "\"radius\": 0"));
     CHECK(rejects_map_edit("\"intensity\": 1.5", "\"intensity\": -1"));
+    CHECK(rejects_map_edit("\"ambient\": [0.1, 0.2, 0.3]", "\"ambient\": [1e300, 0.2, 0.3]"));
+    CHECK(rejects_map_edit("\"speed\": 2.5", "\"speed\": 1000001"));
+    CHECK(rejects_map_edit("\"tint\": [1, 0.5, 0.25]", "\"tint\": [1, 1e300, 0.25]"));
+    CHECK(rejects_map_edit("\"noise_radius\": 12", "\"noise_radius\": 0"));
+    CHECK(rejects_map_edit("\"noise_radius\": 12", "\"noise_radius\": 101"));
+    CHECK(rejects_map_edit("\"volume\": 0.8", "\"volume\": 1.2"));
+    std::string bad_scare_sound = kValidMap;
+    const std::string scare_sound_field = "\"noise_radius\": 12, \"volume\": 0.8";
+    const std::size_t sound_field_pos = bad_scare_sound.find(scare_sound_field);
+    CHECK(sound_field_pos != std::string::npos);
+    if (sound_field_pos != std::string::npos) {
+        bad_scare_sound.replace(sound_field_pos, scare_sound_field.size(),
+                                "\"noise_radius\": 12, \"volume\": 0.8, \"sound\": \"unknown\"");
+        CHECK(!parse_map(bad_scare_sound, map, error));
+    }
+    std::string bad_scare_dependency = kValidMap;
+    const std::string scare_volume_field = "\"volume\": 0.8";
+    const std::size_t dependency_pos = bad_scare_dependency.find(scare_volume_field);
+    CHECK(dependency_pos != std::string::npos);
+    if (dependency_pos != std::string::npos) {
+        bad_scare_dependency.replace(dependency_pos, scare_volume_field.size(),
+                                     "\"volume\": 0.8, \"after_scare\": \"missing\"");
+        CHECK(!parse_map(bad_scare_dependency, map, error));
+    }
+    std::string bad_scare_duration = kValidMap;
+    const std::size_t duration_pos = bad_scare_duration.find(scare_volume_field);
+    if (duration_pos != std::string::npos) {
+        bad_scare_duration.replace(duration_pos, scare_volume_field.size(),
+                                   "\"volume\": 0.8, \"duration_ticks\": 12.5");
+        CHECK(!parse_map(bad_scare_duration, map, error));
+    }
+    CHECK(rejects_map_edit("\"trigger_max\": [2, 2, 2]", "\"trigger_max\": [0, 2, 2]"));
+    std::string missing_scare_item = kValidMap;
+    const std::size_t scare_pos = missing_scare_item.find("\"scares\"");
+    const std::size_t scare_item_pos = missing_scare_item.find("\"required_item\": \"key\"", scare_pos);
+    CHECK(scare_pos != std::string::npos && scare_item_pos != std::string::npos);
+    if (scare_pos != std::string::npos && scare_item_pos != std::string::npos) {
+        missing_scare_item.replace(scare_item_pos, std::string("\"required_item\": \"key\"").size(),
+                                   "\"required_item\": \"missing_key\"");
+        CHECK(!parse_map(missing_scare_item, map, error));
+    }
     CHECK(rejects_map_edit("\"color\": [1, 0.5, 0.2]", "\"color\": [1, -0.5, 0.2]"));
     CHECK(rejects_map_edit("\"flashlight\": true", "\"flashlight\": 1"));
     CHECK(rejects_map_edit("\"ui\": \"overlay\"", "\"ui\": \"pause\""));
@@ -462,6 +541,13 @@ void test_cmesh() {
 
     CHECK(!sb::parse_cmesh_bytes(nullptr, 0, loaded, error));
     CHECK(!sb::load_cmesh((std::filesystem::temp_directory_path() / "sb_missing_mesh.cmesh").string(), loaded, error));
+    const std::filesystem::path oversized = std::filesystem::temp_directory_path() / "sb_oversized_mesh.cmesh";
+    std::error_code file_error;
+    { std::ofstream create(oversized, std::ios::binary); }
+    std::filesystem::resize_file(oversized, 16u * 1024u * 1024u + 1u, file_error);
+    CHECK(!file_error);
+    if (!file_error) CHECK(!sb::load_cmesh(oversized.string(), loaded, error));
+    std::filesystem::remove(oversized, file_error);
 }
 
 // Windows user folders may hold non-ASCII names. fopen only finds them if the
@@ -613,6 +699,24 @@ bool play_map(sb::RuntimeMap& map, std::string& error) {
     return sb::parse_runtime_map(kPlayMap, map, error);
 }
 
+void test_navigation_safety_limits() {
+    sb::NavGrid nav;
+    std::vector<sb::NavObstacle> oversized = {{0.0f, 0.0f, 1500.0f, 1500.0f}};
+    sb::nav_build(nav, oversized, sb::kNavAgentHalfExtent);
+    CHECK(nav.walkable.empty());
+    CHECK(nav.width == 0 && nav.height == 0);
+
+    std::vector<sb::NavObstacle> small = {{0.0f, 0.0f, 4.0f, 4.0f}};
+    sb::nav_build(nav, small, sb::kNavAgentHalfExtent);
+    CHECK(!nav.walkable.empty());
+    int cx = 0;
+    int cz = 0;
+    CHECK(!nav.cell_of(sb::Vec3{1e30f, 0.0f, -1e30f}, cx, cz));
+    CHECK(cx == nav.width && cz == -1);
+    std::vector<sb::Vec3> path;
+    CHECK(!sb::nav_find_path(nav, sb::Vec3{NAN, 0.0f, 1.0f}, sb::Vec3{2.0f, 0.0f, 2.0f}, path));
+}
+
 void test_world_raycast_and_movement() {
     sb::RuntimeMap map;
     std::string error;
@@ -623,6 +727,12 @@ void test_world_raycast_and_movement() {
     CHECK(world.static_boxes.size() == 6);
     CHECK(world.doors.size() == 1);
     CHECK(near(sb::world_min_collider_thickness(world), 0.1f));
+    std::vector<sb::Vec3> nav_path;
+    CHECK(sb::world_find_path(world, sb::Vec3{2.0f, 0.0f, 2.0f}, sb::Vec3{6.0f, 0.0f, 2.0f}, nav_path));
+    CHECK(!nav_path.empty());
+    CHECK(!sb::world_line_clear(world, sb::Vec3{2.2f, 1.0f, 2.0f}, sb::Vec3{6.0f, 1.0f, 2.0f}));
+    CHECK(sb::world_sound_transmission(world, sb::Vec3{2.2f, 1.0f, 2.0f},
+                                       sb::Vec3{6.0f, 1.0f, 2.0f}) < 1.0f);
 
     // Sliding collision: X moves, Z is stopped by the north wall with skin.
     sb::Vec3 pos{2.0f, 0.0f, 0.4f};
@@ -743,6 +853,435 @@ void test_game_interaction_reload_and_random_walk() {
     CHECK(walk.tick_count == 5000);
 }
 
+void test_inventory_key_puzzle() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    map.doors[0].required_item = "storage_key";
+    sb::MapPickup pickup;
+    pickup.id = "storage_key";
+    pickup.label = "STORAGE KEY";
+    pickup.pos[0] = 3.0f;
+    pickup.pos[1] = 1.6f;
+    pickup.pos[2] = 2.0f;
+    pickup.bounds_min[0] = -0.1f;
+    pickup.bounds_min[1] = -0.1f;
+    pickup.bounds_min[2] = -0.1f;
+    pickup.bounds_max[0] = 0.1f;
+    pickup.bounds_max[1] = 0.1f;
+    pickup.bounds_max[2] = 0.1f;
+    map.pickups.push_back(pickup);
+
+    // Static geometry must occlude a pickup instead of showing an E prompt through a wall.
+    sb::RuntimeMap occluded_map = map;
+    sb::MapCollider blocker;
+    blocker.id = "pickup_occluder";
+    blocker.min[0] = 2.5f; blocker.min[1] = 0.0f; blocker.min[2] = 1.5f;
+    blocker.max[0] = 2.8f; blocker.max[1] = 2.5f; blocker.max[2] = 2.5f;
+    blocker.kind = "wall";
+    occluded_map.colliders.push_back(blocker);
+    sb::GameConfig config;
+    sb::GameState occluded;
+    CHECK(sb::game_start(occluded, occluded_map, 17u, config, error));
+    occluded.player.pos = sb::Vec3{2.2f, 0.0f, 2.0f};
+    occluded.player.prev_pos = occluded.player.pos;
+    occluded.player.yaw_degrees = 90.0f;
+    CHECK(sb::game_interaction_target(occluded, config).kind == sb::InteractionKind::None);
+
+    sb::GameState locked;
+    CHECK(sb::game_start(locked, map, 17u, config, error));
+    locked.player.pos = sb::Vec3{2.2f, 0.0f, 2.0f};
+    locked.player.prev_pos = locked.player.pos;
+    locked.player.yaw_degrees = 90.0f;
+    locked.pickup_taken[0] = 1u;  // key is out of the world, but not in inventory
+    sb::InteractionTarget target = sb::game_interaction_target(locked, config);
+    CHECK(target.kind == sb::InteractionKind::DoorLocked && target.index == 0);
+    sb::PlayerInput interact;
+    interact.interact = true;
+    sb::game_tick(locked, interact, config);
+    CHECK(!locked.world.doors[0].open_target);
+    CHECK(locked.message == sb::GameMessage::DoorLocked);
+    CHECK(std::string(sb::game_message_key(locked.message)) == "hud_locked_message");
+    const sb::SoundEvent* locked_click = sb::sound_event_at(locked.sounds, 0);
+    CHECK(locked_click != nullptr && locked_click->cue == sb::SoundCue::UiClick);
+
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 17u, config, error));
+    game.player.pos = sb::Vec3{2.2f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 90.0f;
+    target = sb::game_interaction_target(game, config);
+    CHECK(target.kind == sb::InteractionKind::Pickup && target.index == 0);
+    sb::game_tick(game, interact, config);
+    CHECK(sb::game_has_item(game, "storage_key"));
+    CHECK(game.pickup_taken[0] == 1u);
+    CHECK(game.message == sb::GameMessage::KeyAcquired);
+    const sb::SoundEvent* pickup_click = sb::sound_event_at(game.sounds, 0);
+    CHECK(pickup_click != nullptr && pickup_click->cue == sb::SoundCue::UiClick);
+    target = sb::game_interaction_target(game, config);
+    CHECK(target.kind == sb::InteractionKind::DoorOpen && target.index == 0);
+    sb::game_tick(game, interact, config);
+    CHECK(game.world.doors[0].open_target);
+    CHECK(sb::game_has_item(game, "storage_key"));  // key is not consumed
+    CHECK(game.message == sb::GameMessage::DoorUnlocked);
+    target = sb::game_interaction_target(game, config);
+    CHECK(target.kind == sb::InteractionKind::DoorClose);
+
+    CHECK(sb::game_reload(game, map, config, error));
+    CHECK(game.inventory.empty());
+    CHECK(game.pickup_taken.size() == 1 && game.pickup_taken[0] == 0u);
+    CHECK(game.message == sb::GameMessage::None);
+
+    game.player.pos = sb::Vec3{2.2f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 90.0f;
+    sb::game_tick(game, interact, config);
+    CHECK(sb::game_has_item(game, "storage_key"));
+    game.failed = true;
+    sb::PlayerInput retry;
+    retry.retry = true;
+    sb::game_tick(game, retry, config);
+    CHECK(!game.failed);
+    CHECK(game.inventory.empty());
+    CHECK(game.pickup_taken.size() == 1 && game.pickup_taken[0] == 0u);
+}
+
+void test_game_scare_director() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+
+    sb::MapPickup pickup;
+    pickup.id = "storage_key";
+    pickup.label = "STORAGE KEY";
+    map.pickups.push_back(pickup);
+
+    sb::MapScare scare;
+    scare.id = "pipe_crash";
+    scare.required_item = "storage_key";
+    scare.trigger_min[0] = 1.5f; scare.trigger_min[1] = 0.0f; scare.trigger_min[2] = 1.5f;
+    scare.trigger_max[0] = 2.5f; scare.trigger_max[1] = 2.0f; scare.trigger_max[2] = 2.5f;
+    scare.source_pos[0] = 3.2f; scare.source_pos[1] = 1.25f; scare.source_pos[2] = 2.0f;
+    scare.noise_radius = 12.0f;
+    scare.volume = 0.85f;
+    map.scares.push_back(scare);
+
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 77u, config, error));
+    game.player.pos = sb::Vec3{2.0f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+
+    sb::PlayerInput idle;
+    sb::game_tick(game, idle, config);
+    CHECK(game.scare_triggered.size() == 1u && game.scare_triggered[0] == 0u);
+    CHECK(game.active_scare == -1 && sb::game_scare_flicker(game) == 0.0f);
+
+    // The trigger is gated by the authored key prerequisite.
+    game.pickup_taken[0] = 1u;
+    game.inventory.push_back("storage_key");
+    sb::game_tick(game, idle, config);
+    CHECK(game.scare_triggered[0] == 1u && game.active_scare == 0);
+    CHECK(game.scare_elapsed_ticks == 0 && near(sb::game_scare_flicker(game), 0.88f));
+    CHECK(game.sounds.written == 1u);
+    const sb::SoundEvent* stinger = sb::sound_event_at(game.sounds, 0u);
+    CHECK(stinger != nullptr && stinger->cue == sb::SoundCue::ScareStinger && stinger->spatial);
+    CHECK(stinger != nullptr && near(stinger->pos[0], scare.source_pos[0]) &&
+          near(stinger->pos[2], scare.source_pos[2]));
+    const sb::NoiseEvent* noise = sb::noise_log_at(game.noise_log, 0u);
+    CHECK(noise != nullptr && noise->kind == sb::NoiseKind::Scare);
+    CHECK(noise != nullptr && near(noise->radius, scare.noise_radius));
+
+    // Remaining in the trigger cannot queue duplicate sound/noise events.
+    sb::game_tick(game, idle, config);
+    CHECK(game.sounds.written == 1u && game.noise_log.written == 1u);
+
+    // A save taken mid-beat preserves both the one-shot flag and pulse phase.
+    std::string saved;
+    CHECK(sb::game_save_to_json(game, saved, error));
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(saved, map, config, restored, error));
+    CHECK(restored.scare_triggered.size() == 1u && restored.scare_triggered[0] == 1u);
+    CHECK(restored.active_scare == game.active_scare);
+    CHECK(restored.scare_elapsed_ticks == game.scare_elapsed_ticks);
+    CHECK(near(sb::game_scare_flicker(restored), sb::game_scare_flicker(game)));
+
+    for (int i = 0; i < 100; ++i) sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == -1 && sb::game_scare_flicker(game) == 0.0f);
+    CHECK(game.sounds.written == 1u && game.noise_log.written == 1u);
+
+    CHECK(sb::game_reload(game, map, config, error));
+    CHECK(game.scare_triggered.size() == 1u && game.scare_triggered[0] == 0u);
+    CHECK(game.active_scare == -1 && game.scare_elapsed_ticks == 0);
+}
+
+void test_game_sequenced_scares() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::MapPickup pickup;
+    pickup.id = "storage_key";
+    pickup.label = "STORAGE KEY";
+    map.pickups.push_back(pickup);
+
+    sb::MapScare first;
+    first.id = "pipe_crash";
+    first.required_item = "storage_key";
+    first.trigger_min[0] = 1.5f; first.trigger_min[1] = 0.0f; first.trigger_min[2] = 1.5f;
+    first.trigger_max[0] = 2.5f; first.trigger_max[1] = 2.0f; first.trigger_max[2] = 2.5f;
+    first.source_pos[0] = 3.2f; first.source_pos[1] = 1.25f; first.source_pos[2] = 2.0f;
+    first.noise_radius = 12.0f;
+    first.volume = 0.85f;
+    first.duration_ticks = 24;
+    map.scares.push_back(first);
+
+    sb::MapScare second = first;
+    second.id = "monitor_pop";
+    second.after_scare = "pipe_crash";
+    second.sound = "scare_monitor_pop";
+    second.duration_ticks = 240;
+    second.flicker_strength = 0.5f;
+    second.source_pos[0] = 3.8f;
+    map.scares.push_back(second);
+
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 991u, config, error));
+    game.enemy.active = false;
+    game.player.pos = sb::Vec3{2.0f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    sb::PlayerInput idle;
+    sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == -1 && game.scare_triggered[0] == 0u && game.scare_triggered[1] == 0u);
+
+    game.inventory.push_back("storage_key");
+    game.pickup_taken[0] = 1u;
+    sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == 0 && game.scare_triggered[0] == 1u && game.scare_triggered[1] == 0u);
+    const sb::SoundEvent* first_sound = sb::sound_event_at(game.sounds, 0u);
+    CHECK(first_sound != nullptr && first_sound->cue == sb::SoundCue::ScareStinger);
+
+    // The second trigger shares the same test volume, but cannot run until the first
+    // event's authored 24-tick pulse has completed.
+    for (int tick = 0; tick < 23; ++tick) sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == 0 && game.scare_triggered[1] == 0u);
+    sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == 1 && game.scare_triggered[1] == 1u);
+    const sb::SoundEvent* second_sound = sb::sound_event_at(game.sounds, 1u);
+    CHECK(second_sound != nullptr && second_sound->cue == sb::SoundCue::ScareMonitorPop);
+    CHECK(near(sb::game_scare_flicker(game), 0.44f));
+
+    // Long authored pulses remain saveable beyond the old 96-tick ceiling.
+    game.scare_elapsed_ticks = 120;
+    const float long_pulse = sb::game_scare_flicker(game);
+    CHECK(long_pulse > 0.0f);
+    std::string saved;
+    CHECK(sb::game_save_to_json(game, saved, error));
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(saved, map, config, restored, error));
+    CHECK(restored.active_scare == 1 && restored.scare_triggered[0] == 1u && restored.scare_triggered[1] == 1u);
+    CHECK(restored.scare_elapsed_ticks == 120);
+    CHECK(near(sb::game_scare_flicker(restored), long_pulse));
+    std::string expired_pulse = saved;
+    const std::string elapsed_field = "\"scare_elapsed_ticks\": 120";
+    const std::size_t elapsed_offset = expired_pulse.find(elapsed_field);
+    CHECK(elapsed_offset != std::string::npos);
+    if (elapsed_offset != std::string::npos) {
+        expired_pulse.replace(elapsed_offset, elapsed_field.size(), "\"scare_elapsed_ticks\": 240");
+    }
+    sb::GameState rejected_elapsed;
+    CHECK(!sb::game_load_from_json(expired_pulse, map, config, rejected_elapsed, error));
+
+    sb::RuntimeMap changed_map = map;
+    changed_map.scares[1].sound = "scare_metal_rattle";
+    sb::GameState rejected;
+    CHECK(!sb::game_load_from_json(saved, changed_map, config, rejected, error));
+}
+
+void test_game_save_load_round_trip_and_rejection() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    map.doors[0].required_item = "storage_key";
+    map.has_enemy = true;
+    map.enemy.spawn_pos[0] = 1.5f;
+    map.enemy.spawn_pos[1] = 0.0f;
+    map.enemy.spawn_pos[2] = 1.5f;
+    map.enemy.spawn_yaw_degrees = 25.0f;
+    sb::MapEnemyPoint patrol;
+    patrol.pos[0] = 3.4f;
+    patrol.pos[1] = 3.4f;
+    patrol.wait = 0.35f;
+    map.enemy.patrol.push_back(patrol);
+    sb::MapPickup pickup;
+    pickup.id = "storage_key";
+    pickup.label = "STORAGE KEY";
+    pickup.pos[0] = 3.2f;
+    pickup.pos[1] = 1.6f;
+    pickup.pos[2] = 2.0f;
+    pickup.bounds_min[0] = -0.1f;
+    pickup.bounds_min[1] = -0.1f;
+    pickup.bounds_min[2] = -0.1f;
+    pickup.bounds_max[0] = 0.1f;
+    pickup.bounds_max[1] = 0.1f;
+    pickup.bounds_max[2] = 0.1f;
+    map.pickups.push_back(pickup);
+
+    sb::GameConfig config;
+    sb::GameState original;
+    CHECK(sb::game_start(original, map, 18446744073709551615ULL, config, error));
+    original.tick_count = 321;
+    original.reload_count = 4;
+    original.fail_count = 2;
+    original.rng.state = 0xfedcba9876543210ULL;
+    original.player.pos = sb::Vec3{1.5f, 0.0f, 2.0f};
+    original.player.prev_pos = original.player.pos;
+    original.player.yaw_degrees = 123.5f;
+    original.player.pitch_degrees = -21.25f;
+    original.player.flashlight = false;
+    original.player.bob_phase = 4.25f;
+    original.player.prev_bob_phase = 4.25f;
+    original.player.bob_weight = 0.45f;
+    original.player.prev_bob_weight = 0.45f;
+    original.step_distance = 0.31f;
+    original.world.doors[0].open_target = true;
+    original.world.doors[0].progress = 0.37f;
+    original.world.doors[0].prev_progress = 0.37f;
+    original.pickup_taken[0] = 1u;
+    original.inventory.push_back("storage_key");
+    if (!map.scares.empty()) {
+        original.scare_triggered[0] = 1u;
+        original.active_scare = 0;
+        original.scare_elapsed_ticks = 15;
+    }
+
+    original.enemy.mode = sb::EnemyMode::Search;
+    original.enemy.pos = sb::Vec3{3.4f, 0.0f, 3.7f};
+    original.enemy.prev_pos = original.enemy.pos;
+    original.enemy.yaw_degrees = 211.0f;
+    original.enemy.prev_yaw_degrees = 211.0f;
+    original.enemy.patrol_index = 0;
+    original.enemy.target = sb::Vec3{2.8f, 0.0f, 3.4f};
+    original.enemy.target_active = true;
+    original.enemy.path = {sb::Vec3{1.5f, 0.0f, 2.5f}, sb::Vec3{2.0f, 0.0f, 3.2f}};
+    original.enemy.path_index = 1;
+    original.enemy.repath_timer = 0.22f;
+    original.enemy.pause_timer = 0.31f;
+    original.enemy.search_timer = 4.2f;
+    original.enemy.lose_sight_timer = 0.42f;
+    original.enemy.sight_memory_timer = 0.61f;
+    original.enemy.noise_memory_timer = 1.2f;
+    original.enemy.noise_confidence = 0.83f;
+    original.enemy.last_noise_kind = sb::NoiseKind::DoorClunk;
+    original.enemy.step_distance = 0.52f;
+    original.enemy.last_known = sb::Vec3{2.6f, 0.0f, 3.1f};
+    original.enemy.search_visited = {sb::Vec3{1.8f, 0.0f, 2.7f}, sb::Vec3{2.9f, 0.0f, 3.1f}};
+
+    sb::NoiseEvent noise;
+    noise.kind = sb::NoiseKind::Sprint;
+    noise.pos = sb::Vec3{1.6f, 0.0f, 2.1f};
+    noise.radius = 11.0f;
+    noise.tick = 320;
+    sb::noise_log_push(original.noise_log, noise);
+    noise.kind = sb::NoiseKind::DoorClunk;
+    noise.pos = sb::Vec3{3.9f, 0.0f, 2.0f};
+    noise.radius = 16.0f;
+    noise.tick = 321;
+    sb::noise_log_push(original.noise_log, noise);
+    original.noise_cursor = original.noise_log.written;
+
+    std::string json;
+    CHECK(sb::game_save_to_json(original, json, error));
+    CHECK(error.empty());
+    CHECK(json.find("\"version\": 2") != std::string::npos);
+    CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
+
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(error.empty());
+    CHECK(restored.map.name == original.map.name);
+    CHECK(restored.seed == original.seed && restored.rng.state == original.rng.state);
+    CHECK(restored.tick_count == 321 && restored.reload_count == 4 && restored.fail_count == 2);
+    CHECK(near3(restored.player.pos, 1.5f, 0.0f, 2.0f));
+    CHECK(near(restored.player.yaw_degrees, 123.5f) && near(restored.player.pitch_degrees, -21.25f));
+    CHECK(!restored.player.flashlight && near(restored.player.bob_phase, 4.25f));
+    CHECK(near(restored.player.bob_weight, 0.45f) && near(restored.step_distance, 0.31f));
+    CHECK(restored.world.doors[0].open_target && near(restored.world.doors[0].progress, 0.37f));
+    CHECK(restored.pickup_taken.size() == 1 && restored.pickup_taken[0] == 1u);
+    CHECK(sb::game_has_item(restored, "storage_key"));
+    CHECK(restored.enemy.active && restored.enemy.mode == sb::EnemyMode::Search);
+    CHECK(near3(restored.enemy.pos, 3.4f, 0.0f, 3.7f));
+    CHECK(near(restored.enemy.yaw_degrees, 211.0f));
+    CHECK(restored.enemy.path.size() == 2 && restored.enemy.path_index == 1);
+    CHECK(near(restored.enemy.repath_timer, 0.22f) && near(restored.enemy.search_timer, 4.2f));
+    CHECK(restored.enemy.last_noise_kind == sb::NoiseKind::DoorClunk);
+    CHECK(restored.enemy.search_visited.size() == 2);
+    CHECK(restored.noise_log.written == original.noise_log.written);
+    CHECK(restored.noise_cursor == original.noise_cursor);
+    const sb::NoiseEvent* restored_noise = sb::noise_log_at(restored.noise_log, 1u);
+    CHECK(restored_noise != nullptr && restored_noise->kind == sb::NoiseKind::DoorClunk);
+    CHECK(near3(restored.player.prev_pos, restored.player.pos.x, restored.player.pos.y, restored.player.pos.z));
+    CHECK(near3(restored.enemy.prev_pos, restored.enemy.pos.x, restored.enemy.pos.y, restored.enemy.pos.z));
+
+    // Continued simulation after loading is deterministic, including enemy AI and PRNG state.
+    sb::PlayerInput next_input;
+    next_input.move_forward = 1.0f;
+    next_input.faster = true;
+    sb::game_tick(original, next_input, config);
+    sb::game_tick(restored, next_input, config);
+    CHECK(near3(restored.player.pos, original.player.pos.x, original.player.pos.y, original.player.pos.z));
+    CHECK(near3(restored.enemy.pos, original.enemy.pos.x, original.enemy.pos.y, original.enemy.pos.z));
+    CHECK(restored.rng.state == original.rng.state);
+    CHECK(restored.tick_count == original.tick_count);
+
+    // Atomic file save/load and overwrite.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "sb_game_save_test";
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+    const std::string path = (dir / "save.json").u8string();
+    CHECK(!sb::game_save_file_exists(path));
+    const bool saved = sb::game_save_file(path, restored, error);
+    if (!saved) std::fprintf(stderr, "save error: %s\n", error.c_str());
+    CHECK(saved);
+    CHECK(error.empty() && sb::game_save_file_exists(path));
+    CHECK(!std::filesystem::exists(dir / "save.json.tmp"));
+    sb::GameState from_file;
+    CHECK(sb::game_load_file(path, map, config, from_file, error));
+    CHECK(from_file.tick_count == restored.tick_count && from_file.rng.state == restored.rng.state);
+
+    // A changed map, unknown version, corrupt document and unsafe position are rejected
+    // without modifying the caller's existing state.
+    sb::GameState sentinel;
+    CHECK(sb::game_start(sentinel, map, 99u, config, error));
+    const sb::Vec3 sentinel_pos = sentinel.player.pos;
+    std::string bad_version = json;
+    const std::size_t version_pos = bad_version.find("\"version\": 2");
+    CHECK(version_pos != std::string::npos);
+    bad_version.replace(version_pos, std::string("\"version\": 2").size(), "\"version\": 9");
+    CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
+    CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
+    CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
+    sb::RuntimeMap changed_map = map;
+    changed_map.colliders[0].max[0] += 0.1f;
+    CHECK(!sb::game_load_from_json(json, changed_map, config, sentinel, error));
+    CHECK(sentinel.seed == 99u);
+    std::string blocked_player = json;
+    const std::string saved_player = "\"pos\": [1.5,0,2]";
+    const std::size_t pos = blocked_player.find(saved_player);
+    CHECK(pos != std::string::npos);
+    if (pos != std::string::npos) blocked_player.replace(pos, saved_player.size(), "\"pos\": [4,0,2]");
+    CHECK(!sb::game_load_from_json(blocked_player, map, config, sentinel, error));
+    CHECK(sentinel.seed == 99u);
+
+    sb::GameState failed = restored;
+    failed.failed = true;
+    CHECK(!sb::game_save_to_json(failed, json, error));
+    failed = restored;
+    failed.noclip = true;
+    CHECK(!sb::game_save_to_json(failed, json, error));
+    std::filesystem::remove_all(dir, ignored);
+}
+
 void test_sound_queue_and_spatialization() {
     sb::SoundEventQueue queue;
     CHECK(queue.written == 0);
@@ -787,6 +1326,9 @@ void test_sound_queue_and_spatialization() {
     float plus_z[3] = {0.0f, 1.6f, 5.0f};
     const sb::SoundSpatial s_yaw = sb::sound_spatialize(listener, 90.0f, plus_z);
     CHECK(s_yaw.pan > 0.9f);
+    const sb::SoundSpatial muffled = sb::sound_spatialize(listener, 0.0f, ahead, 0.45f);
+    CHECK(muffled.muffle > 0.5f);
+    CHECK(muffled.gain < s_ahead.gain);
 }
 
 void test_menu_model() {
@@ -795,19 +1337,32 @@ void test_menu_model() {
     CHECK(menu.page == sb::MenuPage::Closed);
     sb::MenuInput input;
 
-    sb::menu_open(menu);
-    CHECK(menu.page == sb::MenuPage::Main && menu.main_index == 0);
-    input = sb::MenuInput{};
+    // Pause menu exposes Save and Load; Load is skipped when no slot exists.
+    sb::menu_open(menu, false, false);
+    CHECK(menu.page == sb::MenuPage::Main && sb::menu_main_item_count(menu) == 6);
     input.down = true;
     sb::MenuResult result = sb::menu_handle(menu, input, settings);
     CHECK(result.click && menu.main_index == 1);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
-    CHECK(result.click && menu.page == sb::MenuPage::Settings && menu.settings_index == 0);
+    CHECK(result.click && result.save_game && menu.page == sb::MenuPage::Main);
+    sb::menu_set_save_available(menu, true);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(menu.main_index == 2);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && result.load_game && menu.page == sb::MenuPage::Main);
 
-    // Volume step, clamp and click.
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Volume);
+    // Settings still adjust, clamp and return to the main menu.
+    menu.main_index = 3;
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Settings && menu.settings_index == 0);
     input = sb::MenuInput{};
     input.right = true;
     result = sb::menu_handle(menu, input, settings);
@@ -825,14 +1380,11 @@ void test_menu_model() {
     result = sb::menu_handle(menu, input, settings);
     CHECK(!result.changed);
 
-    // Mute toggle by confirm.
     menu.settings_index = static_cast<int>(sb::SettingsRow::Mute);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && settings.muted);
-
-    // Discrete row values and clamps.
     menu.settings_index = static_cast<int>(sb::SettingsRow::Fov);
     input = sb::MenuInput{};
     input.right = true;
@@ -844,19 +1396,31 @@ void test_menu_model() {
         sb::menu_handle(menu, input, settings);
     }
     CHECK(near(settings.fov_degrees, 40.0f));
-
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Crt);
+    input = sb::MenuInput{};
+    input.left = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && near(settings.crt_amount, 0.25f));
+    for (int i = 0; i < 10; ++i) {
+        input = sb::MenuInput{};
+        input.left = true;
+        sb::menu_handle(menu, input, settings);
+    }
+    CHECK(near(settings.crt_amount, 0.0f));
+    input = sb::MenuInput{};
+    input.left = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(!result.changed);
     menu.settings_index = static_cast<int>(sb::SettingsRow::Sensitivity);
     input = sb::MenuInput{};
     input.left = true;
     sb::menu_handle(menu, input, settings);
     CHECK(near(settings.mouse_sensitivity, 0.11f));
-
     menu.settings_index = static_cast<int>(sb::SettingsRow::InvertY);
     input = sb::MenuInput{};
     input.right = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && settings.invert_y);
-
     menu.settings_index = static_cast<int>(sb::SettingsRow::Fullscreen);
     input = sb::MenuInput{};
     input.confirm = true;
@@ -873,7 +1437,6 @@ void test_menu_model() {
     sb::menu_handle(menu, input, settings);
     CHECK(near(settings.vertex_snap_amount, 0.9f));
 
-    // Back row returns to main; Esc in main resumes.
     menu.settings_index = static_cast<int>(sb::SettingsRow::Back);
     input = sb::MenuInput{};
     input.confirm = true;
@@ -885,29 +1448,19 @@ void test_menu_model() {
     CHECK(result.resumed && menu.page == sb::MenuPage::Closed);
     CHECK(!result.quit);
 
-    // Back from settings goes to main, not to the game.
-    sb::menu_open(menu);
+    // Settings and Controls navigation remains available in the pause menu.
+    sb::menu_open(menu, false, false);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);  // Save
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);  // skips disabled Load -> Settings
+    CHECK(menu.main_index == 3);
     input = sb::MenuInput{};
     input.down = true;
     sb::menu_handle(menu, input, settings);
-    input = sb::MenuInput{};
-    input.confirm = true;
-    sb::menu_handle(menu, input, settings);
-    CHECK(menu.page == sb::MenuPage::Settings);
-    input = sb::MenuInput{};
-    input.back = true;
-    result = sb::menu_handle(menu, input, settings);
-    CHECK(menu.page == sb::MenuPage::Main && !result.resumed);
-
-    // Controls page opens from main and returns on confirm/back.
-    sb::menu_open(menu);
-    input = sb::MenuInput{};
-    input.down = true;
-    sb::menu_handle(menu, input, settings);
-    input = sb::MenuInput{};
-    input.down = true;
-    result = sb::menu_handle(menu, input, settings);
-    CHECK(result.click && menu.main_index == 2);
+    CHECK(menu.main_index == 4);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
@@ -917,39 +1470,41 @@ void test_menu_model() {
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.click && menu.page == sb::MenuPage::Main && !result.resumed);
 
-    // Title menu: first item is Start Game, Esc does not dismiss it, and
-    // returning from Settings keeps the title-menu mode.
-    sb::menu_open(menu, true);
-    CHECK(menu.page == sb::MenuPage::Main && menu.title_screen && menu.main_index == 0);
+    // Title menu skips Continue without a save and exposes it once a save exists.
+    sb::menu_open(menu, true, false);
+    CHECK(menu.page == sb::MenuPage::Main && menu.title_screen && sb::menu_main_item_count(menu) == 5);
+    input = sb::MenuInput{};
+    input.down = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(menu.main_index == 2);  // disabled Continue was skipped
     input = sb::MenuInput{};
     input.back = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(menu.page == sb::MenuPage::Main && !result.resumed && !result.click);
+    menu.main_index = 0;
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.resumed && menu.page == sb::MenuPage::Closed);
-    sb::menu_open(menu, true);
+
+    sb::menu_open(menu, true, true);
     input = sb::MenuInput{};
     input.down = true;
     sb::menu_handle(menu, input, settings);
+    CHECK(menu.main_index == 1);
     input = sb::MenuInput{};
     input.confirm = true;
-    sb::menu_handle(menu, input, settings);
-    CHECK(menu.page == sb::MenuPage::Settings);
-    input = sb::MenuInput{};
-    input.back = true;
     result = sb::menu_handle(menu, input, settings);
-    CHECK(menu.page == sb::MenuPage::Main && menu.title_screen && !result.resumed);
+    CHECK(result.load_game && menu.page == sb::MenuPage::Main);
 
-    // Quit item.
-    sb::menu_open(menu);
-    for (int i = 0; i < 3; ++i) {
+    // Pause menu Quit remains the final item.
+    sb::menu_open(menu, false, false);
+    for (int i = 0; i < 4; ++i) {
         input = sb::MenuInput{};
         input.down = true;
         sb::menu_handle(menu, input, settings);
     }
-    CHECK(menu.main_index == 3);
+    CHECK(menu.main_index == 5);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
@@ -964,13 +1519,14 @@ void test_settings_file_round_trip_and_corrupt() {
 
     std::string text;
     CHECK(sb::settings_to_json(defaults, text, error));
-    CHECK(text.find("\"version\": 1") != std::string::npos);
+    CHECK(text.find("\"version\": 2") != std::string::npos);
     sb::Settings parsed;
     CHECK(sb::settings_from_json(text, parsed, error));
     CHECK(near(parsed.master_volume, defaults.master_volume));
     CHECK(near(parsed.mouse_sensitivity, defaults.mouse_sensitivity));
     CHECK(near(parsed.fov_degrees, defaults.fov_degrees));
     CHECK(near(parsed.brightness, defaults.brightness));
+    CHECK(near(parsed.crt_amount, defaults.crt_amount));
     CHECK(near(parsed.vertex_snap_amount, defaults.vertex_snap_amount));
     CHECK(parsed.muted == defaults.muted && parsed.invert_y == defaults.invert_y);
     CHECK(parsed.fullscreen == defaults.fullscreen && defaults.fullscreen);
@@ -984,6 +1540,7 @@ void test_settings_file_round_trip_and_corrupt() {
     custom.invert_y = true;
     custom.fov_degrees = 95.0f;
     custom.brightness = 1.4f;
+    custom.crt_amount = 0.75f;
     custom.fullscreen = false;
     custom.vsync = false;
     custom.head_bob = false;
@@ -997,13 +1554,14 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(parsed.invert_y);
     CHECK(near(parsed.fov_degrees, 95.0f));
     CHECK(near(parsed.brightness, 1.4f));
+    CHECK(near(parsed.crt_amount, 0.75f));
     CHECK(!parsed.fullscreen && !parsed.vsync && !parsed.head_bob);
     CHECK(near(parsed.vertex_snap_amount, 0.4f));
     CHECK(parsed.four_three_mode);
 
     // Unknown version, malformed JSON, missing fields and out-of-range values fail.
     std::string bad = text;
-    bad.replace(bad.find("\"version\": 1"), std::string("\"version\": 1").size(), "\"version\": 2");
+    bad.replace(bad.find("\"version\": 2"), std::string("\"version\": 2").size(), "\"version\": 3");
     CHECK(!sb::settings_from_json(bad, parsed, error));
     CHECK(!error.empty());
     CHECK(!sb::settings_from_json("{not json", parsed, error));
@@ -1016,11 +1574,38 @@ void test_settings_file_round_trip_and_corrupt() {
     bad = text;
     bad.replace(bad.find("0.3500"), 6, "1.5000");
     CHECK(!sb::settings_from_json(bad, parsed, error));
+    bad = text;
+    bad.replace(bad.find("0.7500"), 6, "1.5000");
+    CHECK(!sb::settings_from_json(bad, parsed, error));
+    bad = text;
+    bad.replace(bad.find("0.7500"), 6, "1e300");
+    CHECK(!sb::settings_from_json(bad, parsed, error));
+
+    // Version 1 settings migrate with the default CRT amount.
+    std::string legacy = text;
+    const std::string crt_line = "  \"crt_amount\": 0.7500,\n";
+    const std::size_t crt_offset = legacy.find(crt_line);
+    CHECK(crt_offset != std::string::npos);
+    legacy.erase(crt_offset, crt_line.size());
+    legacy.replace(legacy.find("\"version\": 2"), std::string("\"version\": 2").size(), "\"version\": 1");
+    CHECK(sb::settings_from_json(legacy, parsed, error));
+    CHECK(near(parsed.crt_amount, defaults.crt_amount));
+
+    // Version 2 requires the new field instead of silently accepting a partial file.
+    bad = text;
+    const std::string current_crt_line = "  \"crt_amount\": 0.7500,\n";
+    const std::size_t current_crt_offset = bad.find(current_crt_line);
+    CHECK(current_crt_offset != std::string::npos);
+    bad.erase(current_crt_offset, current_crt_line.size());
+    CHECK(!sb::settings_from_json(bad, parsed, error));
     CHECK(sb::settings_validate(custom, error));
     sb::Settings invalid = defaults;
     invalid.master_volume = 1.2f;
     CHECK(!sb::settings_validate(invalid, error));
     CHECK(!sb::settings_to_json(invalid, text, error));
+    invalid = defaults;
+    invalid.crt_amount = -0.1f;
+    CHECK(!sb::settings_validate(invalid, error));
 
     // File round trip, overwrite, corrupt fallback and directory creation.
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "sb_settings_test_dir";
@@ -1056,7 +1641,273 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(!error.empty());
     CHECK(near(loaded.master_volume, defaults.master_volume));
     CHECK(loaded.vsync == defaults.vsync);
+
+    { std::ofstream create(dir / "settings.json", std::ios::binary | std::ios::trunc); }
+    std::filesystem::resize_file(dir / "settings.json", 64u * 1024u + 1u, ignored);
+    CHECK(!ignored);
+    if (!ignored) {
+        CHECK(!sb::settings_load(path, loaded, error));
+        CHECK(error.find("too large") != std::string::npos);
+    }
     std::filesystem::remove_all(dir, ignored);
+}
+
+void test_cooked_enemy_integration() {
+    const std::filesystem::path map_path = std::filesystem::path("../../assets/maps/relay/map.json");
+    if (!std::filesystem::exists(map_path)) return;
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(sb::load_runtime_map(map_path.string(), map, error));
+    CHECK(map.has_enemy);
+    sb::GameState game;
+    sb::GameConfig config;
+    CHECK(sb::game_start(game, map, 991u, config, error));
+    CHECK(game.enemy.active);
+    const sb::Vec3 initial = game.enemy.pos;
+    for (int i = 0; i < 360; ++i) {
+        sb::PlayerInput input;
+        if (i < 90) input.move_forward = 1.0f;
+        sb::game_tick(game, input, config);
+        CHECK(std::isfinite(game.enemy.pos.x) && std::isfinite(game.enemy.pos.z));
+        CHECK(!sb::world_player_overlaps(game.world, game.enemy.pos, config.enemy.half_extent));
+    }
+    CHECK(game.enemy.pos.x != initial.x || game.enemy.pos.z != initial.z ||
+          game.enemy.mode != sb::EnemyMode::Patrol);
+    sb::GameState replay;
+    CHECK(sb::game_start(replay, map, 991u, config, error));
+    for (int i = 0; i < 360; ++i) {
+        sb::PlayerInput input;
+        if (i < 90) input.move_forward = 1.0f;
+        sb::game_tick(replay, input, config);
+    }
+    CHECK(near(game.enemy.pos.x, replay.enemy.pos.x, 1e-5f));
+    CHECK(near(game.enemy.pos.z, replay.enemy.pos.z, 1e-5f));
+    CHECK(game.enemy.mode == replay.enemy.mode);
+
+    // In the hall, line of sight escalates patrol to chase and the enemy can
+    // actually reach the player. This also guards against replans walking back
+    // to the start-cell center forever.
+    sb::GameState chase;
+    CHECK(sb::game_start(chase, map, 7u, config, error));
+    chase.player.pos = sb::Vec3{6.0f, 0.0f, 9.0f};
+    chase.player.prev_pos = chase.player.pos;
+    chase.player.yaw_degrees = 90.0f;
+    for (int i = 0; i < 240 && !chase.failed; ++i) {
+        sb::PlayerInput input;
+        if (i < 90) input.move_forward = 1.0f;
+        else if (i < 150) input.move_right = 1.0f;
+        sb::game_tick(chase, input, config);
+        if (i == 0) {
+            CHECK(chase.enemy.mode == sb::EnemyMode::Chase);
+            CHECK(chase.enemy.sight_memory_timer > 1.2f);
+        }
+        if (i == 119) CHECK(chase.enemy.pos.x > 6.0f);
+    }
+    CHECK(chase.failed);
+    CHECK(chase.enemy.mode == sb::EnemyMode::Chase);
+    bool caught_cue = false;
+    for (uint32_t seq = sb::sound_oldest_sequence(chase.sounds); seq < chase.sounds.written; ++seq) {
+        const sb::SoundEvent* event = sb::sound_event_at(chase.sounds, seq);
+        if (event != nullptr && event->cue == sb::SoundCue::Caught) caught_cue = true;
+    }
+    CHECK(caught_cue);
+
+    // Recent, strong sounds hold focus; weak distant sounds do not constantly
+    // redirect an investigation. Fresh visual contact also outranks noise.
+    sb::GameState hearing;
+    CHECK(sb::game_start(hearing, map, 81u, config, error));
+    sb::NoiseEvent close_step;
+    close_step.kind = sb::NoiseKind::Footstep;
+    close_step.pos = sb::Vec3{3.5f, 0.0f, 9.0f};
+    close_step.radius = 6.0f;
+    close_step.tick = 10;
+    sb::enemy_hear_noise(hearing.enemy, hearing.world, close_step, config.enemy);
+    CHECK(hearing.enemy.mode == sb::EnemyMode::Investigate);
+    CHECK(near(hearing.enemy.target.x, close_step.pos.x, 1e-4f));
+
+    const sb::Vec3 strong_target = hearing.enemy.target;
+    sb::NoiseEvent distant_step = close_step;
+    distant_step.pos = sb::Vec3{6.5f, 0.0f, 9.0f};
+    distant_step.tick = 11;
+    sb::enemy_hear_noise(hearing.enemy, hearing.world, distant_step, config.enemy);
+    CHECK(near(hearing.enemy.target.x, strong_target.x, 1e-4f));
+
+    sb::NoiseEvent sprint = close_step;
+    sprint.kind = sb::NoiseKind::Sprint;
+    sprint.pos = sb::Vec3{5.5f, 0.0f, 9.0f};
+    sprint.radius = 11.0f;
+    sprint.tick = 12;
+    sb::enemy_hear_noise(hearing.enemy, hearing.world, sprint, config.enemy);
+    CHECK(near(hearing.enemy.target.x, sprint.pos.x, 1e-4f));
+
+    hearing.enemy.mode = sb::EnemyMode::Chase;
+    hearing.enemy.target = sb::Vec3{8.0f, 0.0f, 9.0f};
+    hearing.enemy.last_known = hearing.enemy.target;
+    hearing.enemy.target_active = true;
+    hearing.enemy.sight_memory_timer = 0.8f;
+    hearing.enemy.noise_memory_timer = 0.0f;
+    hearing.enemy.noise_confidence = 0.0f;
+    sb::enemy_hear_noise(hearing.enemy, hearing.world, close_step, config.enemy);
+    CHECK(near(hearing.enemy.target.x, 8.0f, 1e-4f));
+
+    hearing.enemy.sight_memory_timer = 0.0f;
+    sb::NoiseEvent door_clunk = close_step;
+    door_clunk.kind = sb::NoiseKind::DoorClunk;
+    door_clunk.pos = sb::Vec3{4.5f, 0.0f, 9.0f};
+    door_clunk.radius = 16.0f;
+    door_clunk.tick = 13;
+    sb::enemy_hear_noise(hearing.enemy, hearing.world, door_clunk, config.enemy);
+    CHECK(near(hearing.enemy.last_known.x, door_clunk.pos.x, 1e-4f));
+
+    // Search selection is deterministic and excludes already searched spots.
+    sb::EnemyState search_a = hearing.enemy;
+    search_a.mode = sb::EnemyMode::Search;
+    search_a.pos = sb::Vec3{10.0f, 0.0f, 9.0f};
+    search_a.prev_pos = search_a.pos;
+    search_a.last_known = search_a.pos;
+    search_a.target_active = false;
+    search_a.path.clear();
+    search_a.path_index = 0;
+    search_a.pause_timer = 0.0f;
+    search_a.search_timer = 30.0f;
+    search_a.search_visited.clear();
+    search_a.search_visited.push_back(search_a.last_known);
+    sb::EnemyState search_b = search_a;
+    sb::EnemyConfig search_config = config.enemy;
+    search_config.search_radius = 4.0f;
+    search_config.search_revisit_distance = 1.0f;
+    sb::Rng search_rng_a;
+    sb::Rng search_rng_b;
+    sb::rng_seed(search_rng_a, 1234u);
+    sb::rng_seed(search_rng_b, 1234u);
+    sb::EnemyTickResult search_result;
+    sb::enemy_tick(search_a, hearing.world, sb::Vec3{18.0f, 0.0f, 18.0f}, search_rng_a,
+                   search_config, search_result);
+    sb::enemy_tick(search_b, hearing.world, sb::Vec3{18.0f, 0.0f, 18.0f}, search_rng_b,
+                   search_config, search_result);
+    CHECK(search_a.target_active && search_b.target_active);
+    CHECK(near(search_a.target.x, search_b.target.x, 1e-5f));
+    CHECK(near(search_a.target.z, search_b.target.z, 1e-5f));
+    search_b.search_visited.push_back(search_b.target);
+    search_b.target_active = false;
+    search_b.path.clear();
+    search_b.path_index = 0;
+    sb::rng_seed(search_rng_b, 1234u);
+    sb::enemy_tick(search_b, hearing.world, sb::Vec3{18.0f, 0.0f, 18.0f}, search_rng_b,
+                   search_config, search_result);
+    CHECK(search_b.target_active);
+    CHECK(std::sqrt((search_b.target.x - search_a.target.x) * (search_b.target.x - search_a.target.x) +
+                    (search_b.target.z - search_a.target.z) * (search_b.target.z - search_a.target.z)) >=
+          search_config.search_revisit_distance);
+}
+
+void test_cooked_map_save_load_round_trip() {
+    std::filesystem::path map_path = "../../assets/maps/relay/map.json";
+    if (!std::filesystem::exists(map_path)) map_path = "assets/maps/relay/map.json";
+    if (!std::filesystem::exists(map_path)) return;
+
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(sb::load_runtime_map(map_path.string(), map, error));
+    CHECK(map.name == "relay" && map.has_enemy && !map.pickups.empty());
+    CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
+
+    sb::GameConfig config;
+    sb::GameState original;
+    CHECK(sb::game_start(original, map, 0x12345678u, config, error));
+    original.tick_count = 73;
+    if (!map.scares.empty()) {
+        original.scare_triggered[0] = 1u;
+        original.active_scare = 0;
+        original.scare_elapsed_ticks = 15;
+    }
+    original.player.flashlight = false;
+    original.player.yaw_degrees = 187.5f;
+    original.player.prev_pos = original.player.pos;
+    if (!map.pickups.empty()) {
+        original.pickup_taken[0] = 1u;
+        original.inventory.push_back(map.pickups[0].id);
+    }
+
+    bool keyed_door_found = false;
+    if (!map.pickups.empty()) {
+        for (std::size_t i = 0; i < map.doors.size(); ++i) {
+            if (map.doors[i].required_item == map.pickups[0].id) {
+                original.world.doors[i].open_target = true;
+                original.world.doors[i].progress = 0.42f;
+                original.world.doors[i].prev_progress = 0.42f;
+                keyed_door_found = true;
+                break;
+            }
+        }
+    }
+    CHECK(keyed_door_found);
+
+    std::string json;
+    CHECK(sb::game_save_to_json(original, json, error));
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(restored.map.name == "relay" && restored.enemy.active);
+    CHECK(restored.tick_count == 73 && !restored.player.flashlight);
+    CHECK(near(restored.player.yaw_degrees, 187.5f));
+    CHECK(restored.pickup_taken.size() == original.pickup_taken.size());
+    CHECK(restored.pickup_taken[0] == 1u && sb::game_has_item(restored, map.pickups[0].id));
+    CHECK(restored.scare_triggered == original.scare_triggered);
+    CHECK(restored.active_scare == original.active_scare);
+    CHECK(restored.scare_elapsed_ticks == original.scare_elapsed_ticks);
+    if (!map.scares.empty()) {
+        CHECK(restored.scare_triggered[0] == 1u && restored.active_scare == 0);
+        CHECK(near(sb::game_scare_flicker(restored), sb::game_scare_flicker(original)));
+    }
+    CHECK(keyed_door_found);
+    bool restored_key_door = false;
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        if (map.doors[i].required_item == map.pickups[0].id) {
+            CHECK(restored.world.doors[i].open_target);
+            CHECK(near(restored.world.doors[i].progress, 0.42f));
+            restored_key_door = true;
+            break;
+        }
+    }
+    CHECK(restored_key_door);
+
+    // Exercise the authored M5 trigger against the real cooked relay topology.
+    if (!map.scares.empty()) {
+        const sb::MapScare& scare = map.scares[0];
+        sb::GameState scare_game;
+        CHECK(sb::game_start(scare_game, map, 0x5CA4Eu, config, error));
+        scare_game.player.pos = sb::Vec3{
+            (scare.trigger_min[0] + scare.trigger_max[0]) * 0.5f,
+            0.0f,
+            (scare.trigger_min[2] + scare.trigger_max[2]) * 0.5f};
+        scare_game.player.prev_pos = scare_game.player.pos;
+        if (!scare.required_item.empty()) {
+            scare_game.inventory.push_back(scare.required_item);
+            for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+                if (map.pickups[i].id == scare.required_item) scare_game.pickup_taken[i] = 1u;
+            }
+        }
+        sb::PlayerInput idle;
+        sb::game_tick(scare_game, idle, config);
+        CHECK(scare_game.scare_triggered[0] == 1u && scare_game.active_scare == 0);
+        CHECK(scare_game.sounds.written > 0u);
+        CHECK(scare_game.enemy.last_noise_kind == sb::NoiseKind::Scare);
+        CHECK(scare_game.enemy.mode == sb::EnemyMode::Investigate);
+    }
+}
+
+void test_cooked_headless_smoke() {
+    std::filesystem::path map_path = "../../assets/maps/relay/map.json";
+    if (!std::filesystem::exists(map_path)) map_path = "assets/maps/relay/map.json";
+    if (!std::filesystem::exists(map_path)) return;
+
+    sb::GameConfig config;
+    int collider_count = 0;
+    std::string error;
+    const bool success = sb::smoke_test_run(map_path.string(), 600, 1u, config, collider_count, error);
+    if (!success) std::fprintf(stderr, "headless relay smoke failed: %s\n", error.c_str());
+    CHECK(success);
+    CHECK(collider_count == 130);
 }
 
 void test_game_noclip_sounds_and_events() {
@@ -1129,6 +1980,22 @@ void test_game_noclip_sounds_and_events() {
     }
     CHECK(slides == 1);
     CHECK(clunks == 1);
+
+    // Failure freezes the simulation until retry; retry restores spawn and doors.
+    door_game.failed = true;
+    door_game.fail_count = 1;
+    const int frozen_tick = door_game.tick_count;
+    sb::PlayerInput retry;
+    retry.move_forward = 1.0f;
+    sb::game_tick(door_game, retry, config);
+    CHECK(door_game.failed);
+    CHECK(door_game.tick_count == frozen_tick);
+    retry.retry = true;
+    sb::game_tick(door_game, retry, config);
+    CHECK(!door_game.failed);
+    CHECK(door_game.tick_count == 0);
+    CHECK(door_game.fail_count == 1);
+    CHECK(near3(door_game.player.pos, map.spawn_pos[0], map.spawn_pos[1], map.spawn_pos[2]));
 }
 
 }  // namespace
@@ -1142,15 +2009,23 @@ int main() {
     test_json();
     test_map_validation();
     test_cmesh();
+    test_navigation_safety_limits();
     test_fixed_step_and_latch();
     test_rng();
     test_ray_box();
     test_world_raycast_and_movement();
     test_game_interaction_reload_and_random_walk();
+    test_inventory_key_puzzle();
+    test_game_scare_director();
+    test_game_sequenced_scares();
+    test_game_save_load_round_trip_and_rejection();
     test_settings_file_round_trip_and_corrupt();
     test_sound_queue_and_spatialization();
     test_menu_model();
     test_game_noclip_sounds_and_events();
+    test_cooked_enemy_integration();
+    test_cooked_map_save_load_round_trip();
+    test_cooked_headless_smoke();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

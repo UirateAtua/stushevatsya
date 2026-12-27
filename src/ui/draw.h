@@ -9,6 +9,20 @@ namespace sb {
 
 constexpr int kPostPresetCount = 4;
 
+struct FailedInfo {
+    bool visible = false;
+    int attempts = 0;
+};
+
+struct HudInfo {
+    bool visible = false;
+    bool has_item = false;
+    const char* inventory_label = nullptr;
+    const char* prompt_key = nullptr;
+    const char* prompt_item_label = nullptr;
+    const char* message_key = nullptr;
+};
+
 struct OverlayInfo {
     bool visible = false;
     float fps = 0.0f;
@@ -25,6 +39,7 @@ struct OverlayInfo {
     float affine = 0.0f;
     float quantize = 0.0f;
     float vignette = 0.0f;
+    float crt_amount = 0.0f;
     float brightness = 1.0f;
     float fov = 70.0f;
     bool post_enabled = true;
@@ -34,6 +49,8 @@ struct OverlayInfo {
 // Both draw with raylib's default 2D shader. The menu draws into the internal
 // target after post; the overlay draws into the window after the blit.
 void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& settings, int width, int height);
+void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int height);
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height);
+void ui_draw_failed(const RuntimeMap& map, const FailedInfo& info, int width, int height);
 
 }  // namespace sb

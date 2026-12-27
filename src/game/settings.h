@@ -4,7 +4,7 @@
 
 namespace sb {
 
-constexpr int kSettingsVersion = 1;
+constexpr int kSettingsVersion = 2;
 
 // User settings persisted as versioned JSON. All fields are validated on load;
 // a corrupt file or an unknown version is discarded for defaults.
@@ -15,6 +15,7 @@ struct Settings {
     bool invert_y = false;
     float fov_degrees = 70.0f;
     float brightness = 1.0f;
+    float crt_amount = 0.30f;           // 0..1, subtle phosphor/scanline/curvature mix
     bool fullscreen = true;
     bool vsync = true;
     bool head_bob = true;

@@ -6,6 +6,7 @@
 #include "assets/map.h"
 #include "core/math.h"
 #include "world/collision.h"
+#include "world/navigation.h"
 
 namespace sb {
 
@@ -30,6 +31,7 @@ struct World {
     int static_collider_count = 0;
     std::vector<ColliderBox> static_boxes;
     std::vector<DoorState> doors;
+    NavGrid nav;
 };
 
 struct RayHit {
@@ -59,10 +61,24 @@ void world_move_player(const World& world, Vec3& pos, float half_extent, float s
 
 void world_raycast(const World& world, Vec3 origin, Vec3 direction, float max_distance, RayHit& out_hit);
 
+// Grid A* over the static walkability grid (doors are opened dynamically by
+// the enemy instead of blocking the grid).
+bool world_find_path(const World& world, Vec3 start, Vec3 goal, std::vector<Vec3>& out_path);
+
+// True when the straight segment from `from` to `to` touches no static box or
+// current door box.
+bool world_line_clear(const World& world, Vec3 from, Vec3 to);
+
+// Gain multiplier for sound travelling `from` -> `to`. Each crossed static
+// collider or closed door multiplies transmission; 1.0 means clear line.
+float world_sound_transmission(const World& world, Vec3 from, Vec3 to);
+
 void world_set_door_target(World& world, int door_index, bool open);
 
-// Advances doors one tick. A closing door that would overlap the player stops
-// and flips back to opening.
+// Advances doors one tick. A closing door that would overlap the player (or
+// the optional enemy body) stops and flips back to opening.
 void world_tick_doors(World& world, Vec3 player_pos, float half_extent, float dt);
+void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
+                                 float enemy_half_extent, bool has_enemy, float dt);
 
 }  // namespace sb

@@ -27,12 +27,23 @@ struct MapCollider {
 
 struct MapDoor {
     std::string id;
+    std::string required_item;  // empty for an ordinary door; otherwise a pickup id
     std::vector<MapPart> parts;
     float closed_pos[3] = {0.0f, 0.0f, 0.0f};
     float open_pos[3] = {0.0f, 0.0f, 0.0f};
     float box_min[3] = {0.0f, 0.0f, 0.0f};
     float box_max[3] = {0.0f, 0.0f, 0.0f};
     float speed = 0.0f;
+    float tint[3] = {1.0f, 1.0f, 1.0f};
+};
+
+struct MapPickup {
+    std::string id;       // also the inventory item id
+    std::string label;    // display label for the inventory and interaction prompt
+    std::vector<MapPart> parts;
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float bounds_min[3] = {0.0f, 0.0f, 0.0f};  // local interaction bounds
+    float bounds_max[3] = {0.0f, 0.0f, 0.0f};
     float tint[3] = {1.0f, 1.0f, 1.0f};
 };
 
@@ -43,7 +54,7 @@ struct MapLight {
     float intensity = 0.0f;
 };
 
-enum class ViewUi { None, Menu, Overlay };
+enum class ViewUi { None, Menu, Overlay, Failed };
 
 struct MapView {
     std::string name;
@@ -52,6 +63,31 @@ struct MapView {
     float pitch = 0.0f;
     bool flashlight = false;
     ViewUi ui = ViewUi::None;
+};
+
+struct MapEnemyPoint {
+    float pos[2] = {0.0f, 0.0f};  // floor position (X, Z)
+    float wait = 0.0f;            // seconds to linger before moving on
+};
+
+struct MapEnemy {
+    float spawn_pos[3] = {0.0f, 0.0f, 0.0f};
+    float spawn_yaw_degrees = 0.0f;
+    std::vector<MapEnemyPoint> patrol;
+};
+
+struct MapScare {
+    std::string id;
+    std::string required_item;
+    std::string after_scare;  // optional earlier beat that must have fired first
+    std::string sound = "scare_stinger";
+    float trigger_min[3] = {0.0f, 0.0f, 0.0f};
+    float trigger_max[3] = {0.0f, 0.0f, 0.0f};
+    float source_pos[3] = {0.0f, 0.0f, 0.0f};
+    float noise_radius = 0.0f;
+    float volume = 0.0f;
+    int duration_ticks = 96;
+    float flicker_strength = 1.0f;
 };
 
 struct RuntimeMap {
@@ -66,8 +102,12 @@ struct RuntimeMap {
     std::vector<MapChunk> chunks;
     std::vector<MapCollider> colliders;
     std::vector<MapDoor> doors;
+    std::vector<MapPickup> pickups;
     std::vector<MapLight> lights;
     std::vector<MapView> views;
+    std::vector<MapScare> scares;
+    bool has_enemy = false;
+    MapEnemy enemy;
     std::map<std::string, std::string> strings;  // UI text lives in map data
 };
 

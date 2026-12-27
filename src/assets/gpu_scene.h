@@ -34,11 +34,19 @@ struct GpuDoor {
     std::vector<GpuPart> parts;
 };
 
+struct GpuPickup {
+    std::string id;
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    float tint[3] = {1.0f, 1.0f, 1.0f};
+    std::vector<GpuPart> parts;
+};
+
 struct GpuScene {
     std::vector<GpuTexture> textures;
     std::vector<Mesh> meshes;
     std::vector<GpuChunk> chunks;
     std::vector<GpuDoor> doors;
+    std::vector<GpuPickup> pickups;
     int triangle_count = 0;
 };
 

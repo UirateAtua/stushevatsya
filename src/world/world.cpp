@@ -85,6 +85,17 @@ bool world_init(const RuntimeMap& map, World& out, std::string& error) {
         out.static_boxes.push_back(box);
     }
     out.static_collider_count = static_cast<int>(out.static_boxes.size());
+    std::vector<NavObstacle> obstacles;
+    obstacles.reserve(out.static_boxes.size());
+    for (const ColliderBox& box : out.static_boxes) {
+        NavObstacle obstacle;
+        obstacle.min_x = box.bounds.min[0];
+        obstacle.min_z = box.bounds.min[2];
+        obstacle.max_x = box.bounds.max[0];
+        obstacle.max_z = box.bounds.max[2];
+        obstacles.push_back(obstacle);
+    }
+    nav_build(out.nav, obstacles, kNavAgentHalfExtent);
 
     for (std::size_t i = 0; i < map.doors.size(); ++i) {
         const MapDoor& source = map.doors[i];
@@ -214,7 +225,68 @@ void world_set_door_target(World& world, int door_index, bool open) {
     world.doors[static_cast<std::size_t>(door_index)].open_target = open;
 }
 
+bool world_find_path(const World& world, Vec3 start, Vec3 goal, std::vector<Vec3>& out_path) {
+    return nav_find_path(world.nav, start, goal, out_path);
+}
+
+namespace {
+
+// True when the open segment (from, to) passes through the interior of box.
+bool segment_crosses_box(const Aabb& box, Vec3 from, Vec3 to) {
+    const float a[3] = {from.x, from.y, from.z};
+    const float b[3] = {to.x, to.y, to.z};
+    float tmin = 0.0f;
+    float tmax = 1.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        const float d = b[axis] - a[axis];
+        if (std::fabs(d) < 1e-9f) {
+            if (a[axis] < box.min[axis] || a[axis] > box.max[axis]) return false;
+            continue;
+        }
+        const float inv = 1.0f / d;
+        float t1 = (box.min[axis] - a[axis]) * inv;
+        float t2 = (box.max[axis] - a[axis]) * inv;
+        if (t1 > t2) std::swap(t1, t2);
+        tmin = std::max(tmin, t1);
+        tmax = std::min(tmax, t2);
+        if (tmin > tmax) return false;
+    }
+    constexpr float kEdge = 1e-4f;
+    return tmax - tmin > kEdge && tmax > kEdge && tmin < 1.0f - kEdge;
+}
+
+}  // namespace
+
+bool world_line_clear(const World& world, Vec3 from, Vec3 to) {
+    for (const ColliderBox& box : world.static_boxes) {
+        if (segment_crosses_box(box.bounds, from, to)) return false;
+    }
+    for (const DoorState& door : world.doors) {
+        if (segment_crosses_box(world_door_box(door, door.progress), from, to)) return false;
+    }
+    return true;
+}
+
+float world_sound_transmission(const World& world, Vec3 from, Vec3 to) {
+    int crossed = 0;
+    for (const ColliderBox& box : world.static_boxes) {
+        if (segment_crosses_box(box.bounds, from, to)) ++crossed;
+    }
+    for (const DoorState& door : world.doors) {
+        if (segment_crosses_box(world_door_box(door, door.progress), from, to)) ++crossed;
+    }
+    if (crossed <= 0) return 1.0f;
+    float transmission = 1.0f;
+    for (int i = 0; i < crossed; ++i) transmission *= 0.45f;
+    return std::max(0.10f, transmission);
+}
+
 void world_tick_doors(World& world, Vec3 player_pos, float half_extent, float dt) {
+    world_tick_doors_with_enemy(world, player_pos, half_extent, Vec3{}, 0.0f, false, dt);
+}
+
+void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
+                                 float enemy_half_extent, bool has_enemy, float dt) {
     for (DoorState& door : world.doors) {
         door.prev_progress = door.progress;
         const float dx = door.open_pos[0] - door.closed_pos[0];
@@ -230,8 +302,10 @@ void world_tick_doors(World& world, Vec3 player_pos, float half_extent, float dt
         } else if (door.progress > 0.0f) {
             const float candidate = std::max(0.0f, door.progress - step);
             const Aabb box = world_door_box(door, candidate);
-            if (overlaps_xz_box(player_pos, half_extent, box, 0.0f)) {
-                // Stop closing and reopen instead of crushing the player.
+            const bool hits_player = overlaps_xz_box(player_pos, player_half_extent, box, 0.0f);
+            const bool hits_enemy = has_enemy && overlaps_xz_box(enemy_pos, enemy_half_extent, box, 0.0f);
+            if (hits_player || hits_enemy) {
+                // Stop closing and reopen instead of crushing a body.
                 door.open_target = true;
             } else {
                 door.progress = candidate;

@@ -23,6 +23,11 @@ REQUIRED_AUDIO = (
     "audio/door_clunk.wav",
     "audio/footstep.wav",
     "audio/ui_click.wav",
+    "audio/enemy_step.wav",
+    "audio/caught.wav",
+    "audio/scare_stinger.wav",
+    "audio/scare_monitor_pop.wav",
+    "audio/scare_metal_rattle.wav",
 )
 
 
@@ -44,7 +49,8 @@ def validate_relpath(path):
 
 def exact_case_file(root, relpath):
     """Return True if `root/relpath` exists as a file with exact case."""
-    current = root
+    root_real = os.path.realpath(root)
+    current = root_real
     parts = relpath.split("/")
     for index, part in enumerate(parts):
         try:
@@ -59,11 +65,18 @@ def exact_case_file(root, relpath):
         if match is None:
             return False
         last = index == len(parts) - 1
+        candidate = match.path
+        resolved = os.path.realpath(candidate)
+        try:
+            if os.path.commonpath((root_real, resolved)) != root_real:
+                return False
+        except ValueError:
+            return False
         if last:
             return match.is_file()
         if not match.is_dir():
             return False
-        current = match.path
+        current = candidate
     return False
 
 
@@ -121,21 +134,22 @@ def check_map(assets_root, map_path, required_views):
         return [f"{label}: map root is not an object"]
 
     parts = 0
-    for group, prefix in (("chunks", "chunks"), ("doors", "doors")):
-        entries = data.get(group)
+    for group in ("chunks", "doors", "pickups"):
+        # Pickups were added in M3; older maps may omit the optional array.
+        entries = data.get(group, [] if group == "pickups" else None)
         if not isinstance(entries, list):
-            errors.append(f"{label}: missing {group} list")
+            errors.append(f"{label}: missing or invalid {group} list")
             continue
         for index, entry in enumerate(entries):
             if not isinstance(entry, dict):
-                errors.append(f"{label}: {prefix}[{index}] is not an object")
+                errors.append(f"{label}: {group}[{index}] is not an object")
                 continue
             entry_parts = entry.get("parts")
             if not isinstance(entry_parts, list) or not entry_parts:
-                errors.append(f"{label}: {prefix}[{index}] has no parts")
+                errors.append(f"{label}: {group}[{index}] has no parts")
                 continue
             for part_index, part in enumerate(entry_parts):
-                check_part(assets_root, f"{label}: {prefix}[{index}].parts[{part_index}]", part, errors)
+                check_part(assets_root, f"{label}: {group}[{index}].parts[{part_index}]", part, errors)
                 parts += 1
 
     views = data.get("views")
@@ -236,19 +250,20 @@ def self_test():
             handle.write(b"CMES")
         map_path = os.path.join(root, "maps", "test", "map.json")
 
-        def write_map(parts, views):
+        def write_map(parts, views, pickup_parts=None):
             document = {
                 "chunks": [{"id": "c", "parts": parts}],
                 "doors": [],
+                "pickups": ([{"id": "key", "parts": pickup_parts}] if pickup_parts is not None else []),
                 "views": views,
             }
             with open(map_path, "w", encoding="utf-8") as handle:
                 json.dump(document, handle)
 
         good_parts = [{"texture": "textures/tile.png", "mesh": "maps/test/mesh.cmesh"}]
-        write_map(good_parts, [{"name": "a"}])
+        write_map(good_parts, [{"name": "a"}], good_parts)
         alone = run_check(root, [map_path], [])
-        expect(alone == [], f"good map rejected: {alone}")
+        expect(alone == [], f"good map with pickup rejected: {alone}")
 
         write_map(good_parts, [{"name": "a"}])
         missing_view = run_check(root, [map_path], ["not_there"])
@@ -274,12 +289,25 @@ def self_test():
         expect(run_check(root, [map_path], []) != [], "wrong-case texture path was accepted")
 
         missing_mesh = [{"texture": "textures/tile.png", "mesh": "maps/test/nope.cmesh"}]
-        write_map(missing_mesh, [{"name": "a"}])
-        expect(run_check(root, [map_path], []) != [], "missing mesh was accepted")
+        write_map(good_parts, [{"name": "a"}], missing_mesh)
+        expect(run_check(root, [map_path], []) != [], "missing pickup mesh was accepted")
 
         escaping = [{"texture": "../textures/tile.png", "mesh": "maps/test/mesh.cmesh"}]
         write_map(escaping, [{"name": "a"}])
         expect(run_check(root, [map_path], []) != [], "escaping path was accepted")
+
+        outside = os.path.join(os.path.dirname(root), "outside_texture.png")
+        write_test_png(outside)
+        link_dir = os.path.join(root, "outside_link")
+        try:
+            os.symlink(os.path.dirname(outside), link_dir)
+        except (OSError, NotImplementedError):
+            pass
+        else:
+            linked_parts = [{"texture": "outside_link/outside_texture.png",
+                             "mesh": "maps/test/mesh.cmesh"}]
+            write_map(linked_parts, [{"name": "a"}])
+            expect(run_check(root, [map_path], []) != [], "symlink escape was accepted")
 
         write_map(good_parts, [{"name": "a"}, {"name": "a"}])
         expect(run_check(root, [map_path], []) != [], "duplicate view was accepted")

@@ -6,16 +6,22 @@ ordering, and explicit little-endian .cmesh writing. Geometry and collision come
 from the same source, and the baker checks the cooked result for common errors.
 """
 import argparse
+import atexit
 import itertools
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import sys
+import tempfile
+import uuid
 
 GRID = 0.5
 EPS = 1e-7
+MAX_LEVEL_NUMBER = 1_000_000.0
+MAX_ROOM_CELLS = 50_000
 
 
 def fail(message):
@@ -49,7 +55,12 @@ def v_norm(a):
 
 
 def is_num(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and abs(value) <= MAX_LEVEL_NUMBER
+    except OverflowError:
+        return False
 
 
 def need_vec3(value, what):
@@ -67,6 +78,16 @@ def need_vec2(value, what):
 def need_str(value, what):
     if not isinstance(value, str) or not value:
         fail(f"{what} must be a non-empty string")
+    return value
+
+
+def safe_identifier(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", value) is not None
+
+
+def need_identifier(value, what):
+    if not safe_identifier(value):
+        fail(f"{what} must be a 1..64 character filename-safe identifier (letters, digits, '_' or '-')")
     return value
 
 
@@ -88,8 +109,11 @@ def round_out(value):
 
 
 def exact_exists(root, relpath):
-    """Return the real path if every path component exists with exact case."""
-    current = root
+    """Return a project-contained path with exact case; reject symlink escapes."""
+    root_real = os.path.realpath(root)
+    if not os.path.isdir(root_real):
+        return None
+    current = root_real
     for part in relpath.split("/"):
         try:
             names = os.listdir(current)
@@ -98,6 +122,12 @@ def exact_exists(root, relpath):
         if part not in names:
             return None
         current = os.path.join(current, part)
+        resolved = os.path.realpath(current)
+        try:
+            if os.path.commonpath((root_real, resolved)) != root_real:
+                return None
+        except ValueError:
+            return None
     return current if os.path.isfile(current) else None
 
 
@@ -113,6 +143,14 @@ class CmeshBuilder:
         for i in range(4):
             self.vertices.append((corners[i], normal, uvs[i], colors[i]))
         self.indices.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+
+    def add_triangle(self, corners, normal, uvs, colors):
+        base = len(self.vertices)
+        if base + 3 > 65535:
+            fail("mesh exceeds 65535 vertices")
+        for i in range(3):
+            self.vertices.append((corners[i], normal, uvs[i], colors[i]))
+        self.indices.extend((base, base + 1, base + 2))
 
     def bytes(self):
         if not self.vertices:
@@ -160,6 +198,18 @@ def add_quad_face(faces, material, corners, normal, lattice=True):
         sum(c[2] for c in corners) / 4.0,
     )
     faces.append({"material": material, "corners": corners, "normal": normal, "center": center, "lattice": lattice})
+
+
+def add_triangle_face(faces, material, corners, normal, uvs=None):
+    center = (
+        sum(c[0] for c in corners) / 3.0,
+        sum(c[1] for c in corners) / 3.0,
+        sum(c[2] for c in corners) / 3.0,
+    )
+    face = {"material": material, "corners": corners, "normal": normal, "center": center, "lattice": False}
+    if uvs is not None:
+        face["uvs"] = uvs
+    faces.append(face)
 
 
 def add_box_faces(faces, box, material, keep_face=None, lattice=True):
@@ -288,11 +338,79 @@ def encode_color(light):
     return tuple(int(round(max(0.0, min(1.0, c / 2.0)) * 255.0)) for c in light) + (255,)
 
 
+def replace_directory_transactionally(staged_dir, target_dir):
+    """Replace a cooked map only after its complete staged output is ready."""
+    parent = os.path.dirname(target_dir)
+    backup_dir = None
+    if os.path.lexists(target_dir):
+        backup_dir = os.path.join(
+            parent, f".{os.path.basename(target_dir)}.backup-{uuid.uuid4().hex}")
+        os.replace(target_dir, backup_dir)
+    try:
+        os.replace(staged_dir, target_dir)
+    except OSError:
+        if backup_dir is not None and os.path.lexists(backup_dir):
+            os.replace(backup_dir, target_dir)
+        raise
+    if backup_dir is not None:
+        try:
+            if os.path.islink(backup_dir) or not os.path.isdir(backup_dir):
+                os.unlink(backup_dir)
+            else:
+                shutil.rmtree(backup_dir)
+        except OSError:
+            # The new map is already committed; a stale hidden backup is safer
+            # than reporting failure after replacing a valid cooked map.
+            pass
+
+
+def self_test():
+    assert is_num(1) and is_num(0.5)
+    assert not is_num(True) and not is_num(float("inf")) and not is_num(1e300)
+    assert not is_num(10 ** 10000)
+    assert safe_identifier("relay")
+    assert safe_identifier("storage_key-2")
+    for unsafe in ("", ".", "..", "../escape", "a/b", "a\\b", "C:drive", "white space", "x" * 65):
+        assert not safe_identifier(unsafe), f"unsafe identifier accepted: {unsafe!r}"
+    with tempfile.TemporaryDirectory() as folder:
+        target = os.path.join(folder, "relay")
+        staged = os.path.join(folder, ".relay-stage")
+        os.makedirs(target)
+        os.makedirs(staged)
+        with open(os.path.join(target, "old.txt"), "w", encoding="utf-8") as handle:
+            handle.write("old")
+        with open(os.path.join(staged, "new.txt"), "w", encoding="utf-8") as handle:
+            handle.write("new")
+        replace_directory_transactionally(staged, target)
+        assert not os.path.exists(os.path.join(target, "old.txt"))
+        assert open(os.path.join(target, "new.txt"), encoding="utf-8").read() == "new"
+
+        root = os.path.join(folder, "project")
+        outside = os.path.join(folder, "outside")
+        os.makedirs(root)
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("outside")
+        link = os.path.join(root, "escape")
+        try:
+            os.symlink(outside, link)
+        except (OSError, NotImplementedError):
+            pass  # Symlink creation is unavailable on some Windows runners.
+        else:
+            assert exact_exists(root, "escape") is None, "symlink escape was accepted"
+    print("cook_level safety self-test: OK")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--level", required=True, help="levels_src/<name>.json")
-    parser.add_argument("--out", required=True, help="assets output directory")
+    parser.add_argument("--level", help="levels_src/<name>.json")
+    parser.add_argument("--out", help="assets output directory")
+    parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    if not args.level or not args.out:
+        parser.error("--level and --out are required unless --self-test is used")
 
     try:
         with open(args.level, "r", encoding="utf-8") as handle:
@@ -301,23 +419,26 @@ def main():
         fail(f"could not read {args.level}: {error}")
     if not isinstance(level, dict):
         fail("level root must be an object")
-    if level.get("version") != 1:
+    if not is_num(level.get("version")) or level.get("version") != 1:
         fail("unsupported level version")
-    name = need_str(level.get("name"), "name")
+    name = need_identifier(level.get("name"), "name")
     title = level.get("title", "")
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(args.level)))
     if not isinstance(title, str):
         fail("title must be a string")
     if level.get("grid") != GRID:
         fail(f"grid must be {GRID}")
-    ceiling_height = float(level.get("ceiling_height", 0.0))
-    if not is_num(ceiling_height) or ceiling_height <= 0:
-        fail("ceiling_height must be positive")
+    raw_ceiling_height = level.get("ceiling_height", 0.0)
+    if not is_num(raw_ceiling_height) or raw_ceiling_height <= 0:
+        fail("ceiling_height must be a positive finite number")
+    ceiling_height = float(raw_ceiling_height)
     hk = on_grid(ceiling_height, "ceiling_height")
     if abs(hk * GRID - ceiling_height) > 1e-6:
         fail("ceiling_height must be a multiple of grid")
-    chunk_size = float(level.get("chunk_size", 4.0))
-    if not is_num(chunk_size) or chunk_size <= 0:
-        fail("chunk_size must be positive")
+    raw_chunk_size = level.get("chunk_size", 4.0)
+    if not is_num(raw_chunk_size) or raw_chunk_size <= 0:
+        fail("chunk_size must be a positive finite number")
+    chunk_size = float(raw_chunk_size)
     ambient = need_vec3(level.get("ambient", [0.0, 0.0, 0.0]), "ambient")
     out_dir = os.path.abspath(args.out)
     textures_dir = os.path.join(out_dir, "textures")
@@ -330,17 +451,17 @@ def main():
     unknown_materials = set()
 
     def check_material(material, what):
-        if not isinstance(material, str) or not material:
-            fail(f"{what} must be a non-empty material name")
+        material = need_identifier(material, what)
         path = os.path.join(textures_dir, material + ".png")
         if exact_exists(textures_dir, material + ".png") is None:
             fail(f"missing material texture for {what}: {path}")
         unknown_materials.add(material)
 
+    room_cell_budget = 0
     for index, raw in enumerate(level.get("rooms", [])):
         if not isinstance(raw, dict):
             fail(f"rooms[{index}] must be an object")
-        rid = need_str(raw.get("id"), f"rooms[{index}].id")
+        rid = need_identifier(raw.get("id"), f"rooms[{index}].id")
         if not isinstance(raw.get("rect"), list) or len(raw["rect"]) != 4 or not all(is_num(v) for v in raw["rect"]):
             fail(f"rooms[{index}].rect must be [x0, z0, x1, z1]")
         x0, z0, x1, z1 = (float(v) for v in raw["rect"])
@@ -350,6 +471,9 @@ def main():
         iz1 = on_grid(z1, f"rooms[{index}].rect[3]")
         if ix1 <= ix0 or iz1 <= iz0:
             fail(f"rooms[{index}].rect is empty")
+        room_cell_budget += (ix1 - ix0) * (iz1 - iz0)
+        if room_cell_budget > MAX_ROOM_CELLS:
+            fail(f"room layout exceeds the {MAX_ROOM_CELLS:,}-cell safety limit")
         floor = need_str(raw.get("floor"), f"rooms[{index}].floor")
         wall = need_str(raw.get("wall"), f"rooms[{index}].wall")
         ceiling = need_str(raw.get("ceiling"), f"rooms[{index}].ceiling")
@@ -384,7 +508,7 @@ def main():
     for index, raw in enumerate(level.get("openings", [])):
         if not isinstance(raw, dict):
             fail(f"openings[{index}] must be an object")
-        oid = need_str(raw.get("id"), f"openings[{index}].id")
+        oid = need_identifier(raw.get("id"), f"openings[{index}].id")
         lo = need_vec2(raw.get("min"), f"openings[{index}].min")
         hi = need_vec2(raw.get("max"), f"openings[{index}].max")
         ix0 = on_grid(lo[0], f"openings[{index}].min[0]")
@@ -393,9 +517,10 @@ def main():
         iz1 = on_grid(hi[1], f"openings[{index}].max[1]")
         if ix1 <= ix0 or iz1 <= iz0:
             fail(f"openings[{index}] is empty")
-        height = float(raw.get("height", ceiling_height))
-        if not is_num(height) or height <= 0 or height > ceiling_height + 1e-9:
+        raw_height = raw.get("height", ceiling_height)
+        if not is_num(raw_height) or raw_height <= 0 or raw_height > ceiling_height + 1e-9:
             fail(f"openings[{index}].height is out of range")
+        height = float(raw_height)
         open_k = on_grid(height, f"openings[{index}].height")
         if abs(open_k * GRID - height) > 1e-6:
             fail(f"openings[{index}].height must be a multiple of grid")
@@ -426,10 +551,12 @@ def main():
         color = need_vec3(raw.get("color"), f"lights[{index}].color")
         if any(c < 0 for c in color):
             fail(f"lights[{index}].color must not be negative")
-        radius = float(raw.get("radius", 0.0))
-        intensity = float(raw.get("intensity", 0.0))
-        if not is_num(radius) or radius <= 0 or not is_num(intensity) or intensity < 0:
+        raw_radius = raw.get("radius", 0.0)
+        raw_intensity = raw.get("intensity", 0.0)
+        if not is_num(raw_radius) or raw_radius <= 0 or not is_num(raw_intensity) or raw_intensity < 0:
             fail(f"lights[{index}] has an invalid radius or intensity")
+        radius = float(raw_radius)
+        intensity = float(raw_intensity)
         lights.append((pos, color, radius, intensity))
 
     # ---- occupancy helpers ----
@@ -530,7 +657,7 @@ def main():
     for index, raw in enumerate(level.get("props", [])):
         if not isinstance(raw, dict):
             fail(f"props[{index}] must be an object")
-        pid = need_str(raw.get("id"), f"props[{index}].id")
+        pid = need_identifier(raw.get("id"), f"props[{index}].id")
         lo = need_vec3(raw.get("min"), f"props[{index}].min")
         hi = need_vec3(raw.get("max"), f"props[{index}].max")
         if any(lo[a] >= hi[a] for a in range(3)):
@@ -545,14 +672,120 @@ def main():
         if collide:
             collide_box("prop_" + pid, box, "prop")
 
+    # Blender-authored static meshes use a tiny versioned JSON interchange format.
+    # The runtime still receives only cooked .cmesh; Blender is never a runtime dependency.
+    mesh_prop_ids = set()
+    for index, raw in enumerate(level.get("mesh_props", [])):
+        if not isinstance(raw, dict):
+            fail(f"mesh_props[{index}] must be an object")
+        pid = need_identifier(raw.get("id"), f"mesh_props[{index}].id")
+        if pid in mesh_prop_ids:
+            fail(f"duplicate mesh prop id: {pid}")
+        mesh_prop_ids.add(pid)
+        source = need_str(raw.get("source"), f"mesh_props[{index}].source")
+        if source.startswith("/") or "\\" in source or ":" in source or any(
+                part in ("", ".", "..") for part in source.split("/")):
+            fail(f"mesh prop {pid} source must be a safe project-relative path")
+        source_path = exact_exists(project_root, source)
+        if source_path is None:
+            fail(f"mesh prop {pid} source is missing or has wrong case: {source}")
+        if os.path.getsize(source_path) > 16 * 1024 * 1024:
+            fail(f"mesh prop {pid} source exceeds the 16 MiB safety limit")
+        try:
+            with open(source_path, "r", encoding="utf-8") as source_file:
+                source_data = json.load(source_file)
+        except (OSError, json.JSONDecodeError) as error:
+            fail(f"mesh prop {pid} source could not be read: {error}")
+        if not isinstance(source_data, dict) or source_data.get("format") != "SBMESH" or source_data.get("version") != 1:
+            fail(f"mesh prop {pid} source has an unsupported SBMESH format/version")
+        if source_data.get("coordinate_system") != "signal-below-y-up":
+            fail(f"mesh prop {pid} source has an unsupported coordinate system")
+        objects = source_data.get("objects")
+        if not isinstance(objects, list):
+            fail(f"mesh prop {pid} source objects must be an array")
+        object_names = set()
+        for source_object in objects:
+            if not isinstance(source_object, dict):
+                fail(f"mesh prop {pid} source contains a non-object entry")
+            source_name = need_str(source_object.get("name"), f"mesh prop {pid} source object.name")
+            if source_name in object_names:
+                fail(f"mesh prop {pid} source contains duplicate object name {source_name}")
+            object_names.add(source_name)
+        object_name = need_str(raw.get("object"), f"mesh_props[{index}].object")
+        asset_object = next((obj for obj in objects if obj.get("name") == object_name), None)
+        if asset_object is None:
+            fail(f"mesh prop {pid} source has no object named {object_name}")
+        triangles = asset_object.get("triangles")
+        if not isinstance(triangles, list) or not triangles:
+            fail(f"mesh prop {pid} object {object_name} has no triangles")
+        origin = need_vec3(raw.get("origin"), f"mesh_props[{index}].origin")
+        yaw = raw.get("yaw_degrees", 0.0)
+        if not is_num(yaw) or abs((yaw / 90.0) - round(yaw / 90.0)) > 1e-6:
+            fail(f"mesh prop {pid} yaw_degrees must be a multiple of 90")
+        yaw_steps = int(round(yaw / 90.0)) % 4
+        collide = need_bool(raw.get("collide", False), f"mesh_props[{index}].collide")
+        cosine, sine = ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))[yaw_steps]
+
+        def transform_point(point):
+            local = need_vec3(point, f"mesh prop {pid} vertex")
+            x, y, z = local
+            return (round_out(origin[0] + x * cosine + z * sine),
+                    round_out(origin[1] + y),
+                    round_out(origin[2] - x * sine + z * cosine))
+
+        def transform_normal(normal):
+            local = need_vec3(normal, f"mesh prop {pid} normal")
+            x, y, z = local
+            return v_norm((x * cosine + z * sine, y, -x * sine + z * cosine))
+
+        mesh_points = []
+        for tri_index, tri in enumerate(triangles):
+            if not isinstance(tri, dict):
+                fail(f"mesh prop {pid} triangle {tri_index} must be an object")
+            material = need_str(tri.get("material"), f"mesh prop {pid} triangle {tri_index}.material")
+            check_material(material, f"mesh prop {pid} triangle {tri_index}.material")
+            vertices = tri.get("vertices")
+            uvs = tri.get("uvs")
+            if not isinstance(vertices, list) or len(vertices) != 3:
+                fail(f"mesh prop {pid} triangle {tri_index}.vertices must contain three points")
+            if not isinstance(uvs, list) or len(uvs) != 3:
+                fail(f"mesh prop {pid} triangle {tri_index}.uvs must contain three pairs")
+            corners = [transform_point(point) for point in vertices]
+            uv_values = [need_vec2(uv, f"mesh prop {pid} triangle {tri_index}.uv") for uv in uvs]
+            normal = transform_normal(tri.get("normal"))
+            if v_len(normal) < 0.99:
+                fail(f"mesh prop {pid} triangle {tri_index}.normal must be non-zero")
+            area = v_len(v_sub(corners[1], corners[0]))
+            cross = (v_sub(corners[1], corners[0])[1] * v_sub(corners[2], corners[0])[2] -
+                     v_sub(corners[1], corners[0])[2] * v_sub(corners[2], corners[0])[1],
+                     v_sub(corners[1], corners[0])[2] * v_sub(corners[2], corners[0])[0] -
+                     v_sub(corners[1], corners[0])[0] * v_sub(corners[2], corners[0])[2],
+                     v_sub(corners[1], corners[0])[0] * v_sub(corners[2], corners[0])[1] -
+                     v_sub(corners[1], corners[0])[1] * v_sub(corners[2], corners[0])[0])
+            if area <= EPS or v_len(cross) <= EPS:
+                fail(f"mesh prop {pid} triangle {tri_index} is degenerate")
+            mesh_points.extend(corners)
+            add_triangle_face(faces, material, corners, normal, uv_values)
+        if not mesh_points:
+            fail(f"mesh prop {pid} contains no usable geometry")
+        bounds_min = tuple(min(point[axis] for point in mesh_points) for axis in range(3))
+        bounds_max = tuple(max(point[axis] for point in mesh_points) for axis in range(3))
+        if any(bounds_max[axis] - bounds_min[axis] <= EPS for axis in range(3)):
+            fail(f"mesh prop {pid} has empty bounds")
+        mesh_box = bounds_min + bounds_max
+        prop_boxes.append(mesh_box)
+        if collide:
+            collide_box("mesh_prop_" + pid, mesh_box, "prop")
+
     # ---- spawn and fog ----
     spawn_raw = level.get("spawn")
     if not isinstance(spawn_raw, dict):
         fail("spawn must be an object")
     spawn_pos = need_vec3(spawn_raw.get("pos"), "spawn.pos")
-    spawn_yaw = float(spawn_raw.get("yaw_degrees", 0.0))
-    if not is_num(spawn_yaw):
+    raw_spawn_yaw = spawn_raw.get("yaw_degrees", 0.0)
+    if not is_num(raw_spawn_yaw):
         fail("spawn.yaw_degrees must be a finite number")
+    spawn_yaw = float(raw_spawn_yaw)
     spawn_cell = (math.floor(spawn_pos[0] / GRID), math.floor(spawn_pos[2] / GRID))
     if spawn_cell not in room_cells:
         fail("spawn is not inside a room")
@@ -560,27 +793,33 @@ def main():
     if not isinstance(fog_raw, dict):
         fail("fog must be an object")
     fog_color = need_vec3(fog_raw.get("color"), "fog.color")
-    fog_start = float(fog_raw.get("start", 0.0))
-    fog_end = float(fog_raw.get("end", 0.0))
-    if not is_num(fog_start) or not is_num(fog_end) or fog_start < 0 or fog_end <= fog_start:
+    raw_fog_start = fog_raw.get("start", 0.0)
+    raw_fog_end = fog_raw.get("end", 0.0)
+    if not is_num(raw_fog_start) or not is_num(raw_fog_end) or raw_fog_start < 0 or raw_fog_end <= raw_fog_start:
         fail("fog.start/end are invalid")
+    fog_start = float(raw_fog_start)
+    fog_end = float(raw_fog_end)
 
     # ---- doorways and doors ----
     door_meshes = []
     for index, raw in enumerate(level.get("doors", [])):
         if not isinstance(raw, dict):
             fail(f"doors[{index}] must be an object")
-        did = need_str(raw.get("id"), f"doors[{index}].id")
+        did = need_identifier(raw.get("id"), f"doors[{index}].id")
         closed_pos = need_vec3(raw.get("closed_pos"), f"doors[{index}].closed_pos")
         open_pos = need_vec3(raw.get("open_pos"), f"doors[{index}].open_pos")
         size = need_vec3(raw.get("size"), f"doors[{index}].size")
         if size[0] <= 0 or size[1] <= 0 or size[2] <= 0:
             fail(f"door {did} size must be positive")
-        speed = float(raw.get("speed", 0.0))
-        if not is_num(speed) or speed <= 0:
+        raw_speed = raw.get("speed", 0.0)
+        if not is_num(raw_speed) or raw_speed <= 0:
             fail(f"door {did} speed must be positive")
+        speed = float(raw_speed)
         material = need_str(raw.get("material"), f"doors[{index}].material")
         check_material(material, f"doors[{index}].material")
+        required_item = raw.get("required_item", "")
+        if not isinstance(required_item, str):
+            fail(f"doors[{index}].required_item must be a string")
         half_x, half_z = size[0] / 2.0, size[2] / 2.0
         local_min = (-half_x, 0.0, -half_z)
         local_max = (half_x, size[1], half_z)
@@ -614,6 +853,7 @@ def main():
             "closed_pos": closed_pos,
             "open_pos": open_pos,
             "speed": speed,
+            "required_item": required_item,
             "probe": v_add(closed_pos, (0.0, size[1] * 0.5, 0.0)),
         })
 
@@ -700,8 +940,10 @@ def main():
         cix, ciz = math.floor(cx / chunk_size), math.floor(cz / chunk_size)
         chunk_faces.setdefault((cix, ciz), []).append(face)
 
-    shutil.rmtree(map_dir, ignore_errors=True)
-    os.makedirs(map_dir, exist_ok=True)
+    maps_root = os.path.dirname(map_dir)
+    os.makedirs(maps_root, exist_ok=True)
+    staging_map_dir = tempfile.mkdtemp(prefix=f".{name}.cook-", dir=maps_root)
+    atexit.register(shutil.rmtree, staging_map_dir, ignore_errors=True)
 
     chunks_out = []
     for (cix, ciz) in sorted(chunk_faces):
@@ -723,19 +965,27 @@ def main():
                 # Bake per-vertex light.
                 colors = []
                 uvs = []
-                for corner in face["corners"]:
+                for corner_index, corner in enumerate(face["corners"]):
                     light = baker.shade(corner, face["normal"], face["center"])
                     colors.append(encode_color(light))
-                    uvs.append(face_uv(corner, face["normal"]))
+                    authored_uvs = face.get("uvs")
+                    uvs.append(authored_uvs[corner_index] if authored_uvs is not None else
+                               face_uv(corner, face["normal"]))
                 builder = builders[-1]
-                if len(builder.vertices) + 4 > 65535:
+                vertex_count = len(face["corners"])
+                if len(builder.vertices) + vertex_count > 65535:
                     builder = CmeshBuilder()
                     builders.append(builder)
-                builder.add_quad(face["corners"], face["normal"], uvs, colors)
+                if vertex_count == 3:
+                    builder.add_triangle(face["corners"], face["normal"], uvs, colors)
+                elif vertex_count == 4:
+                    builder.add_quad(face["corners"], face["normal"], uvs, colors)
+                else:
+                    fail("static face must be a triangle or quad")
             for part_index, builder in enumerate(builders):
                 suffix = f"_p{part_index + 1}" if len(builders) > 1 else ""
                 mesh_rel = f"{map_dir_rel}/chunk_{cix}_{ciz}_{material}{suffix}.cmesh"
-                with open(os.path.join(out_dir, mesh_rel), "wb") as handle:
+                with open(os.path.join(staging_map_dir, os.path.basename(mesh_rel)), "wb") as handle:
                     handle.write(builder.bytes())
                 parts_out.append({"texture": f"textures/{material}.png", "mesh": mesh_rel})
             parts_out.sort(key=lambda p: p["mesh"])
@@ -769,7 +1019,7 @@ def main():
             colors = [neutral, neutral, neutral, neutral]
             builder.add_quad(face["corners"], face["normal"], uvs, colors)
         mesh_rel = f"{map_dir_rel}/door_{door['id']}.cmesh"
-        with open(os.path.join(out_dir, mesh_rel), "wb") as handle:
+        with open(os.path.join(staging_map_dir, os.path.basename(mesh_rel)), "wb") as handle:
             handle.write(builder.bytes())
         tint = baker.probe(door["probe"])
         doors_out.append({
@@ -781,6 +1031,121 @@ def main():
             "box_max": [round_out(v) for v in door["max"]],
             "speed": round_out(door["speed"]),
             "tint": [round_out(c) for c in tint],
+            **({"required_item": door["required_item"]} if door["required_item"] else {}),
+        })
+
+    # ---- dynamic pickups ----
+    # The M3 inventory deliberately starts with one simple physical key. Its
+    # mesh is a separate moving-object asset so it can disappear on pickup.
+    raw_pickups = level.get("pickups", [])
+    if not isinstance(raw_pickups, list):
+        fail("pickups must be an array")
+    pickups_out = []
+    seen_pickups = set()
+    key_boxes = [
+        (-0.20, 0.0, -0.09, -0.06, 0.04, -0.05),  # bow: top strip
+        (-0.20, 0.0, 0.05, -0.06, 0.04, 0.09),    # bow: bottom strip
+        (-0.20, 0.0, -0.05, -0.16, 0.04, 0.05),   # bow: left strip
+        (-0.10, 0.0, -0.05, -0.06, 0.04, 0.05),   # bow: right strip
+        (-0.06, 0.0, -0.022, 0.22, 0.04, 0.022),  # shaft
+        (0.10, 0.0, 0.022, 0.145, 0.04, 0.075),   # first tooth
+        (0.18, 0.0, 0.022, 0.22, 0.04, 0.065),    # tip tooth
+    ]
+    for index, raw in enumerate(raw_pickups):
+        if not isinstance(raw, dict):
+            fail(f"pickups[{index}] must be an object")
+        pid = need_identifier(raw.get("id"), f"pickups[{index}].id")
+        if pid in seen_pickups:
+            fail(f"duplicate pickup id: {pid}")
+        seen_pickups.add(pid)
+        label = need_str(raw.get("label"), f"pickups[{index}].label")
+        pos = need_vec3(raw.get("pos"), f"pickups[{index}].pos")
+        material = need_str(raw.get("material"), f"pickups[{index}].material")
+        check_material(material, f"pickups[{index}].material")
+        if (math.floor(pos[0] / GRID), math.floor(pos[2] / GRID)) not in room_cells:
+            fail(f"pickup {pid} is not inside a room")
+        pickup_faces = []
+        for box in key_boxes:
+            add_box_faces(pickup_faces, box, material, keep_face=None, lattice=False)
+        builder = CmeshBuilder()
+        for face in pickup_faces:
+            uvs = [face_uv(corner, face["normal"]) for corner in face["corners"]]
+            neutral = (128, 128, 128, 255)
+            builder.add_quad(face["corners"], face["normal"], uvs, [neutral] * 4)
+        mesh_rel = f"{map_dir_rel}/pickup_{pid}.cmesh"
+        with open(os.path.join(staging_map_dir, os.path.basename(mesh_rel)), "wb") as handle:
+            handle.write(builder.bytes())
+        tint = baker.probe((pos[0], pos[1] + 0.04, pos[2]))
+        pickups_out.append({
+            "id": pid,
+            "label": label,
+            "parts": [{"texture": f"textures/{material}.png", "mesh": mesh_rel}],
+            "pos": [round_out(v) for v in pos],
+            "bounds_min": [-0.22, -0.01, -0.09],
+            "bounds_max": [0.23, 0.16, 0.09],
+            "tint": [round_out(c) for c in tint],
+        })
+
+    for door in door_meshes:
+        if door["required_item"] and door["required_item"] not in seen_pickups:
+            fail(f"door {door['id']} requires missing pickup {door['required_item']}")
+
+    # ---- one-shot environmental scare beats ----
+    raw_scares = level.get("scares", [])
+    if not isinstance(raw_scares, list):
+        fail("scares must be an array")
+    scares_out = []
+    seen_scares = set()
+    for index, raw in enumerate(raw_scares):
+        if not isinstance(raw, dict):
+            fail(f"scares[{index}] must be an object")
+        scare_id = need_identifier(raw.get("id"), f"scares[{index}].id")
+        if scare_id in seen_scares:
+            fail(f"duplicate scare id: {scare_id}")
+        required_item = raw.get("required_item", "")
+        after_scare = raw.get("after_scare", "")
+        sound = raw.get("sound", "scare_stinger")
+        if not isinstance(required_item, str):
+            fail(f"scares[{index}].required_item must be a string")
+        if required_item and required_item not in seen_pickups:
+            fail(f"scare {scare_id} requires missing pickup {required_item}")
+        if not isinstance(after_scare, str):
+            fail(f"scares[{index}].after_scare must be a string")
+        if after_scare and after_scare not in seen_scares:
+            fail(f"scare {scare_id} must depend on an earlier scare: {after_scare}")
+        seen_scares.add(scare_id)
+        if sound not in ("scare_stinger", "scare_monitor_pop", "scare_metal_rattle"):
+            fail(f"scares[{index}].sound is not a supported scare cue")
+        trigger_min = need_vec3(raw.get("trigger_min"), f"scares[{index}].trigger_min")
+        trigger_max = need_vec3(raw.get("trigger_max"), f"scares[{index}].trigger_max")
+        source_pos = need_vec3(raw.get("source_pos"), f"scares[{index}].source_pos")
+        if any(trigger_min[axis] >= trigger_max[axis] for axis in range(3)):
+            fail(f"scares[{index}] trigger bounds must have positive volume")
+        noise_radius = raw.get("noise_radius")
+        volume = raw.get("volume", 1.0)
+        duration_ticks = raw.get("duration_ticks", 96)
+        flicker_strength = raw.get("flicker_strength", 1.0)
+        if not is_num(noise_radius) or not (0.0 < noise_radius <= 100.0):
+            fail(f"scares[{index}].noise_radius must be in (0, 100]")
+        if not is_num(volume) or not (0.0 <= volume <= 1.0):
+            fail(f"scares[{index}].volume must be in 0..1")
+        if (not is_num(duration_ticks) or duration_ticks != int(duration_ticks) or
+                not (12 <= duration_ticks <= 600)):
+            fail(f"scares[{index}].duration_ticks must be an integer in 12..600")
+        if not is_num(flicker_strength) or not (0.0 <= flicker_strength <= 1.0):
+            fail(f"scares[{index}].flicker_strength must be in 0..1")
+        scares_out.append({
+            "id": scare_id,
+            "required_item": required_item,
+            "after_scare": after_scare,
+            "sound": sound,
+            "trigger_min": [round_out(v) for v in trigger_min],
+            "trigger_max": [round_out(v) for v in trigger_max],
+            "source_pos": [round_out(v) for v in source_pos],
+            "noise_radius": round_out(noise_radius),
+            "volume": round_out(volume),
+            "duration_ticks": int(duration_ticks),
+            "flicker_strength": round_out(flicker_strength),
         })
 
     # ---- views ----
@@ -794,14 +1159,16 @@ def main():
             fail(f"duplicate view name: {vname}")
         seen_views.add(vname)
         pos = need_vec3(raw.get("pos"), f"views[{index}].pos")
-        yaw = float(raw.get("yaw", 0.0))
-        pitch = float(raw.get("pitch", 0.0))
-        if not is_num(yaw) or not is_num(pitch):
+        raw_yaw = raw.get("yaw", 0.0)
+        raw_pitch = raw.get("pitch", 0.0)
+        if not is_num(raw_yaw) or not is_num(raw_pitch):
             fail(f"views[{index}] has an invalid angle")
+        yaw = float(raw_yaw)
+        pitch = float(raw_pitch)
         flashlight = need_bool(raw.get("flashlight", False), f"views[{index}].flashlight")
         ui = raw.get("ui", "none")
-        if ui not in ("none", "menu", "overlay"):
-            fail(f"views[{index}].ui must be none, menu or overlay")
+        if ui not in ("none", "menu", "overlay", "failed"):
+            fail(f"views[{index}].ui must be none, menu, overlay or failed")
         views_out.append({
             "name": vname,
             "pos": [round_out(v) for v in pos],
@@ -825,6 +1192,35 @@ def main():
             fail(f"strings[{key!r}] must be a string")
         strings_out[key] = value
 
+    enemy_out = None
+    raw_enemy = level.get("enemy")
+    if raw_enemy is not None:
+        if not isinstance(raw_enemy, dict):
+            fail("enemy must be an object")
+        spawn = raw_enemy.get("spawn")
+        if not isinstance(spawn, dict):
+            fail("enemy.spawn must be an object")
+        enemy_pos = need_vec3(spawn.get("pos"), "enemy.spawn.pos")
+        enemy_yaw = spawn.get("yaw_degrees", 0.0)
+        if not is_num(enemy_yaw):
+            fail("enemy.spawn.yaw_degrees must be a number")
+        raw_patrol = raw_enemy.get("patrol")
+        if not isinstance(raw_patrol, list) or not raw_patrol:
+            fail("enemy.patrol must be a non-empty array")
+        patrol_out = []
+        for index, point in enumerate(raw_patrol):
+            if not isinstance(point, dict):
+                fail(f"enemy.patrol[{index}] must be an object")
+            pos = point.get("pos")
+            if not isinstance(pos, list) or len(pos) != 2 or not all(is_num(v) for v in pos):
+                fail(f"enemy.patrol[{index}].pos must be [x, z]")
+            wait = point.get("wait", 0.0)
+            if not is_num(wait) or wait < 0.0:
+                fail(f"enemy.patrol[{index}].wait must be a non-negative number")
+            patrol_out.append({"pos": [round_out(v) for v in pos], "wait": round_out(wait)})
+        enemy_out = {"spawn": {"pos": [round_out(v) for v in enemy_pos],
+                               "yaw_degrees": round_out(enemy_yaw)}, "patrol": patrol_out}
+
     runtime_map = {
         "version": 1,
         "name": name,
@@ -839,6 +1235,8 @@ def main():
         "chunks": chunks_out,
         "colliders": colliders,
         "doors": doors_out,
+        "pickups": pickups_out,
+        "scares": scares_out,
         "lights": [
             {
                 "pos": [round_out(v) for v in pos],
@@ -850,11 +1248,14 @@ def main():
         ],
         "views": views_out,
         "strings": strings_out,
+        **({"enemy": enemy_out} if enemy_out is not None else {}),
     }
-    map_path = os.path.join(map_dir, "map.json")
-    with open(map_path, "w", encoding="utf-8", newline="\n") as handle:
+    staged_map_path = os.path.join(staging_map_dir, "map.json")
+    with open(staged_map_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(runtime_map, handle, indent=2)
         handle.write("\n")
+    replace_directory_transactionally(staging_map_dir, map_dir)
+    map_path = os.path.join(map_dir, "map.json")
     print(f"cooked {name}: {len(chunks_out)} chunks, {len(colliders)} colliders, "
           f"{len(doors_out)} doors, {len(faces)} static faces -> {map_path} ({baker.rays} shadow rays)")
 

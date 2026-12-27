@@ -1,10 +1,13 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "assets/gpu_scene.h"
 #include "assets/map.h"
 #include "core/camera.h"
+#include "game/enemy.h"
 #include "raylib.h"
 #include "rlgl.h"
 #include "ui/draw.h"
@@ -14,7 +17,7 @@ namespace sb {
 
 struct World;
 
-// Tunables for the look. Gate 1 uses fixed defaults; settings UI arrives later.
+// Tunables for the PSX look and the optional CRT post pass.
 struct RenderSettings {
     float fov_y_degrees = 70.0f;
     float vertex_snap_amount = 1.0f;
@@ -24,6 +27,8 @@ struct RenderSettings {
     float gamma = 1.0f;
     float quantize_amount = 1.0f;
     float vignette_amount = 0.0f;
+    float crt_amount = 0.30f;
+    float scare_flicker = 0.0f;
     bool post_enabled = true;
     bool four_three_mode = false;
     float flashlight_color[3] = {1.0f, 0.95f, 0.82f};
@@ -80,6 +85,8 @@ struct WorldRenderer {
     int post_loc_gamma = -1;
     int post_loc_quantize = -1;
     int post_loc_vignette = -1;
+    int post_loc_crt_amount = -1;
+    int post_loc_scare_flicker = -1;
 
     RenderTexture2D scene_target{};
     RenderTexture2D post_target{};
@@ -104,6 +111,7 @@ struct DebugRenderState {
     Vec3 player_pos{};  // interpolated feet position
     float player_half_extent = 0.3f;
     float player_height = 1.75f;
+    EnemyRenderState enemy{};
 };
 
 // UI state for one frame. Menu draws into the internal target after post;
@@ -111,14 +119,17 @@ struct DebugRenderState {
 struct UiFrame {
     const MenuState* menu = nullptr;
     const Settings* settings = nullptr;
+    HudInfo hud{};
     OverlayInfo overlay{};
+    FailedInfo failed{};
 };
 
 // Draws one complete frame. If `screenshot_path` is not null the finished
 // window image is saved as a PNG before the buffers swap. Returns false and
 // fills `error` if rendering or saving the screenshot failed.
 bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
-                   const RenderSettings& settings, const Vec3* door_positions, const DebugRenderState& debug,
-                   const UiFrame& ui, const char* screenshot_path, FrameStats& stats, std::string& error);
+                   const RenderSettings& settings, const Vec3* door_positions,
+                   const std::vector<uint8_t>* pickup_taken, const DebugRenderState& debug, const UiFrame& ui,
+                   const char* screenshot_path, FrameStats& stats, std::string& error);
 
 }  // namespace sb

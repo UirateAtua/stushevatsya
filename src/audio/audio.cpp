@@ -1,4 +1,5 @@
 #include "audio/audio.h"
+#include "world/world.h"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +118,11 @@ bool load_content(AudioEngine& audio, const std::string& assets_root, const Runt
         {SoundBankId::DoorClunk, "door_clunk.wav"},
         {SoundBankId::Footstep, "footstep.wav"},
         {SoundBankId::UiClick, "ui_click.wav"},
+        {SoundBankId::EnemyStep, "enemy_step.wav"},
+        {SoundBankId::Caught, "caught.wav"},
+        {SoundBankId::ScareStinger, "scare_stinger.wav"},
+        {SoundBankId::ScareMonitorPop, "scare_monitor_pop.wav"},
+        {SoundBankId::ScareMetalRattle, "scare_metal_rattle.wav"},
     };
     for (const BankFile& file : files) {
         if (!load_bank(audio_root + file.file, audio.banks[bank_index(file.id)], error)) {
@@ -133,6 +139,11 @@ float cue_gain(SoundBankId id) {
         case SoundBankId::DoorClunk: return 0.90f;
         case SoundBankId::Footstep: return 0.65f;
         case SoundBankId::UiClick: return 0.70f;
+        case SoundBankId::EnemyStep: return 0.75f;
+        case SoundBankId::Caught: return 0.95f;
+        case SoundBankId::ScareStinger: return 0.92f;
+        case SoundBankId::ScareMonitorPop: return 0.88f;
+        case SoundBankId::ScareMetalRattle: return 0.90f;
         case SoundBankId::Count: break;
     }
     return 0.0f;
@@ -144,11 +155,16 @@ bool cue_bank(SoundCue cue, SoundBankId& out) {
         case SoundCue::DoorClunk: out = SoundBankId::DoorClunk; return true;
         case SoundCue::Footstep: out = SoundBankId::Footstep; return true;
         case SoundCue::UiClick: out = SoundBankId::UiClick; return true;
+        case SoundCue::EnemyStep: out = SoundBankId::EnemyStep; return true;
+        case SoundCue::Caught: out = SoundBankId::Caught; return true;
+        case SoundCue::ScareStinger: out = SoundBankId::ScareStinger; return true;
+        case SoundCue::ScareMonitorPop: out = SoundBankId::ScareMonitorPop; return true;
+        case SoundCue::ScareMetalRattle: out = SoundBankId::ScareMetalRattle; return true;
     }
     return false;
 }
 
-void play_cue(AudioEngine& audio, SoundBankId id, float volume, float pan) {
+void play_cue(AudioEngine& audio, SoundBankId id, float volume, float pan, float muffle) {
     if (!(volume > 0.0f)) return;
     SoundBank& bank = audio.banks[bank_index(id)];
     int voice = bank.next_voice;
@@ -163,11 +179,12 @@ void play_cue(AudioEngine& audio, SoundBankId id, float volume, float pan) {
     Sound& sound = bank.voices[voice];
     SetSoundVolume(sound, std::clamp(volume, 0.0f, 1.0f));
     SetSoundPan(sound, std::clamp(pan, -1.0f, 1.0f));
+    SetSoundPitch(sound, 1.0f - 0.22f * std::clamp(muffle, 0.0f, 1.0f));
     PlaySound(sound);
 }
 
 void consume_events(AudioEngine& audio, const Settings& settings, const SoundEventQueue& queue, uint32_t& next_sequence,
-                    Vec3 listener_pos, float listener_yaw, float master) {
+                    const World& world, Vec3 listener_pos, float listener_yaw, float master) {
     const uint32_t oldest = sound_oldest_sequence(queue);
     if (next_sequence < oldest) next_sequence = oldest;
     while (next_sequence < queue.written) {
@@ -178,13 +195,17 @@ void consume_events(AudioEngine& audio, const Settings& settings, const SoundEve
         float volume = event->volume;
         float pan = 0.0f;
         if (event->spatial) {
-            const SoundSpatial spatial = sound_spatialize(listener_pos, listener_yaw, event->pos);
+            const Vec3 source{event->pos[0], event->pos[1], event->pos[2]};
+            const float transmission = world_sound_transmission(world, listener_pos, source);
+            const SoundSpatial spatial = sound_spatialize(listener_pos, listener_yaw, event->pos, transmission);
             if (!(spatial.gain > 0.0f)) continue;
             volume *= spatial.gain;
             pan = spatial.pan;
+            if (master > 0.0f) play_cue(audio, id, master * volume * cue_gain(id), pan, spatial.muffle);
+            continue;
         }
         if (master <= 0.0f) continue;
-        play_cue(audio, id, master * volume * cue_gain(id), pan);
+        play_cue(audio, id, master * volume * cue_gain(id), pan, 0.0f);
     }
     (void)settings;
 }
@@ -239,7 +260,7 @@ bool audio_refresh(AudioEngine& audio, const std::string& assets_root, const Run
 }
 
 void audio_update(AudioEngine& audio, const Settings& settings, const SoundEventQueue& game_sounds,
-                  const SoundEventQueue& ui_sounds, Vec3 listener_pos, float listener_yaw_degrees) {
+                  const SoundEventQueue& ui_sounds, const World& world, Vec3 listener_pos, float listener_yaw_degrees) {
     if (!audio.active) return;
     const float master = settings.muted ? 0.0f : std::clamp(settings.master_volume, 0.0f, 1.0f);
 
@@ -250,15 +271,18 @@ void audio_update(AudioEngine& audio, const Settings& settings, const SoundEvent
     }
     for (int i = 0; i < audio.buzz_count; ++i) {
         if (!IsMusicValid(audio.buzz[i])) continue;
-        const SoundSpatial spatial = sound_spatialize(listener_pos, listener_yaw_degrees, audio.buzz_pos[i]);
+        const Vec3 source{audio.buzz_pos[i][0], audio.buzz_pos[i][1], audio.buzz_pos[i][2]};
+        const float transmission = world_sound_transmission(world, listener_pos, source);
+        const SoundSpatial spatial = sound_spatialize(listener_pos, listener_yaw_degrees, audio.buzz_pos[i], transmission);
         SetMusicVolume(audio.buzz[i], master * 0.42f * spatial.gain);
         SetMusicPan(audio.buzz[i], spatial.pan);
+        SetMusicPitch(audio.buzz[i], 1.0f - 0.18f * spatial.muffle);
         UpdateMusicStream(audio.buzz[i]);
     }
 
-    consume_events(audio, settings, game_sounds, audio.next_game_sequence, listener_pos, listener_yaw_degrees,
+    consume_events(audio, settings, game_sounds, audio.next_game_sequence, world, listener_pos, listener_yaw_degrees,
                    master);
-    consume_events(audio, settings, ui_sounds, audio.next_ui_sequence, listener_pos, listener_yaw_degrees, master);
+    consume_events(audio, settings, ui_sounds, audio.next_ui_sequence, world, listener_pos, listener_yaw_degrees, master);
 }
 
 }  // namespace sb

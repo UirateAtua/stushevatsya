@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "assets/map.h"
 #include "core/camera.h"
 #include "core/math.h"
 #include "core/rng.h"
+#include "game/enemy.h"
 #include "game/input.h"
 #include "game/sound.h"
 #include "world/world.h"
@@ -24,6 +26,7 @@ struct PlayerConfig {
 
 struct GameConfig {
     PlayerConfig player;
+    EnemyConfig enemy;
     float look_degrees_per_pixel = 0.12f;
     float interact_reach = 2.0f;
     bool invert_y = false;
@@ -43,16 +46,50 @@ struct PlayerState {
     float prev_bob_weight = 0.0f;
 };
 
+enum class InteractionKind {
+    None,
+    Pickup,
+    DoorOpen,
+    DoorClose,
+    DoorLocked,
+};
+
+struct InteractionTarget {
+    InteractionKind kind = InteractionKind::None;
+    int index = -1;  // pickup or door index, depending on kind
+    float distance = 0.0f;
+};
+
+enum class GameMessage {
+    None,
+    KeyAcquired,
+    DoorLocked,
+    DoorUnlocked,
+};
+
 struct GameState {
     RuntimeMap map;
     World world;
     PlayerState player;
+    EnemyState enemy;
     Rng rng;
+    uint64_t seed = 1;
     int tick_count = 0;
     int reload_count = 0;
+    int fail_count = 0;
+    bool failed = false;
     bool noclip = false;
+    std::vector<uint8_t> pickup_taken;
+    std::vector<uint8_t> scare_triggered;
+    int active_scare = -1;
+    int scare_elapsed_ticks = 0;
+    std::vector<std::string> inventory;
+    GameMessage message = GameMessage::None;
+    int message_ticks = 0;
     SoundEventQueue sounds;
     float step_distance = 0.0f;
+    NoiseLog noise_log;
+    uint32_t noise_cursor = 0;
     std::vector<uint8_t> door_target_before;
     std::vector<float> door_progress_before;
 };
@@ -61,14 +98,26 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
                 std::string& error);
 
 // Rebuilds the world from `map`. Keeps the player position if it is still free
-// (otherwise uses spawn), preserves look and flashlight, resets doors closed.
+// (otherwise uses spawn), preserves look and flashlight, resets doors closed
+// and the enemy to its spawn, and clears the noise log.
 bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& config, std::string& error);
+
+// Resets the current map to a fresh run after failure: spawn position and yaw,
+// closed doors, enemy spawn, cleared noise log and re-seeded gameplay RNG.
+bool game_retry(GameState& game, const GameConfig& config, std::string& error);
 
 // Mouse look is applied every rendered frame, not per simulation tick.
 void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const GameConfig& config);
 
-// Runs one fixed 60 Hz simulation tick.
+// Runs one fixed 60 Hz simulation tick. While `failed` only `input.retry` has
+// an effect and resets the run.
 void game_tick(GameState& game, const PlayerInput& input, const GameConfig& config);
+
+// Current nearest usable target along the player's view ray. Static geometry
+// and closed doors occlude pickups, matching the ordinary interaction ray.
+InteractionTarget game_interaction_target(const GameState& game, const GameConfig& config);
+bool game_has_item(const GameState& game, const std::string& item_id);
+const char* game_message_key(GameMessage message);
 
 // Debug noclip toggle. Leaving noclip drops the player back to the floor.
 void game_set_noclip(GameState& game, bool enabled);
@@ -76,5 +125,6 @@ void game_set_noclip(GameState& game, bool enabled);
 Vec3 game_player_render_position(const GameState& game, float alpha);
 FrameCamera game_camera(const GameState& game, const GameConfig& config, float alpha);
 void game_door_render_positions(const GameState& game, float alpha, Vec3* out_positions);
+float game_scare_flicker(const GameState& game);
 
 }  // namespace sb

@@ -9,6 +9,8 @@ uniform float brightness;
 uniform float gamma;
 uniform float quantizeAmount;
 uniform float vignetteAmount;
+uniform float crtAmount;
+uniform float scareFlicker;
 
 const float bayer[16] = float[16](
     0.0, 8.0, 2.0, 10.0,
@@ -18,7 +20,19 @@ const float bayer[16] = float[16](
 );
 
 void main() {
-    vec3 c = texture(texture0, fragTexCoord).rgb;
+    float crt = clamp(crtAmount, 0.0, 1.0);
+    vec2 sampleUv = fragTexCoord;
+    vec2 centered = fragTexCoord * 2.0 - 1.0;
+    float radiusSquared = dot(centered, centered);
+
+    // Mild barrel curvature, scaled in internal pixels rather than window pixels.
+    sampleUv += centered * (0.006 * crt * radiusSquared);
+    vec2 chromaOffset = vec2(0.65 * crt / max(resolution.x, 1.0), 0.0) * centered.x;
+    vec3 c = vec3(
+        texture(texture0, sampleUv + chromaOffset).r,
+        texture(texture0, sampleUv).g,
+        texture(texture0, sampleUv - chromaOffset).b
+    );
     c = max(c, vec3(0.0)) * brightness;
     c = pow(c, vec3(1.0 / max(gamma, 0.01)));
 
@@ -30,9 +44,38 @@ void main() {
     vec3 outColor = mix(clamped, q, clamp(quantizeAmount, 0.0, 1.0));
 
     if (vignetteAmount > 0.0) {
-        vec2 centered = fragTexCoord * 2.0 - 1.0;
-        float shade = clamp(1.0 - vignetteAmount * dot(centered, centered) * 0.35, 0.0, 1.0);
+        float shade = clamp(1.0 - vignetteAmount * radiusSquared * 0.35, 0.0, 1.0);
         outColor *= shade;
+    }
+
+    if (crt > 0.0) {
+        // Alternating scan rows are intentionally weak at the default setting.
+        float scanRow = mod(floor(gl_FragCoord.y), 2.0);
+        float scanGain = 1.0 - 0.075 * crt * scanRow;
+
+        // A restrained RGB phosphor grille: one subpixel phase per internal pixel.
+        float stripe = mod(floor(gl_FragCoord.x), 3.0);
+        vec3 phosphor = vec3(1.0);
+        if (stripe < 1.0) {
+            phosphor = vec3(1.0, 1.0 - 0.05 * crt, 1.0 - 0.05 * crt);
+        } else if (stripe < 2.0) {
+            phosphor = vec3(1.0 - 0.05 * crt, 1.0, 1.0 - 0.05 * crt);
+        } else {
+            phosphor = vec3(1.0 - 0.05 * crt, 1.0 - 0.05 * crt, 1.0);
+        }
+
+        float edgeDistance = min(min(sampleUv.x, 1.0 - sampleUv.x),
+                                 min(sampleUv.y, 1.0 - sampleUv.y));
+        float screenMask = smoothstep(0.0, 0.012, edgeDistance);
+        outColor *= scanGain * mix(vec3(1.0), phosphor, crt) * mix(1.0, screenMask, crt);
+    }
+
+    float scare = clamp(scareFlicker, 0.0, 1.0);
+    if (scare > 0.0) {
+        float edge = radiusSquared;
+        float blackout = 1.0 - 0.48 * scare;
+        float tunnel = clamp(1.0 - edge * 0.22 * scare, 0.72, 1.0);
+        outColor *= blackout * tunnel;
     }
 
     finalColor = vec4(outColor, 1.0);

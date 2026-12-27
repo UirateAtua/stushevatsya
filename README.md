@@ -3,10 +3,15 @@
 A small first-person horror game in a PSX / early-3D style, for Windows and Linux.
 C++17 and raylib 6.2. The title is temporary.
 
-**Status:** Gate 3 (sandbox). One ~20 x 20 m cooked level (`relay`) with intake,
-treatment and storage rooms off an L-shaped hall, three sliding doors, props,
-lights, synthesized audio, a startup main menu and pause/settings menu with saved
-settings, fullscreen by default, head bob, 4:3 mode, and F1/F2/F3/F4/F5 debug
+**Status:** M2 enemy/noise/fail gameplay, M3 inventory/key puzzle, M4 enemy-AI polish
+and versioned single-slot save/load, and the M5 content/art pipeline are implemented.
+M5 includes three ordered environmental scares, room-specific props/materials, a
+Blender-to-cooker static-mesh interchange workflow and the configurable CRT post pass.
+The GitHub Actions workflow defines Windows and Linux release artifacts with cooked
+assets and shaders. Gamepad support is deferred. One ~20 x 20 m cooked level (`relay`)
+has intake, treatment and storage rooms off an L-shaped hall, three sliding doors,
+props, lights, synthesized audio, a startup main menu and pause/settings menu with
+saved settings, fullscreen by default, head bob, 4:3 mode, and F1/F2/F3/F4/F5 debug
 controls.
 
 ## Get a build without installing anything
@@ -53,14 +58,16 @@ python3 tools/check_assets.py --assets assets \
   --require-view mixed_light --require-view joints \
   --require-view intake --require-view treatment \
   --require-view storage --require-view hall \
-  --require-view menu --require-view overlay
+  --require-view menu --require-view overlay --require-view failed
 ```
 `cook` generates `assets/textures/*.png` with `tools/gen_textures.py`, synthesizes
 `assets/audio/*.wav` with `tools/gen_audio.py`, and cooks every `levels_src/*.json`
-into `assets/maps/<name>/map.json` plus `.cmesh` files. The checker verifies every
-referenced texture/mesh path component by component with exact case, 64x64 PNG
-textures, all six runtime WAVs as 16-bit mono PCM, unique view names and required
-views. It and `tools/check_views.py` both have `--self-test` runs in `ctest`.
+into `assets/maps/<name>/map.json` plus `.cmesh` files. Before cooking, the Blender
+source checker validates every referenced `.sbmesh.json` file, object name, triangle,
+normal, UV and project-relative path. The cooked-asset checker verifies every chunk,
+door and pickup texture/mesh path component by component with exact case, 64x64 PNG
+textures, all eleven runtime WAVs as 16-bit mono PCM, unique view names and required
+views. These checkers and `tools/check_views.py` have self-tests in `ctest`.
 Cooked output is ignored by git; never hand-edit it.
 
 ## Options
@@ -80,43 +87,69 @@ Cooked output is ignored by git; never hand-edit it.
 ```
 
 ## Controls and settings
-The game starts at the title menu (Start Game, Settings, Controls, Quit to desktop)
-with the mouse free; Esc does not dismiss it. Starting the game captures the mouse.
-Mouse looks, `W/A/S/D` moves, `Shift` moves faster, `E` interacts (opens/closes a
-door under the crosshair within 2 m), `F` or right mouse toggles the flashlight, and
+The game starts at the title menu (Start Game, Continue when a valid save exists,
+Settings, Controls, Quit to desktop) with the mouse free; Esc does not dismiss it. Starting the game captures the mouse.
+Mouse looks, `W/A/S/D` moves, `Shift` moves faster, `E` interacts with the nearest
+visible pickup or door under the crosshair within 2 m, `F` or right mouse toggles
+the flashlight, and
 `Esc` pauses and releases the mouse. With the menu open, `W/S` or arrows move, `A/D`
 or arrows change values, `Enter`/`Space` confirms, and `Esc` goes back or resumes play.
 
-The pause menu has Resume, Settings, Controls and Quit to desktop; Start Game replaces
-Resume on the title menu. Settings cover master volume, mute, mouse sensitivity, invert
-Y, FOV, brightness, fullscreen/windowed (fullscreen by default), VSync, head bob/
-flashlight sway, vertex snap amount and 4:3 mode. Changes apply immediately and are
-saved atomically (temporary file plus replace) as versioned JSON in
+The pause menu has Resume, Save Game, Load Game, Settings, Controls and Quit to
+desktop. Save Game writes the current session to a single versioned slot; Load Game
+restores it and returns to play. The title menu offers Continue when a valid save slot
+exists; Start Game begins a fresh run. Settings cover master volume, mute, mouse
+sensitivity, invert Y, FOV, brightness, CRT effect amount, fullscreen/windowed
+(fullscreen by default), VSync, head bob/flashlight sway, vertex snap amount and 4:3
+mode. Changes apply immediately and are saved atomically (temporary file plus replace)
+as versioned JSON in
 `%APPDATA%\SignalBelow\settings.json` on Windows, or
 `$XDG_DATA_HOME/signalbelow/settings.json` (else
-`~/.local/share/signalbelow/settings.json`) on Linux. A missing file uses defaults; a
-corrupt or unknown-version file warns and falls back to defaults.
+`~/.local/share/signalbelow/settings.json`) on Linux. Missing files use defaults;
+version-1 settings are migrated with the default CRT amount; corrupt or unknown-version
+files warn and fall back to defaults.
 
 Debug keys: `F1` toggles the overlay (FPS, frame ms, tick, draw calls, visible
-triangles, loaded meshes/textures, player position, map, noclip, post settings);
+triangles, loaded meshes/textures, player position, map, noclip, post settings including
+CRT amount);
 `F2` toggles static/door/player collider boxes; `F3` toggles noclip (`Space`/`Ctrl` or
 `C` for vertical movement); `F4` cycles post presets (default, clean snap, affine warp,
 raw); `F5` reloads the cooked map, GPU assets and audio, keeping the player position if
-it is still free (else spawn). 4:3 mode renders at 320x240 and integer-scales with
-pillarbox bars.
+it is still free (else spawn). When caught, the simulation freezes on a fail screen;
+press `R` or `Enter` to retry from spawn with closed doors, an empty inventory and a
+reset enemy. The M3 storage key is collected with `E` in the intake room; it appears
+in the inventory HUD and unlocks the storage door without being consumed. Map reload
+also resets pickups and inventory. 4:3 mode renders at 320x240 and integer-scales
+with pillarbox bars.
+
+Save games are stored atomically as versioned JSON at `%APPDATA%\SignalBelow\save.json`
+on Windows, or `$XDG_DATA_HOME/signalbelow/save.json` (else
+`~/.local/share/signalbelow/save.json`) on Linux. A save is tied to the current map's
+collision/door/pickup/enemy/scare topology; loading against changed authored content is
+rejected without disturbing the current run. The expanded M5 scare sequence changes
+that signature, so saves made before this update are intentionally rejected; start a
+new run. Saves restore the player, doors, pickups/inventory, one-shot scare flags and
+active pulse phase, enemy AI memory and path,
+deterministic RNG, and pending noise history. The game refuses to
+save while caught or in debug noclip. There is one save slot; Save Game overwrites it.
 
 ## Audio
 `tools/gen_audio.py` writes deterministic 16-bit mono WAVs: an 8 s seamless ambient
 drone loop, a 2 s seamless fluorescent buzz loop placed at up to four cold-blue lamps,
-and one-shots for door slide, door clunk, footsteps and UI clicks. Master volume and
-mute apply to everything; point sounds use distance attenuation (20 m range) and stereo
-pan. `--noaudio` and `--headless` never open an audio device; if no device can be opened
+and one-shots for door slide, door clunk, footsteps, UI clicks, heavy enemy steps, a
+catch sting, the M5 pipe-crash stinger, a metal locker rattle and a treatment-room
+monitor pop. All eleven runtime WAVs are checked as 16-bit mono PCM. Master volume and mute apply to everything; point sounds use distance
+attenuation (20 m range), stereo pan and wall/door occlusion (reduced gain and pitch). `--noaudio` and `--headless` never open an audio device; if no device can be opened
 the game warns and continues silently.
 
 ## Headless smoke test
 `--smoke-test` runs scripted input with no window, GL or audio and exits 0 or 1. It walks
 into a wall, is stopped by the closed door, opens it with `E`, walks through, tries to
-close it while standing in the doorway, toggles the flashlight and reloads the map.
+close it while standing in the doorway, toggles the flashlight and reloads the map. It
+then exercises the cooked M3 puzzle: locked-door rejection, key pickup, keyed unlock,
+and inventory/pickup reset on reload and retry. Finally it enters the three authored M5
+scare triggers in sequence, verifies the spatial sound/noise event for each, checks that
+the first reaches the enemy investigation system, and rejects duplicate firing.
 ```
 ./build/linux-debug/bin/signal_below --headless --smoke-test 600 \
   --map assets/maps/relay/map.json --stats
@@ -129,12 +162,12 @@ removing `wall_0` from a temporary copy of the cooked map; that run must exit no
 cooking). On Windows use `build\windows-x64\bin\Release\signal_below.exe`.
 
 ## Views and render check (Linux, needs xvfb, libgl1-mesa-dri and Python 3.10+)
-The map defines ten views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
-`intake`, `treatment`, `storage`, `hall`, `menu` and `overlay`.
+The map defines eleven views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
+`intake`, `treatment`, `storage`, `hall`, `menu`, `overlay` and `failed`.
 ```
 cmake --build --preset linux-debug --target cook
 mkdir -p out
-for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay; do
+for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay failed; do
   LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
     xvfb-run -a -s "-screen 0 1280x720x24" \
     ./build/linux-debug/bin/signal_below --view "$view" --noaudio \
@@ -143,7 +176,7 @@ for view in lit_doorway lit_doorway_off mixed_light joints intake treatment stor
 done
 python3 tools/check_views.py out/lit_doorway.png out/lit_doorway_off.png \
   out/mixed_light.png out/joints.png out/intake.png out/treatment.png \
-  out/storage.png out/hall.png out/menu.png out/overlay.png \
+  out/storage.png out/hall.png out/menu.png out/overlay.png out/failed.png \
   --pair out/lit_doorway.png out/lit_doorway_off.png
 python3 tools/check_views.py --self-test
 python3 tools/check_assets.py --self-test
@@ -156,3 +189,118 @@ settings file with `"four_three_mode": true` under a temporary XDG data director
 - Design and milestones: [docs/SPEC.md](docs/SPEC.md)
 - Rules for coding agents: [AGENTS.md](AGENTS.md)
 - Implementation choices: [DECISIONS.md](DECISIONS.md)
+
+## M2 enemy graybox
+
+The relay level now includes one patrol route. Player footsteps (walking/sprinting),
+flashlight toggles and door movement/clunks enter a deterministic noise log; the enemy
+uses wall-muffled hearing, line-of-sight detection, A* patrol/investigate/search/chase,
+and opens nearby sliding doors. Enemy movement and the fail/retry state live in
+`game_core` and do not depend on raylib. The graybox is intentionally an untextured
+gray body; its visibility, approach speed and audio mix still need a hands-on tension
+review. `--view failed` captures the fail-screen UI.
+
+## M4 enemy AI improvements
+
+The current AI pass improves how the enemy interprets and remembers information rather
+than adding another control scheme. Sprinting and door clunks carry more hearing weight
+than ordinary footsteps and flashlight clicks. A recent strong sound resists weaker
+noise distractions, and fresh visual contact takes priority over sound while the enemy
+is chasing. When sight is lost, the enemy follows its last known position before
+investigating newer sounds. Search points are selected from reachable navigation cells,
+scored for coverage, and kept apart from points already visited during that search.
+The search timer includes its listening pauses. These decisions and timings remain
+inside deterministic `game_core`; the same run seed produces the same search choices.
+
+Gamepad support is deferred and is not on the current roadmap. Versioned Save/Load
+is implemented as a single atomic slot. The GitHub Actions workflow already defines
+Windows and Linux release artifacts; use a successful CI run to obtain those packages.
+
+## M5 pacing, scares and environmental art
+
+The relay now authors three one-shot scare beats in `levels_src/relay.json`. All are
+locked behind the storage key and each later beat names the previous beat in
+`after_scare`, so their sequence is controlled by player progression through the space
+rather than an uninterruptible wall-clock timer:
+
+1. `storage_pipe_crash`: a heavy pipe crash from inside storage, with a strong enemy-
+   attracting noise and a full-strength 60-tick visual pulse.
+2. `storage_locker_latch`: a closer metallic locker rattle, gated by the pipe crash,
+   with a 72-tick reduced-strength pulse.
+3. `treatment_monitor_pop`: an electrical monitor pop in treatment, gated by the locker
+   latch, with an 84-tick medium-strength pulse.
+
+Each scare has authored trigger bounds, source position, sound cue, volume, hearing
+radius, duration and flicker strength. The same source position drives spatial audio and
+the AI noise event. The enemy uses its existing hearing/line-of-sight rules; scares do
+not directly force an AI state. One-shot flags and the active pulse phase are persisted
+in the save, while the map compatibility signature covers the sequence dependencies
+and presentation parameters. A changed scare sequence invalidates an old save rather
+than restoring mismatched indices.
+
+The relay art pass adds room-specific enamel, warning-yellow, sterile-linen, rubber and
+monitor-glass textures, plus signs, cabinet labels, warning markings, bed details and
+wall panels. Three low-poly treatment-room meshes (medical trolley, IV stand and wall
+monitor) are authored through the Blender interchange pipeline and merged into the
+normal cooked static scene. The two floor props use conservative AABB colliders; the
+wall monitor is non-colliding. All runtime rendering continues to use the project's
+existing material/mesh path.
+
+### Blender asset workflow
+
+Blender is an authoring tool only; it is not required to build or run the game. The
+versioned `SBMESH` JSON interchange stores triangulated geometry, per-face material
+names, normals and UVs in game Y-up coordinates. The level JSON supplies each object's
+world position and right-angle yaw. `cook_level.py` resolves materials through the
+regular generated texture catalog, merges the triangles into chunk `.cmesh` files and
+creates optional static AABB colliders. The runtime has no Blender dependency.
+
+Generate the relay prop scene and export its objects with Blender 3.6+ or 4.x:
+
+```sh
+blender --background --python tools/blender/build_relay_props.py -- \
+  --output level_assets/blender/relay_props.sbmesh.json
+python3 tools/check_blender_assets.py --project-root .
+cmake --build --preset linux-release --target cook
+```
+
+The builder also saves `level_assets/blender/relay_props.blend`. After editing that
+scene, re-export the selected mesh objects with:
+
+```sh
+blender --background level_assets/blender/relay_props.blend \
+  --python tools/blender/export_sbmesh.py -- \
+  --output level_assets/blender/relay_props.sbmesh.json
+```
+
+The standard-library-only checker and CMake cook target validate source references on
+all platforms. The Blender executable is needed only to regenerate or edit `.blend` and
+`.sbmesh.json` source assets.
+
+## M5 CRT post-processing
+
+The post pass now offers an adjustable CRT treatment at internal resolution. The
+default is intentionally restrained: mild barrel curvature, edge-only chromatic
+separation, alternating scanline attenuation and a low-contrast RGB phosphor grille.
+It does not add bloom, temporal blur or a second full-resolution pass. Use
+**Settings → CRT effect** to adjust the amount from `0.00` (off) to `1.00` (strong).
+The setting is saved with the other display options. Settings schema v2 reads older
+v1 files and assigns the default CRT amount, then writes schema v2 on the next save.
+The post filter affects the world image; HUD, menu and debug overlay retain their
+existing crisp draw order.
+
+## M3 minimal inventory and key puzzle
+
+The relay level contains one physical storage key on the intake-room table. Aim at
+it from within 2 m and press `E` to collect it; the key mesh disappears and the
+inventory HUD changes from `EMPTY` to `STORAGE KEY`. The storage door displays a
+locked prompt and cannot open until the key is owned. Once acquired, the key remains
+in the inventory when the door is opened or closed. The interaction ray respects
+world geometry, so walls and closed doors block pickups. Retrying after a catch or
+reloading the map resets both the key pickup and inventory.
+
+The item and door requirement are authored in `levels_src/relay.json`. The cooker
+writes the key's separate `.cmesh` and runtime interaction bounds; do not hand-edit
+cooked output. `game_core` owns item pickup, inventory, door gating, and reset
+behavior without raylib. The HUD and pickup mesh visibility are renderer-side views
+of this state.

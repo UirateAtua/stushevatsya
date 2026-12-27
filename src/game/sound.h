@@ -13,6 +13,11 @@ enum class SoundCue : uint8_t {
     DoorSlide,
     DoorClunk,
     UiClick,
+    EnemyStep,
+    Caught,
+    ScareStinger,
+    ScareMonitorPop,
+    ScareMetalRattle,
 };
 
 struct SoundEvent {
@@ -36,13 +41,18 @@ void sound_push(SoundEventQueue& queue, const SoundEvent& event);
 const SoundEvent* sound_event_at(const SoundEventQueue& queue, uint32_t sequence);
 uint32_t sound_oldest_sequence(const SoundEventQueue& queue);
 
-// Distance attenuation and stereo pan for a point sound relative to the
-// listener. Pan is -1 (left) .. +1 (right); `gain` is 0 beyond the 20 m range.
+// Distance attenuation, stereo pan and occlusion muffle for a point sound
+// relative to the listener. Pan is -1 (left) .. +1 (right); `gain` is 0 beyond
+// the 20 m range. `transmission` is the wall/door line-of-sight factor
+// (1 = clear, lower = more walls); it attenuates gain and raises `muffle` so
+// the audio layer can lower pitch and soften walled-off sounds.
 struct SoundSpatial {
     float gain = 0.0f;
     float pan = 0.0f;
+    float muffle = 0.0f;
 };
 
-SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, const float source_pos[3]);
+SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, const float source_pos[3],
+                              float transmission = 1.0f);
 
 }  // namespace sb

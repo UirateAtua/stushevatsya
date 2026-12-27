@@ -256,6 +256,89 @@ def make_grime():
     return rows
 
 
+def make_faded_enamel():
+    n = Noise(81)
+    fine = Noise(82)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            broad = n.fbm(x, y, (0.65, 0.35), (4, 8))
+            grit = fine.sample(x, y, 32) - 0.5
+            edge = min(x % 16, 16 - (x % 16), y % 16, 16 - (y % 16))
+            wear = max(0.0, 0.52 - broad) * 55.0
+            chips = 1.0 if n.sample(x, y, 32) > 0.91 else 0.0
+            value = (93.0 + (broad - 0.5) * 24.0 + grit * 9.0 - wear - chips * 24.0)
+            if edge <= 1:
+                value -= 4.0
+            row.append((value * 0.92, value * 1.08, value * 0.98))
+        rows.append(row)
+    return rows
+
+
+def make_warning_yellow():
+    n = Noise(91)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            stripe = ((x + y // 2) // 10) % 2 == 0
+            grain = (n.fbm(x, y, (0.6, 0.4), (8, 16)) - 0.5) * 18.0
+            if stripe:
+                base = 104.0 + grain
+                row.append((base, base * 0.78, base * 0.30))
+            else:
+                base = 24.0 + grain * 0.35
+                row.append((base, base * 0.95, base * 0.82))
+        rows.append(row)
+    return rows
+
+
+def make_sterile_linen():
+    n = Noise(101)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            weave = 3.5 * math.sin(2.0 * math.pi * x / 3.0) + 2.5 * math.sin(2.0 * math.pi * y / 4.0)
+            mottle = (n.fbm(x, y, (0.55, 0.3, 0.15), (4, 8, 16)) - 0.5) * 20.0
+            stain = max(0.0, n.fbm(x, y, (0.7, 0.3), (4, 8)) - 0.61) * 38.0
+            value = 81.0 + weave + mottle - stain
+            row.append((value * 0.88, value * 0.94, value * 0.82))
+        rows.append(row)
+    return rows
+
+
+def make_rubber():
+    n = Noise(111)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            rib = 5.0 if y % 8 in (0, 1) else -2.0
+            grit = (n.sample(x, y, 32) - 0.5) * 11.0
+            broad = (n.fbm(x, y, (0.6, 0.4), (4, 8)) - 0.5) * 12.0
+            value = 29.0 + rib + grit + broad
+            row.append((value * 0.88, value * 0.94, value))
+        rows.append(row)
+    return rows
+
+
+def make_monitor_glass():
+    n = Noise(121)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            scan = 3.0 if y % 4 == 0 else 0.0
+            speck = (n.sample(x, y, 32) - 0.5) * 4.0
+            glow = 4.0 * math.exp(-((y - 28.0) / 18.0) ** 2)
+            row.append((9.0 + speck + scan, 23.0 + speck + scan + glow,
+                        25.0 + speck + scan + glow))
+        rows.append(row)
+    return rows
+
+
 TEXTURES = {
     "stained_concrete": make_stained_concrete,
     "dirty_tile": make_dirty_tile,
@@ -264,6 +347,11 @@ TEXTURES = {
     "dark_wood": make_dark_wood,
     "ceiling_panel": make_ceiling_panel,
     "grime": make_grime,
+    "faded_enamel": make_faded_enamel,
+    "warning_yellow": make_warning_yellow,
+    "sterile_linen": make_sterile_linen,
+    "rubber": make_rubber,
+    "monitor_glass": make_monitor_glass,
 }
 
 

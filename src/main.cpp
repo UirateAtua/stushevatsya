@@ -16,6 +16,7 @@
 #include "game/game.h"
 #include "game/input.h"
 #include "game/settings.h"
+#include "game/save_game.h"
 #include "game/smoke.h"
 #include "platform/input.h"
 #include "platform/paths.h"
@@ -154,6 +155,7 @@ sb::RenderSettings render_settings_for_preset(const sb::Settings& settings, int 
     sb::RenderSettings render;
     render.fov_y_degrees = settings.fov_degrees;
     render.brightness = settings.brightness;
+    render.crt_amount = settings.crt_amount;
     render.vertex_snap_amount = settings.vertex_snap_amount;
     render.four_three_mode = settings.four_three_mode;
     switch (preset) {
@@ -207,6 +209,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         }
     };
 
+    std::string save_path;
+    std::string save_path_error;
+    const bool have_save_path = sb::save_game_file_path(save_path, save_path_error);
+    if (!have_save_path) warn_message("save games unavailable: " + save_path_error);
     sb::RuntimeMap loaded_map;
     if (!sb::load_runtime_map(map_path, loaded_map, error)) return report_error(stats, map_path + ": " + error);
 
@@ -214,6 +220,16 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     sb::GameState game;
     if (!sb::game_start(game, loaded_map, options.seed, config, error)) return report_error(stats, error);
     stats.collider_count = static_cast<int>(game.map.colliders.size());
+
+    // Only expose Continue/Load when the slot is parseable and compatible with
+    // the currently loaded map. A stale or corrupt file is left untouched.
+    bool save_available = false;
+    if (have_save_path && sb::game_save_file_exists(save_path)) {
+        sb::GameState save_preview;
+        std::string validation_error;
+        save_available = sb::game_load_file(save_path, game.map, config, save_preview, validation_error);
+        if (!save_available) warn_message("save slot ignored: " + validation_error);
+    }
 
     const sb::MapView* view = nullptr;
     if (!options.view_name.empty()) {
@@ -268,10 +284,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
 
     sb::MenuState menu;
     if (view != nullptr) {
-        if (view->ui == sb::ViewUi::Menu) sb::menu_open(menu);
+        if (view->ui == sb::ViewUi::Menu) sb::menu_open(menu, false, save_available);
     } else {
-        // The game opens on the title menu; Esc in play brings up the pause menu.
-        sb::menu_open(menu, true);
+        // The title menu exposes Continue only when a save slot exists.
+        sb::menu_open(menu, true, save_available);
     }
     bool overlay_visible = view != nullptr && view->ui == sb::ViewUi::Overlay;
     int preset_index = 0;
@@ -358,7 +374,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
 
         if (view == nullptr) {
             if (debug_keys.pause && menu.page == sb::MenuPage::Closed) {
-                sb::menu_open(menu);
+                sb::menu_open(menu, false, save_available);
                 if (mouse_captured) {
                     sb::capture_mouse(false);
                     mouse_captured = false;
@@ -372,7 +388,42 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     sb::window_set_vsync(user_settings.vsync);
                     sb::window_set_fullscreen(user_settings.fullscreen);
                 }
-                if (result.resumed) {
+                if (result.save_game) {
+                    std::string save_error;
+                    if (!have_save_path || !sb::game_save_file(save_path, game, save_error)) {
+                        if (save_error.empty()) save_error = save_path_error;
+                        warn_message("could not save game: " + save_error);
+                        const std::string* text = sb::map_string(game.map, "menu_save_failed");
+                        menu.status_text = text != nullptr ? *text : "SAVE FAILED";
+                    } else {
+                        save_available = true;
+                        sb::menu_set_save_available(menu, true);
+                        const std::string* text = sb::map_string(game.map, "menu_saved");
+                        menu.status_text = text != nullptr ? *text : "GAME SAVED";
+                    }
+                }
+                bool loaded_game = false;
+                if (result.load_game) {
+                    std::string load_error;
+                    sb::GameState restored;
+                    if (!have_save_path || !sb::game_load_file(save_path, game.map, config, restored, load_error)) {
+                        if (load_error.empty()) load_error = save_path_error;
+                        warn_message("could not load game: " + load_error);
+                        save_available = false;
+                        sb::menu_set_save_available(menu, false);
+                        const std::string* text = sb::map_string(game.map, "menu_load_failed");
+                        menu.status_text = text != nullptr ? *text : "LOAD FAILED";
+                    } else {
+                        game = std::move(restored);
+                        audio.next_game_sequence = game.sounds.written;
+                        sb::menu_set_save_available(menu, true);
+                        sb::menu_close(menu);
+                        sb::fixed_clock_reset(clock);
+                        latch = sb::ButtonLatch{};
+                        loaded_game = true;
+                    }
+                }
+                if (result.resumed || loaded_game) {
                     if (!mouse_captured) {
                         sb::capture_mouse(true);
                         mouse_captured = true;
@@ -430,6 +481,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
 
         sb::game_door_render_positions(game, alpha, door_positions.data());
         sb::DebugRenderState debug;
+        debug.enemy = sb::enemy_render_state(game.enemy, alpha);
         if (show_colliders) {
             debug.show_colliders = true;
             debug.world = &game.world;
@@ -438,7 +490,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             debug.player_height = config.player.height;
         }
 
-        const sb::RenderSettings render_settings = render_settings_for_preset(user_settings, preset_index);
+        sb::RenderSettings render_settings = render_settings_for_preset(user_settings, preset_index);
+        if (view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
+            render_settings.scare_flicker = sb::game_scare_flicker(game);
+        }
         sb::OverlayInfo overlay;
         overlay.visible = overlay_visible;
         const int fps = GetFPS();
@@ -457,6 +512,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         overlay.affine = render_settings.affine_amount;
         overlay.quantize = render_settings.quantize_amount;
         overlay.vignette = render_settings.vignette_amount;
+        overlay.crt_amount = render_settings.crt_amount;
         overlay.brightness = render_settings.brightness;
         overlay.fov = render_settings.fov_y_degrees;
         overlay.post_enabled = render_settings.post_enabled;
@@ -465,16 +521,42 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::UiFrame ui;
         ui.menu = &menu;
         ui.settings = &user_settings;
+        ui.hud.visible = view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed;
+        if (ui.hud.visible) {
+            for (const sb::MapPickup& pickup : game.map.pickups) {
+                if (sb::game_has_item(game, pickup.id)) {
+                    ui.hud.has_item = true;
+                    ui.hud.inventory_label = pickup.label.c_str();
+                    break;
+                }
+            }
+            ui.hud.message_key = sb::game_message_key(game.message);
+            const sb::InteractionTarget target = sb::game_interaction_target(game, config);
+            switch (target.kind) {
+                case sb::InteractionKind::Pickup:
+                    ui.hud.prompt_key = "hud_pickup";
+                    if (target.index >= 0 && static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
+                        ui.hud.prompt_item_label = game.map.pickups[static_cast<std::size_t>(target.index)].label.c_str();
+                    }
+                    break;
+                case sb::InteractionKind::DoorOpen: ui.hud.prompt_key = "hud_open"; break;
+                case sb::InteractionKind::DoorClose: ui.hud.prompt_key = "hud_close"; break;
+                case sb::InteractionKind::DoorLocked: ui.hud.prompt_key = "hud_locked"; break;
+                case sb::InteractionKind::None: break;
+            }
+        }
         ui.overlay = overlay;
+        ui.failed.visible = game.failed || (view != nullptr && view->ui == sb::ViewUi::Failed);
+        ui.failed.attempts = game.fail_count;
 
-        sb::audio_update(audio, user_settings, game.sounds, ui_sounds, camera.pos, camera.yaw_degrees);
+        sb::audio_update(audio, user_settings, game.sounds, ui_sounds, game.world, camera.pos, camera.yaw_degrees);
 
         const bool capture = sb::should_capture(options, frame);
         const char* screenshot_path = capture ? options.screenshot_path.c_str() : nullptr;
         sb::FrameStats frame_stats;
         const auto frame_start = Clock::now();
         const bool drew = sb::renderer_draw(renderer, scene, game.map, camera, render_settings, door_positions.data(),
-                                            debug, ui, screenshot_path, frame_stats, error);
+                                            &game.pickup_taken, debug, ui, screenshot_path, frame_stats, error);
         const auto frame_end = Clock::now();
         if (!drew) {
             exit_code = report_error(stats, error);

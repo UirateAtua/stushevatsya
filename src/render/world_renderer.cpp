@@ -277,6 +277,8 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
     renderer.post_loc_gamma = GetShaderLocation(renderer.post_shader, "gamma");
     renderer.post_loc_quantize = GetShaderLocation(renderer.post_shader, "quantizeAmount");
     renderer.post_loc_vignette = GetShaderLocation(renderer.post_shader, "vignetteAmount");
+    renderer.post_loc_crt_amount = GetShaderLocation(renderer.post_shader, "crtAmount");
+    renderer.post_loc_scare_flicker = GetShaderLocation(renderer.post_shader, "scareFlicker");
 
     if (!create_targets(renderer, error)) {
         renderer_shutdown(renderer);
@@ -341,8 +343,9 @@ void renderer_shutdown(WorldRenderer& renderer) {
 }
 
 bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const RuntimeMap& map, const FrameCamera& camera,
-                   const RenderSettings& settings, const Vec3* door_positions, const DebugRenderState& debug,
-                   const UiFrame& ui, const char* screenshot_path, FrameStats& stats, std::string& error) {
+                   const RenderSettings& settings, const Vec3* door_positions,
+                   const std::vector<uint8_t>* pickup_taken, const DebugRenderState& debug, const UiFrame& ui,
+                   const char* screenshot_path, FrameStats& stats, std::string& error) {
     stats = FrameStats{};
     error.clear();
 
@@ -434,6 +437,29 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         }
     }
 
+    for (std::size_t pickup_index = 0; pickup_index < scene.pickups.size(); ++pickup_index) {
+        if (pickup_taken != nullptr && pickup_index < pickup_taken->size() &&
+            (*pickup_taken)[pickup_index] != 0u) {
+            continue;
+        }
+        const GpuPickup& pickup = scene.pickups[pickup_index];
+        SetShaderValue(renderer.world_shader, renderer.loc_tint, pickup.tint, SHADER_UNIFORM_VEC3);
+        const Matrix transform = matrix_translate(pickup.pos[0], pickup.pos[1], pickup.pos[2]);
+        for (const GpuPart& part : pickup.parts) {
+            draw_indexed(renderer, scene.meshes[static_cast<std::size_t>(part.mesh_index)],
+                         scene.textures[static_cast<std::size_t>(part.texture_index)].texture, transform, stats);
+        }
+    }
+
+    if (debug.enemy.active) {
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        rlSetTexture(0);
+        const Vec3 p = debug.enemy.pos;
+        DrawCube(Vector3{p.x, p.y + 0.85f, p.z}, 0.52f, 1.7f, 0.52f, Color{112, 116, 118, 255});
+        DrawCubeWires(Vector3{p.x, p.y + 0.85f, p.z}, 0.54f, 1.72f, 0.54f, Color{34, 37, 39, 255});
+        rlSetShader(renderer.world_shader.id, renderer.world_shader.locs);
+    }
+
     if (debug.show_colliders && debug.world != nullptr) {
         rlDisableDepthTest();
         // DrawMesh left the world shader bound; debug lines use raylib's default
@@ -484,10 +510,30 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
                        SHADER_UNIFORM_FLOAT);
         SetShaderValue(renderer.post_shader, renderer.post_loc_vignette, &settings.vignette_amount,
                        SHADER_UNIFORM_FLOAT);
+        SetShaderValue(renderer.post_shader, renderer.post_loc_crt_amount, &settings.crt_amount,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(renderer.post_shader, renderer.post_loc_scare_flicker, &settings.scare_flicker,
+                       SHADER_UNIFORM_FLOAT);
         draw_fullscreen(renderer, renderer.post_shader, renderer.scene_target.texture, stats);
     } else {
         // Raw preset: straight copy of the scene target, no post effects.
         draw_fullscreen(renderer, renderer.blit_shader, renderer.scene_target.texture, stats);
+    }
+    if (ui.hud.visible) {
+        rlDisableDepthTest();
+        rlSetTexture(0);
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        BeginBlendMode(BLEND_ALPHA);
+        ui_draw_hud(map, ui.hud, renderer.internal_w, renderer.internal_h);
+        EndBlendMode();
+    }
+    if (ui.failed.visible) {
+        rlDisableDepthTest();
+        rlSetTexture(0);
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        BeginBlendMode(BLEND_ALPHA);
+        ui_draw_failed(map, ui.failed, renderer.internal_w, renderer.internal_h);
+        EndBlendMode();
     }
     if (ui.menu != nullptr && ui.settings != nullptr && ui.menu->page != MenuPage::Closed) {
         rlDisableDepthTest();

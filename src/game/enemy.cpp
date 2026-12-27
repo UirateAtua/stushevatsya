@@ -1,0 +1,544 @@
+#include "game/enemy.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <string>
+
+namespace sb {
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+constexpr float kDegToRad = kPi / 180.0f;
+constexpr float kRadToDeg = 180.0f / kPi;
+constexpr float kTwoPi = 6.28318530717958647692f;
+constexpr float kTickSeconds = 1.0f / 60.0f;
+
+float wrap_yaw(float yaw) {
+    yaw = std::fmod(yaw, 360.0f);
+    if (yaw < 0.0f) yaw += 360.0f;
+    return yaw;
+}
+
+float angle_delta_degrees(float target, float current) {
+    float d = std::fmod(target - current + 540.0f, 360.0f) - 180.0f;
+    if (d < -180.0f) d += 360.0f;
+    return d;
+}
+
+float distance_xz(Vec3 a, Vec3 b) {
+    const float dx = a.x - b.x;
+    const float dz = a.z - b.z;
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+float distance_to_box_xz(Vec3 pos, const Aabb& box) {
+    const float dx = std::max(box.min[0] - pos.x, std::max(0.0f, pos.x - box.max[0]));
+    const float dz = std::max(box.min[2] - pos.z, std::max(0.0f, pos.z - box.max[2]));
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+bool can_see_player(const World& world, const EnemyState& enemy, Vec3 player_pos, const EnemyConfig& config) {
+    const Vec3 eye{enemy.pos.x, enemy.pos.y + 1.35f, enemy.pos.z};
+    const Vec3 target{player_pos.x, player_pos.y + 1.10f, player_pos.z};
+    const Vec3 delta{target.x - eye.x, target.y - eye.y, target.z - eye.z};
+    const float distance = vec3_length(delta);
+    if (!(distance > 1e-4f) || distance > config.sight_range) return false;
+    const float flat = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+    const float yaw_rad = enemy.yaw_degrees * kDegToRad;
+    const float forward_x = std::sin(yaw_rad);
+    const float forward_z = -std::cos(yaw_rad);
+    const float dot = flat > 1e-4f ? (delta.x * forward_x + delta.z * forward_z) / flat : 1.0f;
+    const float cos_half = std::cos(config.sight_half_angle_degrees * kDegToRad);
+    if (flat > config.close_sense_distance && dot < cos_half) return false;
+    RayHit hit;
+    world_raycast(world, eye, delta, distance, hit);
+    if (hit.hit && hit.distance < distance - 0.05f) return false;
+    return true;
+}
+
+void clear_path(EnemyState& enemy) {
+    enemy.path.clear();
+    enemy.path_index = 0;
+    enemy.repath_timer = 0.0f;
+}
+
+void enter_investigate(EnemyState& enemy, Vec3 pos) {
+    enemy.mode = EnemyMode::Investigate;
+    enemy.target = Vec3{pos.x, 0.0f, pos.z};
+    enemy.last_known = enemy.target;
+    enemy.target_active = true;
+    enemy.pause_timer = 0.0f;
+    enemy.search_timer = 0.0f;
+    enemy.lose_sight_timer = 0.0f;
+    clear_path(enemy);
+}
+
+void enter_search(EnemyState& enemy, const EnemyConfig& config) {
+    enemy.mode = EnemyMode::Search;
+    enemy.search_timer = config.search_duration;
+    enemy.target_active = false;
+    enemy.pause_timer = 0.0f;
+    enemy.lose_sight_timer = 0.0f;
+    enemy.search_visited.clear();
+    enemy.search_visited.push_back(enemy.last_known);
+    clear_path(enemy);
+}
+
+void enter_patrol(EnemyState& enemy) {
+    enemy.mode = EnemyMode::Patrol;
+    enemy.target_active = false;
+    enemy.pause_timer = 0.0f;
+    enemy.search_timer = 0.0f;
+    enemy.lose_sight_timer = 0.0f;
+    enemy.sight_memory_timer = 0.0f;
+    enemy.noise_memory_timer = 0.0f;
+    enemy.noise_confidence = 0.0f;
+    enemy.search_visited.clear();
+    clear_path(enemy);
+}
+
+void enter_chase(EnemyState& enemy, Vec3 player_pos) {
+    enemy.mode = EnemyMode::Chase;
+    enemy.target = Vec3{player_pos.x, 0.0f, player_pos.z};
+    enemy.last_known = enemy.target;
+    enemy.target_active = true;
+    enemy.pause_timer = 0.0f;
+    enemy.search_timer = 0.0f;
+    enemy.lose_sight_timer = 0.0f;
+    enemy.noise_memory_timer = 0.0f;
+    enemy.noise_confidence = 0.0f;
+    clear_path(enemy);
+}
+
+void choose_next_patrol(EnemyState& enemy) {
+    if (enemy.patrol.empty()) return;
+    const int count = static_cast<int>(enemy.patrol.size());
+    enemy.patrol_index = (enemy.patrol_index + 1) % count;
+    const MapEnemyPoint& point = enemy.patrol[static_cast<std::size_t>(enemy.patrol_index)];
+    enemy.target = Vec3{point.pos[0], 0.0f, point.pos[1]};
+    enemy.target_active = true;
+    enemy.repath_timer = 0.0f;
+    enemy.path.clear();
+    enemy.path_index = 0;
+}
+
+float noise_weight(NoiseKind kind) {
+    switch (kind) {
+        case NoiseKind::Footstep: return 0.82f;
+        case NoiseKind::Sprint: return 1.25f;
+        case NoiseKind::DoorSlide: return 1.0f;
+        case NoiseKind::DoorClunk: return 1.18f;
+        case NoiseKind::Flashlight: return 0.58f;
+        case NoiseKind::Scare: return 1.42f;
+    }
+    return 0.75f;
+}
+
+float clamp_unit(float value) {
+    return std::max(0.0f, std::min(1.0f, value));
+}
+
+void choose_search_point(EnemyState& enemy, const World& world, Rng& rng, const EnemyConfig& config) {
+    float best_score = -1.0f;
+    Vec3 best_target{};
+    std::vector<Vec3> best_path;
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        const float angle = rng_next_float(rng) * kTwoPi;
+        const float radius = config.search_radius * (0.3f + 0.7f * rng_next_float(rng));
+        const Vec3 candidate{enemy.last_known.x + std::cos(angle) * radius, 0.0f,
+                             enemy.last_known.z + std::sin(angle) * radius};
+        std::vector<Vec3> path;
+        if (!world_find_path(world, enemy.pos, candidate, path) || path.empty()) continue;
+        const Vec3 point = path.back();
+        if (distance_xz(point, enemy.pos) < 0.85f) continue;
+
+        float nearest_visited = std::numeric_limits<float>::infinity();
+        for (const Vec3& visited : enemy.search_visited) {
+            nearest_visited = std::min(nearest_visited, distance_xz(point, visited));
+        }
+        if (nearest_visited < config.search_revisit_distance) continue;
+
+        // Prefer useful coverage, while keeping the sweep local to the last
+        // known position instead of repeatedly selecting distant dead ends.
+        const float from_origin = distance_xz(point, enemy.last_known);
+        const float score = nearest_visited - std::max(0.0f, from_origin - config.search_radius) * 0.8f;
+        if (score > best_score) {
+            best_score = score;
+            best_target = point;
+            best_path = std::move(path);
+        }
+    }
+
+    if (best_score >= 0.0f) {
+        enemy.target = best_target;
+        enemy.target_active = true;
+        enemy.repath_timer = 0.0f;
+        enemy.path = std::move(best_path);
+        enemy.path_index = 0;
+    } else {
+        enemy.target_active = false;
+        enemy.pause_timer = config.search_point_pause;
+    }
+}
+
+void open_nearby_doors(World& world, Vec3 pos) {
+    for (std::size_t i = 0; i < world.doors.size(); ++i) {
+        DoorState& door = world.doors[i];
+        if (door.open_target && door.progress >= 0.95f) continue;
+        const Aabb box = world_door_box(door, door.progress);
+        if (distance_to_box_xz(pos, box) <= 0.85f) {
+            world_set_door_target(world, static_cast<int>(i), true);
+        }
+    }
+}
+
+float speed_for_mode(EnemyMode mode, const EnemyConfig& config) {
+    switch (mode) {
+        case EnemyMode::Patrol: return config.patrol_speed;
+        case EnemyMode::Investigate: return config.investigate_speed;
+        case EnemyMode::Search: return config.search_speed;
+        case EnemyMode::Chase: return config.chase_speed;
+    }
+    return 0.0f;
+}
+
+bool position_free(const World& world, Vec3 pos, float half_extent) {
+    return !world_player_overlaps(world, pos, half_extent);
+}
+
+}  // namespace
+
+void noise_log_push(NoiseLog& log, const NoiseEvent& event) {
+    log.events[log.written % kNoiseLogCapacity] = event;
+    ++log.written;
+}
+
+const NoiseEvent* noise_log_at(const NoiseLog& log, uint32_t sequence) {
+    if (sequence >= log.written) return nullptr;
+    if (log.written - sequence > kNoiseLogCapacity) return nullptr;
+    return &log.events[sequence % kNoiseLogCapacity];
+}
+
+void noise_log_clear(NoiseLog& log) {
+    log = NoiseLog{};
+}
+
+bool enemy_init(const RuntimeMap& map, const World& world, const EnemyConfig& config, EnemyState& out,
+                std::string& error) {
+    error.clear();
+    out = EnemyState{};
+    if (!map.has_enemy) return true;
+    if (!(config.half_extent > 0.0f) || !(config.patrol_speed > 0.0f) ||
+        !(config.investigate_speed > 0.0f) || !(config.search_speed > 0.0f) ||
+        !(config.chase_speed > 0.0f) || !(config.catch_distance > 0.0f) ||
+        !(config.sight_range > 0.0f) || !(config.sight_memory_duration > 0.0f) ||
+        !(config.noise_memory_duration > 0.0f) || !(config.noise_min_confidence >= 0.0f) ||
+        !(config.noise_replace_ratio >= 0.0f && config.noise_replace_ratio <= 1.0f) ||
+        !(config.search_revisit_distance > 0.0f) || !std::isfinite(config.sight_range) ||
+        !std::isfinite(config.sight_memory_duration) || !std::isfinite(config.noise_memory_duration) ||
+        !std::isfinite(config.noise_min_confidence) || !std::isfinite(config.noise_replace_ratio) ||
+        !std::isfinite(config.search_revisit_distance)) {
+        error = "enemy config has invalid dimensions or speeds";
+        return false;
+    }
+    const MapEnemy& data = map.enemy;
+    if (data.patrol.empty()) {
+        error = "map enemy has no patrol points";
+        return false;
+    }
+    const Vec3 spawn{data.spawn_pos[0], 0.0f, data.spawn_pos[2]};
+    if (!position_free(world, spawn, config.half_extent)) {
+        error = "enemy spawn overlaps a collider";
+        return false;
+    }
+    std::vector<Vec3> path;
+    for (std::size_t i = 0; i < data.patrol.size(); ++i) {
+        const Vec3 point{data.patrol[i].pos[0], 0.0f, data.patrol[i].pos[1]};
+        if (!position_free(world, point, config.half_extent)) {
+            error = "enemy patrol point " + std::to_string(i) + " overlaps a collider";
+            return false;
+        }
+        if (!world_find_path(world, spawn, point, path)) {
+            error = "enemy spawn cannot reach patrol point " + std::to_string(i);
+            return false;
+        }
+    }
+    enemy_reset_from_map(data, config, out);
+    out.active = true;
+    return true;
+}
+
+void enemy_reset_from_map(const MapEnemy& data, const EnemyConfig& config, EnemyState& out) {
+    out = EnemyState{};
+    if (data.patrol.empty()) return;
+    out.active = true;
+    out.mode = EnemyMode::Patrol;
+    out.pos = Vec3{data.spawn_pos[0], 0.0f, data.spawn_pos[2]};
+    out.prev_pos = out.pos;
+    out.yaw_degrees = wrap_yaw(data.spawn_yaw_degrees);
+    out.prev_yaw_degrees = out.yaw_degrees;
+    out.patrol = data.patrol;
+    // Start by walking to patrol point 0 from the spawn position.
+    out.patrol_index = static_cast<int>(data.patrol.size()) - 1;
+    out.pause_timer = 0.0f;
+    out.target = Vec3{data.patrol[0].pos[0], 0.0f, data.patrol[0].pos[1]};
+    out.target_active = false;
+    out.last_known = out.pos;
+    out.step_distance = 0.0f;
+    (void)config;
+}
+
+void enemy_hear_noise(EnemyState& enemy, const World& world, const NoiseEvent& noise, const EnemyConfig& config) {
+    if (!enemy.active || !(noise.radius > 0.0f)) return;
+    const float dx = noise.pos.x - enemy.pos.x;
+    const float dz = noise.pos.z - enemy.pos.z;
+    const float distance = std::sqrt(dx * dx + dz * dz);
+    const Vec3 ear{enemy.pos.x, enemy.pos.y + 1.20f, enemy.pos.z};
+    const Vec3 source{noise.pos.x, enemy.pos.y + 1.20f, noise.pos.z};
+    const float transmission = world_sound_transmission(world, ear, source);
+    const float effective_radius = noise.radius * transmission;
+    if (!(effective_radius > 0.0f) || distance >= effective_radius) return;
+    const float proximity = clamp_unit(1.0f - distance / effective_radius);
+    const float confidence = noise_weight(noise.kind) * proximity;
+    if (confidence < config.noise_min_confidence) return;
+
+    // Sight is stronger evidence than sound. Do not let a nearby footstep or
+    // flashlight click pull the enemy away while it is still acting on a fresh
+    // visual contact. Once visual memory expires, strong sounds can redirect it.
+    if (enemy.mode == EnemyMode::Chase && enemy.sight_memory_timer > 0.2f) return;
+
+    // A weak new sound should not erase a stronger recent lead. Confidence
+    // decays in enemy_tick, so this is a short memory rather than a hard lock.
+    if (enemy.noise_memory_timer > 0.0f &&
+        confidence < enemy.noise_confidence * config.noise_replace_ratio) {
+        return;
+    }
+
+    enemy.noise_confidence = confidence;
+    enemy.noise_memory_timer = config.noise_memory_duration;
+    enemy.last_noise_kind = noise.kind;
+    if (enemy.mode == EnemyMode::Chase) {
+        enemy.last_known = Vec3{noise.pos.x, 0.0f, noise.pos.z};
+        enemy.target = enemy.last_known;
+        enemy.target_active = true;
+        clear_path(enemy);
+        return;
+    }
+
+    if (enemy.mode == EnemyMode::Investigate && enemy.target_active &&
+        distance_xz(enemy.target, noise.pos) < 0.7f) {
+        // Repeated footsteps around the current investigation point refresh the
+        // lead without needlessly throwing away a valid path every footstep.
+        return;
+    }
+    enter_investigate(enemy, noise.pos);
+}
+
+void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, const EnemyConfig& config,
+                EnemyTickResult& result) {
+    result = EnemyTickResult{};
+    if (!enemy.active) return;
+    enemy.prev_pos = enemy.pos;
+    enemy.prev_yaw_degrees = enemy.yaw_degrees;
+    const float dt = kTickSeconds;
+
+    enemy.noise_memory_timer = std::max(0.0f, enemy.noise_memory_timer - dt);
+    if (enemy.noise_memory_timer <= 0.0f) {
+        enemy.noise_confidence = 0.0f;
+    } else {
+        enemy.noise_confidence = std::max(0.0f, enemy.noise_confidence - 0.45f * dt);
+    }
+
+    const bool sees = can_see_player(world, enemy, player_pos, config);
+    result.sees_player = sees;
+    if (sees) {
+        enemy.last_known = Vec3{player_pos.x, 0.0f, player_pos.z};
+        enemy.lose_sight_timer = 0.0f;
+        if (enemy.mode != EnemyMode::Chase) {
+            enter_chase(enemy, player_pos);
+            result.entered_chase = true;
+        }
+        enemy.sight_memory_timer = config.sight_memory_duration;
+    } else {
+        enemy.sight_memory_timer = std::max(0.0f, enemy.sight_memory_timer - dt);
+        if (enemy.mode == EnemyMode::Chase) {
+            enemy.lose_sight_timer += dt;
+            if (enemy.lose_sight_timer >= config.lose_sight_delay) {
+                enter_investigate(enemy, enemy.last_known);
+            }
+        }
+    }
+
+    if (enemy.mode == EnemyMode::Chase) {
+        // While line of sight is lost during the grace delay, keep running to
+        // the last place the player was actually seen.
+        enemy.target = sees ? Vec3{player_pos.x, 0.0f, player_pos.z} : enemy.last_known;
+        enemy.target_active = true;
+    }
+
+    bool skip_move = false;
+    if (enemy.mode == EnemyMode::Search) {
+        enemy.search_timer -= dt;
+        if (enemy.search_timer <= 0.0f) enter_patrol(enemy);
+    }
+
+    if (enemy.pause_timer > 0.0f) {
+        enemy.pause_timer = std::max(0.0f, enemy.pause_timer - dt);
+        if (enemy.pause_timer > 0.0f) {
+            const float scan_rate = enemy.mode == EnemyMode::Patrol ? 28.0f : 95.0f;
+            enemy.yaw_degrees = wrap_yaw(enemy.yaw_degrees + scan_rate * dt);
+            skip_move = true;
+        } else if (enemy.mode == EnemyMode::Investigate) {
+            enter_search(enemy, config);
+        }
+    }
+
+    if (!skip_move) {
+        if (enemy.mode == EnemyMode::Patrol && !enemy.target_active) choose_next_patrol(enemy);
+        if (enemy.mode == EnemyMode::Search && !enemy.target_active) {
+            choose_search_point(enemy, world, rng, config);
+        }
+        if (enemy.target_active) {
+            open_nearby_doors(world, enemy.pos);
+            enemy.repath_timer -= dt;
+            const bool need_repath = enemy.path.empty() || enemy.path_index >= enemy.path.size() ||
+                                     enemy.repath_timer <= 0.0f;
+            if (need_repath) {
+                enemy.path.clear();
+                enemy.path_index = 0;
+                if (world_find_path(world, enemy.pos, enemy.target, enemy.path) && !enemy.path.empty()) {
+                    enemy.repath_timer = enemy.mode == EnemyMode::Chase ? config.chase_repath_interval
+                                                                         : config.repath_interval;
+                } else {
+                    enemy.repath_timer = config.repath_interval;
+                    if (enemy.mode != EnemyMode::Chase) enemy.target_active = false;
+                }
+            }
+
+            const Vec3 move_start = enemy.pos;
+            float remaining = speed_for_mode(enemy.mode, config) * dt;
+            float move_yaw = enemy.yaw_degrees;
+            bool moved = false;
+            int guard = 0;
+            while (remaining > 1e-5f && enemy.path_index < enemy.path.size() && guard < 4) {
+                ++guard;
+                const Vec3 waypoint = enemy.path[enemy.path_index];
+                const float dx = waypoint.x - enemy.pos.x;
+                const float dz = waypoint.z - enemy.pos.z;
+                const float dist = std::sqrt(dx * dx + dz * dz);
+                if (dist <= 0.07f) {
+                    ++enemy.path_index;
+                    continue;
+                }
+                const float step = std::min(dist, remaining);
+                const float ux = dx / dist;
+                const float uz = dz / dist;
+                const Vec3 before = enemy.pos;
+                world_move_player(world, enemy.pos, config.half_extent, config.skin_width,
+                                  Vec3{ux * step, 0.0f, uz * step});
+                const float adx = enemy.pos.x - before.x;
+                const float adz = enemy.pos.z - before.z;
+                const float moved_dist = std::sqrt(adx * adx + adz * adz);
+                if (moved_dist > 1e-4f) {
+                    moved = true;
+                    move_yaw = std::atan2(adx, -adz) * kRadToDeg;
+                }
+                remaining -= moved_dist;
+                if (moved_dist < step * 0.35f) {
+                    enemy.repath_timer = std::min(enemy.repath_timer, 0.1f);
+                    break;
+                }
+                if (dist - moved_dist <= 0.07f) {
+                    ++enemy.path_index;
+                } else {
+                    break;
+                }
+            }
+
+            if (enemy.path_index >= enemy.path.size() && !enemy.path.empty()) {
+                if (enemy.mode == EnemyMode::Chase) {
+                    enemy.repath_timer = std::min(enemy.repath_timer, 0.05f);
+                } else {
+                    enemy.target_active = false;
+                    enemy.path.clear();
+                    enemy.path_index = 0;
+                    enemy.repath_timer = 0.0f;
+                    if (enemy.mode == EnemyMode::Patrol) {
+                        if (!enemy.patrol.empty()) {
+                            enemy.pause_timer =
+                                enemy.patrol[static_cast<std::size_t>(enemy.patrol_index)].wait;
+                        }
+                    } else if (enemy.mode == EnemyMode::Investigate) {
+                        enemy.pause_timer = config.investigate_pause;
+                    } else if (enemy.mode == EnemyMode::Search) {
+                        if (enemy.search_visited.empty() ||
+                            distance_xz(enemy.search_visited.back(), enemy.target) >= 0.6f) {
+                            enemy.search_visited.push_back(enemy.target);
+                        }
+                        enemy.pause_timer = config.search_point_pause;
+                    }
+                }
+            }
+
+            if (moved) {
+                const float turn = angle_delta_degrees(move_yaw, enemy.yaw_degrees);
+                const float max_turn = 540.0f * dt;
+                enemy.yaw_degrees = wrap_yaw(enemy.yaw_degrees + std::clamp(turn, -max_turn, max_turn));
+                const float moved_total = distance_xz(move_start, enemy.pos);
+                enemy.step_distance += moved_total;
+                if (enemy.step_distance >= config.step_length) {
+                    enemy.step_distance -= config.step_length;
+                    result.emit_step = true;
+                    result.step_volume = enemy.mode == EnemyMode::Chase ? 0.85f : 0.55f;
+                }
+            }
+        }
+    }
+
+    const float flat_distance = distance_xz(enemy.pos, player_pos);
+    if (flat_distance <= config.catch_distance) {
+        const Vec3 eye{enemy.pos.x, enemy.pos.y + 1.35f, enemy.pos.z};
+        const Vec3 target{player_pos.x, player_pos.y + 1.00f, player_pos.z};
+        if (world_line_clear(world, eye, target)) {
+            result.caught_player = true;
+        }
+    }
+}
+
+EnemyRenderState enemy_render_state(const EnemyState& enemy, float alpha) {
+    EnemyRenderState state;
+    state.active = enemy.active;
+    state.mode = enemy.mode;
+    const float a = std::min(1.0f, std::max(0.0f, alpha));
+    state.pos = Vec3{enemy.prev_pos.x + (enemy.pos.x - enemy.prev_pos.x) * a,
+                     enemy.prev_pos.y + (enemy.pos.y - enemy.prev_pos.y) * a,
+                     enemy.prev_pos.z + (enemy.pos.z - enemy.prev_pos.z) * a};
+    float delta = angle_delta_degrees(enemy.yaw_degrees, enemy.prev_yaw_degrees);
+    state.yaw_degrees = wrap_yaw(enemy.prev_yaw_degrees + delta * a);
+    return state;
+}
+
+const char* noise_kind_name(NoiseKind kind) {
+    switch (kind) {
+        case NoiseKind::Footstep: return "footstep";
+        case NoiseKind::Sprint: return "sprint";
+        case NoiseKind::DoorSlide: return "door_slide";
+        case NoiseKind::DoorClunk: return "door_clunk";
+        case NoiseKind::Flashlight: return "flashlight";
+        case NoiseKind::Scare: return "scare";
+    }
+    return "noise";
+}
+
+const char* enemy_mode_name(EnemyMode mode) {
+    switch (mode) {
+        case EnemyMode::Patrol: return "patrol";
+        case EnemyMode::Investigate: return "investigate";
+        case EnemyMode::Search: return "search";
+        case EnemyMode::Chase: return "chase";
+    }
+    return "patrol";
+}
+
+}  // namespace sb

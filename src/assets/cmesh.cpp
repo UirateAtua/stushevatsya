@@ -12,6 +12,9 @@ constexpr std::uint32_t kVersion = 1;
 constexpr std::size_t kHeaderSize = 16;
 constexpr std::size_t kVertexSize = 36;
 constexpr std::size_t kIndexSize = 2;
+// Runtime meshes are cooked in small chunks. A 16 MiB ceiling is generous for
+// authored maps while preventing corrupt headers/files from triggering huge allocations.
+constexpr std::size_t kMaxCmeshBytes = 16u * 1024u * 1024u;
 
 std::uint32_t read_u32(const unsigned char* p) {
     return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
@@ -53,6 +56,12 @@ bool validate_cmesh(const CmeshData& data, std::string& error) {
         error = "index count must be a positive multiple of 3";
         return false;
     }
+    const std::size_t serialized_size = kHeaderSize + kVertexSize * data.vertices.size() +
+                                        kIndexSize * data.indices.size();
+    if (serialized_size > kMaxCmeshBytes) {
+        error = "serialized .cmesh exceeds the 16 MiB safety limit";
+        return false;
+    }
     for (const CmeshVertex& vertex : data.vertices) {
         for (int axis = 0; axis < 3; ++axis) {
             if (!std::isfinite(vertex.pos[axis]) || !std::isfinite(vertex.normal[axis])) {
@@ -85,6 +94,10 @@ bool parse_cmesh_bytes(const unsigned char* data, std::size_t size, CmeshData& o
         error = "truncated .cmesh header";
         return false;
     }
+    if (size > kMaxCmeshBytes) {
+        error = ".cmesh file exceeds the 16 MiB safety limit";
+        return false;
+    }
     if (std::memcmp(data, "CMES", 4) != 0) {
         error = "bad .cmesh magic";
         return false;
@@ -107,6 +120,10 @@ bool parse_cmesh_bytes(const unsigned char* data, std::size_t size, CmeshData& o
     const std::uint64_t expected =
         static_cast<std::uint64_t>(kHeaderSize) + static_cast<std::uint64_t>(kVertexSize) * vertex_count +
         static_cast<std::uint64_t>(kIndexSize) * index_count;
+    if (expected > kMaxCmeshBytes) {
+        error = ".cmesh header exceeds the 16 MiB safety limit";
+        return false;
+    }
     if (expected != size) {
         error = "file size does not match header";
         return false;
@@ -161,9 +178,8 @@ bool load_cmesh(const std::string& path, CmeshData& out, std::string& error) {
         error = "could not measure " + path;
         return false;
     }
-    const std::uint64_t max_size = static_cast<std::uint64_t>(kHeaderSize) + 36ull * 65535ull + 2ull * 0xffffffffull;
-    if (static_cast<std::uint64_t>(length) > max_size) {
-        error = "file is too large to be a .cmesh";
+    if (static_cast<std::uint64_t>(length) > kMaxCmeshBytes) {
+        error = "file exceeds the 16 MiB .cmesh safety limit";
         return false;
     }
     file.seekg(0, std::ios::beg);

@@ -51,6 +51,7 @@ const SettingsLabel kSettingsLabels[] = {
     {SettingsRow::InvertY, "settings_invert_y"},
     {SettingsRow::Fov, "settings_fov"},
     {SettingsRow::Brightness, "settings_brightness"},
+    {SettingsRow::Crt, "settings_crt"},
     {SettingsRow::Fullscreen, "settings_fullscreen"},
     {SettingsRow::Vsync, "settings_vsync"},
     {SettingsRow::HeadBob, "settings_head_bob"},
@@ -81,6 +82,9 @@ void format_setting_value(const RuntimeMap& map, SettingsRow row, const Settings
         case SettingsRow::Brightness:
             std::snprintf(buffer, size, "%.2f", static_cast<double>(settings.brightness));
             break;
+        case SettingsRow::Crt:
+            std::snprintf(buffer, size, "%.2f", static_cast<double>(settings.crt_amount));
+            break;
         case SettingsRow::Fullscreen:
             std::snprintf(buffer, size, "%s", toggle_text(map, settings.fullscreen));
             break;
@@ -103,12 +107,24 @@ void format_setting_value(const RuntimeMap& map, SettingsRow row, const Settings
 }
 
 const char* main_item_key(int index, bool title_screen) {
+    if (title_screen) {
+        switch (index) {
+            case 0: return "menu_start";
+            case 1: return "menu_continue";
+            case 2: return "menu_settings";
+            case 3: return "menu_controls";
+            case 4: return "menu_quit";
+            default: return "menu_start";
+        }
+    }
     switch (index) {
-        case 0: return title_screen ? "menu_start" : "menu_resume";
-        case 1: return "menu_settings";
-        case 2: return "menu_controls";
-        case 3: return "menu_quit";
-        default: return title_screen ? "menu_start" : "menu_resume";
+        case 0: return "menu_resume";
+        case 1: return "menu_save";
+        case 2: return "menu_load";
+        case 3: return "menu_settings";
+        case 4: return "menu_controls";
+        case 5: return "menu_quit";
+        default: return "menu_resume";
     }
 }
 
@@ -133,19 +149,25 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
         draw_centered(font, heading, w * 0.5f, 58.0f, 22.0f, kAccent, 2.0f);
         DrawRectangle(static_cast<int>(margin), 88, static_cast<int>(w - margin * 2.0f), 1, kBorder);
 
-        const float item_y = 106.0f;
-        const float item_step = 21.0f;
+        const float item_y = menu.title_screen ? 102.0f : 96.0f;
+        const float item_step = menu.title_screen ? 21.0f : 17.0f;
         const float bar_w = std::min(w - margin * 2.0f, 210.0f);
         const float bar_x = std::round((w - bar_w) * 0.5f);
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < menu_main_item_count(menu); ++i) {
             const float y = item_y + item_step * static_cast<float>(i);
-            if (i == menu.main_index) {
-                DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 3.0f), static_cast<int>(bar_w), 19,
+            const bool enabled = menu_main_item_enabled(menu, i);
+            if (i == menu.main_index && enabled) {
+                DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 3.0f), static_cast<int>(bar_w), 16,
                               kSelect);
-                DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 3.0f), 2, 19, kAccent);
+                DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 3.0f), 2, 16, kAccent);
             }
-            draw_centered(font, text(map, main_item_key(i, menu.title_screen)), w * 0.5f, y, 13.0f,
-                          i == menu.main_index ? kText : kDimText, 1.0f);
+            const Color color = !enabled ? Color{76, 84, 76, 255}
+                                         : (i == menu.main_index ? kText : kDimText);
+            draw_centered(font, text(map, main_item_key(i, menu.title_screen)), w * 0.5f, y, 12.0f,
+                          color, 1.0f);
+        }
+        if (!menu.status_text.empty()) {
+            draw_centered(font, menu.status_text.c_str(), w * 0.5f, h - 42.0f, 9.0f, kAccent, 0.5f);
         }
         draw_centered(font, text(map, menu.title_screen ? "menu_hint_title" : "menu_hint"), w * 0.5f,
                       h - 25.0f, 9.0f, kDimText, 0.5f);
@@ -200,12 +222,58 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
     draw_centered(font, text(map, "settings_hint"), w * 0.5f, h - 17.0f, 8.0f, kDimText, 0.5f);
 }
 
+void ui_draw_failed(const RuntimeMap& map, const FailedInfo& info, int width, int height) {
+    if (!info.visible || width <= 0 || height <= 0) return;
+    const Font font = GetFontDefault();
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    DrawRectangle(0, 0, width, height, Color{3, 5, 5, 224});
+    DrawRectangleLines(5, 5, width - 10, height - 10, Color{94, 55, 55, 220});
+    draw_centered(font, text(map, "failed_title"), w * 0.5f, h * 0.31f, 25.0f,
+                  Color{194, 92, 82, 255}, 2.0f);
+    draw_centered(font, text(map, "failed_body"), w * 0.5f, h * 0.47f, 11.0f, kText, 0.5f);
+    char attempts[64];
+    std::snprintf(attempts, sizeof(attempts), "%s: %d", text(map, "failed_count"), info.attempts);
+    draw_centered(font, attempts, w * 0.5f, h * 0.60f, 9.0f, kDimText, 0.5f);
+    draw_centered(font, text(map, "failed_retry"), w * 0.5f, h * 0.73f, 11.0f,
+                  Color{184, 203, 174, 255}, 1.0f);
+}
+
+void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int height) {
+    if (!info.visible || width <= 0 || height <= 0) return;
+    const Font font = GetFontDefault();
+    const float h = static_cast<float>(height);
+    const float panel_y = std::max(5.0f, h - 29.0f);
+    DrawRectangle(7, static_cast<int>(panel_y), 142, 22, kPanel);
+    DrawRectangleLines(7, static_cast<int>(panel_y), 142, 22, kBorder);
+    draw_text(font, text(map, "hud_inventory"), 13.0f, panel_y + 5.0f, 9.0f, kDimText, 0.5f);
+    const char* item = info.has_item && info.inventory_label != nullptr
+                           ? info.inventory_label
+                           : text(map, "hud_empty");
+    draw_text(font, item, 72.0f, panel_y + 5.0f, 9.0f, info.has_item ? kAccent : kDimText, 0.5f);
+
+    if (info.message_key != nullptr) {
+        draw_centered(font, text(map, info.message_key), static_cast<float>(width) * 0.5f,
+                      panel_y - 23.0f, 9.0f, kAccent, 0.5f);
+    }
+    if (info.prompt_key != nullptr) {
+        char prompt[128];
+        if (info.prompt_item_label != nullptr && info.prompt_item_label[0] != '\0') {
+            std::snprintf(prompt, sizeof(prompt), "%s  %s", text(map, info.prompt_key),
+                          info.prompt_item_label);
+        } else {
+            std::snprintf(prompt, sizeof(prompt), "%s", text(map, info.prompt_key));
+        }
+        draw_centered(font, prompt, static_cast<float>(width) * 0.5f, h - 22.0f, 9.0f, kText, 0.5f);
+    }
+}
+
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height) {
     if (!info.visible || width <= 0 || height <= 0) return;
     const Font font = GetFontDefault();
     const float box_w = std::min(640.0f, static_cast<float>(width) - 24.0f);
     const float line_h = 22.0f;
-    const float box_h = 46.0f + 19.0f * line_h + 8.0f;
+    const float box_h = 46.0f + 20.0f * line_h + 8.0f;
     const float x0 = 12.0f;
     const float y0 = 12.0f;
 
@@ -263,6 +331,8 @@ void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, 
     row(text(map, "overlay_quantize"), buffer);
     std::snprintf(buffer, sizeof(buffer), "%.2f", static_cast<double>(info.vignette));
     row(text(map, "overlay_vignette"), buffer);
+    std::snprintf(buffer, sizeof(buffer), "%.2f", static_cast<double>(info.crt_amount));
+    row(text(map, "overlay_crt"), buffer);
     std::snprintf(buffer, sizeof(buffer), "%.2f", static_cast<double>(info.brightness));
     row(text(map, "overlay_brightness"), buffer);
     std::snprintf(buffer, sizeof(buffer), "%.0f", static_cast<double>(info.fov));

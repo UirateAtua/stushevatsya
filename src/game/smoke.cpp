@@ -1,5 +1,7 @@
 #include "game/smoke.h"
 
+#include <algorithm>
+
 #include <cmath>
 #include <string>
 
@@ -246,6 +248,204 @@ struct SmokeScript {
     }
 };
 
+bool run_inventory_puzzle_smoke(const RuntimeMap& map, uint64_t seed, const GameConfig& config,
+                                std::string& error) {
+    std::size_t pickup_index = map.pickups.size();
+    std::size_t door_index = map.doors.size();
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        if (map.pickups[i].id == "storage_key") pickup_index = i;
+    }
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        if (map.doors[i].required_item == "storage_key") door_index = i;
+    }
+    if (pickup_index >= map.pickups.size() || door_index >= map.doors.size()) {
+        error = "M3 smoke requires the storage_key pickup and its keyed door";
+        return false;
+    }
+
+    GameState game;
+    if (!game_start(game, map, seed, config, error)) return false;
+    // Keep this focused puzzle check independent of the patrol/fail simulation.
+    game.enemy.active = false;
+
+    const auto aim_at_point = [&](Vec3 target) {
+        const Vec3 eye{game.player.pos.x, game.player.pos.y + config.player.eye_height, game.player.pos.z};
+        const float dx = target.x - eye.x;
+        const float dy = target.y - eye.y;
+        const float dz = target.z - eye.z;
+        game.player.yaw_degrees = yaw_towards(eye, target);
+        game.player.pitch_degrees = std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * (180.0f / kPi);
+    };
+    const auto interact = [&]() {
+        PlayerInput input;
+        input.interact = true;
+        game_tick(game, input, config);
+    };
+    const MapDoor& door = map.doors[door_index];
+    const MapPickup& pickup = map.pickups[pickup_index];
+
+    // First prove the storage door rejects the player before the key is owned.
+    game.player.pos = Vec3{door.closed_pos[0], 0.0f, door.closed_pos[2] - 1.5f};
+    game.player.prev_pos = game.player.pos;
+    aim_at_point(Vec3{door.closed_pos[0], door.closed_pos[1] + 1.0f, door.closed_pos[2]});
+    InteractionTarget target = game_interaction_target(game, config);
+    if (target.kind != InteractionKind::DoorLocked || target.index != static_cast<int>(door_index)) {
+        error = "M3 smoke did not target the locked storage door";
+        return false;
+    }
+    interact();
+    if (game.world.doors[door_index].open_target || game.message != GameMessage::DoorLocked) {
+        error = "M3 smoke opened a locked door or omitted the locked message";
+        return false;
+    }
+
+    // Approach the key from the near side of the table and aim down at it.
+    game.player.pos = Vec3{pickup.pos[0], 0.0f, pickup.pos[2] - 0.95f};
+    game.player.prev_pos = game.player.pos;
+    const float pickup_center_y = pickup.pos[1] +
+                                  0.5f * (pickup.bounds_min[1] + pickup.bounds_max[1]);
+    aim_at_point(Vec3{pickup.pos[0], pickup_center_y, pickup.pos[2]});
+    target = game_interaction_target(game, config);
+    if (target.kind != InteractionKind::Pickup || target.index != static_cast<int>(pickup_index)) {
+        error = "M3 smoke could not see the storage key pickup from the intake table approach";
+        return false;
+    }
+    interact();
+    if (!game_has_item(game, "storage_key") || pickup_index >= game.pickup_taken.size() ||
+        game.pickup_taken[pickup_index] == 0u || game.message != GameMessage::KeyAcquired) {
+        error = "M3 smoke did not collect and hide the storage key";
+        return false;
+    }
+
+    // The acquired key must authorize the storage door and remain in inventory.
+    game.player.pos = Vec3{door.closed_pos[0], 0.0f, door.closed_pos[2] - 1.5f};
+    game.player.prev_pos = game.player.pos;
+    aim_at_point(Vec3{door.closed_pos[0], door.closed_pos[1] + 1.0f, door.closed_pos[2]});
+    target = game_interaction_target(game, config);
+    if (target.kind != InteractionKind::DoorOpen || target.index != static_cast<int>(door_index)) {
+        error = "M3 smoke did not recognize the key at the storage door";
+        return false;
+    }
+    interact();
+    if (!game.world.doors[door_index].open_target || !game_has_item(game, "storage_key") ||
+        game.message != GameMessage::DoorUnlocked) {
+        error = "M3 smoke failed to unlock the storage door without consuming the key";
+        return false;
+    }
+
+    if (!game_reload(game, map, config, error)) return false;
+    if (!game.inventory.empty() || game.pickup_taken[pickup_index] != 0u ||
+        game.world.doors[door_index].open_target) {
+        error = "M3 smoke map reload did not reset the key, inventory and keyed door";
+        return false;
+    }
+
+    // Collect once more to verify failure/retry also restores the puzzle state.
+    game.player.pos = Vec3{pickup.pos[0], 0.0f, pickup.pos[2] - 0.95f};
+    game.player.prev_pos = game.player.pos;
+    aim_at_point(Vec3{pickup.pos[0], pickup_center_y, pickup.pos[2]});
+    if (game_interaction_target(game, config).kind != InteractionKind::Pickup) {
+        error = "M3 smoke could not reacquire the storage key after reload";
+        return false;
+    }
+    interact();
+    game.failed = true;
+    PlayerInput retry;
+    retry.retry = true;
+    game_tick(game, retry, config);
+    if (game.failed || !game.inventory.empty() || game.pickup_taken[pickup_index] != 0u ||
+        game.world.doors[door_index].open_target) {
+        error = "M3 smoke retry did not reset the key puzzle";
+        return false;
+    }
+    return true;
+}
+
+bool run_scare_smoke(const RuntimeMap& map, uint64_t seed, const GameConfig& config, std::string& error) {
+    if (map.scares.empty() || map.scares[0].id != "storage_pipe_crash") {
+        error = "M5 smoke requires storage_pipe_crash as the first authored scare";
+        return false;
+    }
+
+    GameState game;
+    if (!game_start(game, map, seed, config, error)) return false;
+
+    // The M3 puzzle smoke already proves pickup collection; seed its resulting
+    // inventory state here to isolate the authored M5 event sequence.
+    for (const MapScare& scare : map.scares) {
+        if (scare.required_item.empty()) continue;
+        std::size_t pickup_index = map.pickups.size();
+        for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+            if (map.pickups[i].id == scare.required_item) pickup_index = i;
+        }
+        if (pickup_index >= map.pickups.size()) {
+            error = "M5 scare prerequisite references a missing pickup";
+            return false;
+        }
+        game.pickup_taken[pickup_index] = 1u;
+        if (std::find(game.inventory.begin(), game.inventory.end(), scare.required_item) == game.inventory.end()) {
+            game.inventory.push_back(scare.required_item);
+        }
+    }
+
+    PlayerInput idle;
+    for (std::size_t i = 0; i < map.scares.size(); ++i) {
+        const MapScare& scare = map.scares[i];
+        game.player.pos = Vec3{
+            0.5f * (scare.trigger_min[0] + scare.trigger_max[0]), 0.0f,
+            0.5f * (scare.trigger_min[2] + scare.trigger_max[2])};
+        game.player.prev_pos = game.player.pos;
+
+        // The first event must reach a live enemy and prove the investigation path.
+        // Later events run with the enemy frozen so this remains a deterministic
+        // content-trigger test rather than a catch-distance contest after teleporting.
+        if (i > 0u) game.enemy.active = false;
+        const std::size_t previous_sounds = static_cast<std::size_t>(game.sounds.written);
+        const std::size_t previous_noises = static_cast<std::size_t>(game.noise_log.written);
+        const int guard = (i == 0u) ? 1 : map.scares[i - 1u].duration_ticks + 2;
+        for (int tick = 0; tick < guard; ++tick) {
+            game_tick(game, idle, config);
+            if (game.active_scare == static_cast<int>(i)) break;
+        }
+
+        if (game.scare_triggered.size() <= i || game.scare_triggered[i] == 0u ||
+            game.active_scare != static_cast<int>(i) || !(game_scare_flicker(game) > 0.0f)) {
+            error = "M5 sequenced scare " + scare.id + " did not start its authored visual pulse";
+            return false;
+        }
+        const SoundEvent* sound = sound_event_at(game.sounds, static_cast<uint32_t>(previous_sounds));
+        SoundCue expected_cue = SoundCue::ScareStinger;
+        if (scare.sound == "scare_monitor_pop") expected_cue = SoundCue::ScareMonitorPop;
+        else if (scare.sound == "scare_metal_rattle") expected_cue = SoundCue::ScareMetalRattle;
+        if (sound == nullptr || sound->cue != expected_cue || !sound->spatial ||
+            std::fabs(sound->pos[0] - scare.source_pos[0]) > 1e-4f ||
+            std::fabs(sound->pos[2] - scare.source_pos[2]) > 1e-4f) {
+            error = "M5 scare " + scare.id + " emitted the wrong localized audio cue";
+            return false;
+        }
+        const NoiseEvent* noise = noise_log_at(game.noise_log, static_cast<uint32_t>(previous_noises));
+        if (noise == nullptr || noise->kind != NoiseKind::Scare ||
+            std::fabs(noise->radius - scare.noise_radius) > 1e-4f) {
+            error = "M5 scare " + scare.id + " did not emit its authored enemy-attracting noise";
+            return false;
+        }
+        if (i == 0u && (game.enemy.last_noise_kind != NoiseKind::Scare ||
+                       game.enemy.mode != EnemyMode::Investigate)) {
+            error = "M5 first scare noise did not reach the enemy investigation system";
+            return false;
+        }
+
+        const uint32_t sound_count = game.sounds.written;
+        const uint32_t noise_count = game.noise_log.written;
+        game_tick(game, idle, config);
+        if (game.sounds.written != sound_count || game.noise_log.written != noise_count) {
+            error = "M5 scare " + scare.id + " emitted duplicate events while the player remained inside it";
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const GameConfig& config,
@@ -302,6 +502,8 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         error = script.error;
         return false;
     }
+    if (!run_inventory_puzzle_smoke(map, seed, config, error)) return false;
+    if (!run_scare_smoke(map, seed, config, error)) return false;
     return true;
 }
 

@@ -6,7 +6,6 @@
 namespace sb {
 namespace {
 
-constexpr int kMainItemCount = 4;
 
 float snapped(float value) {
     return std::round(value * 100.0f) / 100.0f;
@@ -33,13 +32,43 @@ int wrap(int index, int count) {
     return index;
 }
 
+int next_main_index(const MenuState& menu, int direction) {
+    const int count = menu_main_item_count(menu);
+    int index = menu.main_index;
+    for (int attempt = 0; attempt < count; ++attempt) {
+        index = wrap(index + direction, count);
+        if (menu_main_item_enabled(menu, index)) return index;
+    }
+    return menu.main_index;
+}
+
 }  // namespace
 
-void menu_open(MenuState& menu, bool title_screen) {
+void menu_open(MenuState& menu, bool title_screen, bool save_available) {
     menu.page = MenuPage::Main;
     menu.title_screen = title_screen;
+    menu.save_available = save_available;
     menu.main_index = 0;
     menu.settings_index = 0;
+    menu.status_text.clear();
+}
+
+void menu_set_save_available(MenuState& menu, bool available) {
+    menu.save_available = available;
+    if (menu.page == MenuPage::Main && !menu_main_item_enabled(menu, menu.main_index)) {
+        menu.main_index = 0;
+    }
+}
+
+int menu_main_item_count(const MenuState& menu) {
+    return menu.title_screen ? 5 : 6;
+}
+
+bool menu_main_item_enabled(const MenuState& menu, int index) {
+    if (index < 0 || index >= menu_main_item_count(menu)) return false;
+    if (menu.title_screen && index == 1) return menu.save_available;
+    if (!menu.title_screen && index == 2) return menu.save_available;
+    return true;
 }
 
 void menu_close(MenuState& menu) {
@@ -52,7 +81,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
 
     if (input.up) {
         if (menu.page == MenuPage::Main) {
-            menu.main_index = wrap(menu.main_index - 1, kMainItemCount);
+            menu.main_index = next_main_index(menu, -1);
             result.click = true;
         } else if (menu.page == MenuPage::Settings) {
             menu.settings_index = wrap(menu.settings_index - 1, settings_row_count());
@@ -61,7 +90,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     }
     if (input.down) {
         if (menu.page == MenuPage::Main) {
-            menu.main_index = wrap(menu.main_index + 1, kMainItemCount);
+            menu.main_index = next_main_index(menu, 1);
             result.click = true;
         } else if (menu.page == MenuPage::Settings) {
             menu.settings_index = wrap(menu.settings_index + 1, settings_row_count());
@@ -96,20 +125,50 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
 
     if (menu.page == MenuPage::Main) {
         if (input.confirm) {
+            if (!menu_main_item_enabled(menu, menu.main_index)) return result;
             result.click = true;
             if (menu.main_index == 0) {
-                menu_close(menu);
-                result.resumed = true;
+                if (menu.title_screen) {
+                    menu_close(menu);
+                    result.resumed = true;
+                } else {
+                    menu_close(menu);
+                    result.resumed = true;
+                }
                 return result;
             }
-            if (menu.main_index == 1) {
-                menu.page = MenuPage::Settings;
-                menu.settings_index = 0;
-                return result;
-            }
-            if (menu.main_index == 2) {
-                menu.page = MenuPage::Controls;
-                return result;
+            if (menu.title_screen) {
+                if (menu.main_index == 1) {
+                    result.load_game = true;
+                    return result;
+                }
+                if (menu.main_index == 2) {
+                    menu.page = MenuPage::Settings;
+                    menu.settings_index = 0;
+                    return result;
+                }
+                if (menu.main_index == 3) {
+                    menu.page = MenuPage::Controls;
+                    return result;
+                }
+            } else {
+                if (menu.main_index == 1) {
+                    result.save_game = true;
+                    return result;
+                }
+                if (menu.main_index == 2) {
+                    result.load_game = true;
+                    return result;
+                }
+                if (menu.main_index == 3) {
+                    menu.page = MenuPage::Settings;
+                    menu.settings_index = 0;
+                    return result;
+                }
+                if (menu.main_index == 4) {
+                    menu.page = MenuPage::Controls;
+                    return result;
+                }
             }
             menu_close(menu);
             result.quit = true;
@@ -149,6 +208,9 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
                 break;
             case SettingsRow::Brightness:
                 changed = adjust_float(settings.brightness, 0.05f, 0.5f, 2.0f, direction);
+                break;
+            case SettingsRow::Crt:
+                changed = adjust_float(settings.crt_amount, 0.05f, 0.0f, 1.0f, direction);
                 break;
             case SettingsRow::Fullscreen:
                 changed = adjust_toggle(settings.fullscreen, direction);

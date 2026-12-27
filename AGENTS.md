@@ -4,15 +4,18 @@ Read `docs/SPEC.md` in full before changing code. It is the design contract; if 
 summary and the spec disagree, the spec wins.
 
 ## Current state
-Gate 3 (sandbox): ~20 x 20 m `relay` level (intake, treatment, storage, L-shaped hall,
-three sliding doors, props and lights), synthesized audio, startup title menu and
-pause/settings menu with atomic versioned settings files, fullscreen by default,
-subtle head bob/flashlight sway, 4:3 mode, and debug keys F1 overlay, F2 collider
-boxes, F3 noclip, F4 post presets, F5 asset/map reload.
-Stop after Gate 3 unless the user approves M2.
+M2 enemy/noise/fail gameplay, M3 key/inventory puzzle, and M4 AI polish plus versioned
+single-slot save/load are implemented. M5 content/art work is implemented: three
+ordered storage/treatment environmental scares, room-specific materials and props, a
+Blender `SBMESH` source-import path, and the configurable CRT post pass (curvature,
+edge chromatic separation, scanlines and a subtle RGB phosphor grille). Scare order and
+pulse state persist in saves and are covered by the map compatibility signature. Keep
+gameplay ownership and save parsing raylib-free in `game_core`, preserve seeded
+determinism, and load saves transactionally against the current map. Gamepad support is
+deferred and must not be added unless the user requests it separately.
 
 ## Working rules
-- One gate per session: pass it, commit, report, stop.
+- One gate per session: pass it, commit when Git metadata is available, report, stop.
 - Never claim something built, passed or ran unless you ran that exact check.
 - Don't edit the spec or weaken a test without approval.
 - Log minor choices in `DECISIONS.md`.
@@ -28,10 +31,13 @@ Stop after Gate 3 unless the user approves M2.
 - One flat floor, axis-aligned boxes, sliding doors only.
 - Audio emits no state changes: game/UI push sound events; audio only reads them.
   `--noaudio` and `--headless` must never call `InitAudioDevice`.
-- Settings load only in windowed runs, validate every field, and write atomically.
-  Corrupt or unknown-version files fall back to defaults.
+- Settings and game saves validate every field and write atomically. Corrupt/unknown
+  settings fall back to defaults; invalid or map-incompatible game saves are rejected
+  without partially mutating the live game.
 - Menu draws into the internal target after post; overlay draws at window resolution
   after integer upscale. 4:3 mode is 320x240 integer-scaled and pillarboxed.
+- Blender exports are source assets under `level_assets/blender/`; generated scene
+  meshes in `assets/` remain cooked output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).
 
 ## Commands
@@ -41,5 +47,7 @@ cmake --preset core-only && cmake --build --preset core-only && ctest --preset c
 cmake --build --preset linux-debug --target cook
 python3 tools/check_assets.py --self-test
 python3 tools/check_views.py --self-test
+python3 tools/check_blender_assets.py --project-root .
+python3 tools/check_blender_assets.py --self-test
 ```
 Windows and render-check commands are in `README.md`.

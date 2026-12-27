@@ -21,7 +21,8 @@ uint32_t sound_oldest_sequence(const SoundEventQueue& queue) {
     return queue.written - SoundEventQueue::kCapacity;
 }
 
-SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, const float source_pos[3]) {
+SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, const float source_pos[3],
+                              float transmission) {
     SoundSpatial out;
     const float dx = source_pos[0] - listener_pos.x;
     const float dy = source_pos[1] - listener_pos.y;
@@ -30,7 +31,11 @@ SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, con
     constexpr float kMaxDistance = 20.0f;
     const float window = std::clamp(1.0f - distance / kMaxDistance, 0.0f, 1.0f);
     if (window <= 0.0f) return out;
-    out.gain = window / (1.0f + 0.10f * distance + 0.04f * distance * distance);
+    const float blocked = std::clamp(1.0f - transmission, 0.0f, 1.0f);
+    const float clear = 1.0f - blocked;
+    out.muffle = blocked;
+    out.gain = window / (1.0f + 0.10f * distance + 0.04f * distance * distance) *
+               std::pow(clear, 1.25f);
 
     const float flat = std::sqrt(dx * dx + dz * dz);
     if (flat > 1e-5f) {

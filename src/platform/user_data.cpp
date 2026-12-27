@@ -37,4 +37,11 @@ bool settings_file_path(std::string& path, std::string& error) {
     return true;
 }
 
+bool save_game_file_path(std::string& path, std::string& error) {
+    std::string directory;
+    if (!user_data_directory(directory, error)) return false;
+    path = directory + "save.json";
+    return true;
+}
+
 }  // namespace sb

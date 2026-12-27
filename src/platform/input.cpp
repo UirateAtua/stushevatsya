@@ -18,6 +18,7 @@ PlayerInput poll_player_input() {
     input.flashlight = IsKeyPressed(KEY_F) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
     input.move_up = IsKeyDown(KEY_SPACE);
     input.move_down = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) || IsKeyDown(KEY_C);
+    input.retry = IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     return input;
 }
 

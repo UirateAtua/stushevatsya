@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -104,18 +105,26 @@ bool json_parse(const std::string& text, JsonValue& out, std::string& error) {
 }
 
 bool json_parse_file(const std::string& path, JsonValue& out, std::string& error) {
-    std::ifstream file(path, std::ios::binary);
+    out = JsonValue{};
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) {
         error = "could not open " + path;
         return false;
     }
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    if (file.bad()) {
+    const std::streamoff length = file.tellg();
+    constexpr std::streamoff kMaxJsonBytes = 64ll * 1024ll * 1024ll;
+    if (length < 0 || length > kMaxJsonBytes) {
+        error = "JSON file is too large or could not be measured: " + path;
+        return false;
+    }
+    file.seekg(0, std::ios::beg);
+    std::string contents(static_cast<std::size_t>(length), '\0');
+    if (!contents.empty()) file.read(contents.data(), length);
+    if (!file) {
         error = "could not read " + path;
         return false;
     }
-    return json_parse(buffer.str(), out, error);
+    return json_parse(contents, out, error);
 }
 
 }  // namespace sb

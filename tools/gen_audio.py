@@ -151,6 +151,43 @@ def make_footstep():
     return normalize(samples, 0.68)
 
 
+def make_enemy_step():
+    """Heavy, slightly wet footfall with a low resonant body."""
+    duration = 0.24
+    count = int(RATE * duration)
+    rng = random.Random(7506)
+    samples = []
+    lp = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        lp += 0.10 * (noise - lp)
+        body = 0.95 * math.sin(TAU * 54.0 * t) * math.exp(-t * 15.0)
+        scrape = 0.45 * lp * math.exp(-t * 19.0)
+        samples.append(body + scrape)
+    fade_edges(samples, int(0.002 * RATE), int(0.025 * RATE))
+    return normalize(samples, 0.72)
+
+
+def make_caught():
+    """Short dissonant impact sting for the fail transition."""
+    duration = 0.72
+    count = int(RATE * duration)
+    rng = random.Random(7607)
+    samples = []
+    lp = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        lp += 0.035 * (noise - lp)
+        env = math.exp(-t * 4.8)
+        tone = math.sin(TAU * (47.0 * t - 13.0 * t * t))
+        overtone = math.sin(TAU * 93.0 * t) * 0.28
+        samples.append(env * (0.72 * tone + overtone + 0.22 * lp))
+    fade_edges(samples, int(0.003 * RATE), int(0.04 * RATE))
+    return normalize(samples, 0.82)
+
+
 def make_ui_click():
     duration = 0.075
     count = int(RATE * duration)
@@ -166,6 +203,81 @@ def make_ui_click():
     return normalize(samples, 0.58)
 
 
+def make_scare_monitor_pop():
+    """Short CRT/relay failure: capacitor snap, descending buzz and glassy fizz."""
+    duration = 0.72
+    count = int(RATE * duration)
+    rng = random.Random(7719)
+    samples = []
+    low = 0.0
+    high = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.08 * (noise - low)
+        high += 0.42 * (noise - high)
+        snap = 0.65 * math.sin(TAU * 1120.0 * t) * math.exp(-t * 58.0)
+        sweep_phase = TAU * (520.0 * t - 245.0 * t * t)
+        buzz = math.sin(sweep_phase) * math.exp(-t * 5.8)
+        fizz = (high - low * 0.45) * math.exp(-t * 7.0)
+        samples.append(0.55 * snap + 0.44 * buzz + 0.28 * fizz)
+    fade_edges(samples, int(0.001 * RATE), int(0.08 * RATE))
+    return normalize(samples, 0.68)
+
+
+def make_scare_metal_rattle():
+    """Loose locker latch and sheet-metal rattle, with irregular decaying hits."""
+    duration = 0.88
+    count = int(RATE * duration)
+    rng = random.Random(7720)
+    impacts = [(0.04, 0.9), (0.13, 0.55), (0.26, 0.44), (0.43, 0.30), (0.57, 0.18)]
+    samples = []
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.16 * (noise - low)
+        ring = 0.0
+        for start, amplitude in impacts:
+            if t >= start:
+                local = t - start
+                env = math.exp(-local * (9.0 + amplitude * 5.0))
+                ring += amplitude * env * (
+                    0.55 * math.sin(TAU * 192.0 * local) +
+                    0.32 * math.sin(TAU * 317.0 * local + 0.8) +
+                    0.18 * math.sin(TAU * 463.0 * local + 1.6))
+        samples.append(ring + 0.22 * low * math.exp(-t * 5.0))
+    fade_edges(samples, int(0.002 * RATE), int(0.09 * RATE))
+    return normalize(samples, 0.72)
+
+
+def make_scare_stinger():
+    """0.95 s localized pipe crash: a soft reverse swell into a detuned metal hit."""
+    duration = 0.95
+    count = int(RATE * duration)
+    rng = random.Random(7708)
+    samples = []
+    lp = 0.0
+    lp2 = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        lp += 0.14 * (noise - lp)
+        lp2 += 0.035 * (noise - lp2)
+        # A low pre-impact swell gives the ear a brief warning before the clang.
+        swell = max(0.0, min(1.0, t / 0.22)) ** 2 * math.exp(-t * 1.8)
+        impact_t = max(0.0, t - 0.20)
+        impact = math.exp(-impact_t * 7.5) if t >= 0.20 else 0.0
+        body = math.sin(TAU * (63.0 * impact_t - 8.0 * impact_t * impact_t))
+        metal = (0.55 * math.sin(TAU * 173.0 * impact_t) +
+                 0.32 * math.sin(TAU * 287.0 * impact_t + 0.7) +
+                 0.19 * math.sin(TAU * 421.0 * impact_t + 1.4))
+        rattle = (0.75 * lp + 0.35 * lp2) * math.exp(-impact_t * 11.0)
+        samples.append(0.11 * swell * lp + impact * (0.28 * body + 0.38 * metal + 0.30 * rattle))
+    fade_edges(samples, int(0.003 * RATE), int(0.08 * RATE))
+    return normalize(samples, 0.70)
+
+
 SOUNDS = {
     "ambient_drone": make_ambient_drone,
     "fluorescent_buzz": make_fluorescent_buzz,
@@ -173,6 +285,11 @@ SOUNDS = {
     "door_clunk": make_door_clunk,
     "footstep": make_footstep,
     "ui_click": make_ui_click,
+    "enemy_step": make_enemy_step,
+    "caught": make_caught,
+    "scare_stinger": make_scare_stinger,
+    "scare_monitor_pop": make_scare_monitor_pop,
+    "scare_metal_rattle": make_scare_metal_rattle,
 }
 
 

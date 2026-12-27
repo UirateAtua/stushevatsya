@@ -10,7 +10,6 @@
 namespace sb {
 namespace {
 
-constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 constexpr float kMaxPitch = 89.0f;
 constexpr float kStepLength = 0.8f;
 constexpr float kTwoPi = 6.28318530717958647692f;
@@ -38,6 +37,23 @@ float wrap_yaw(float yaw) {
     return yaw;
 }
 
+void set_message(GameState& game, GameMessage message, int ticks) {
+    game.message = message;
+    game.message_ticks = ticks;
+}
+
+void push_ui_click(GameState& game) {
+    SoundEvent click;
+    click.cue = SoundCue::UiClick;
+    sound_push(game.sounds, click);
+}
+
+bool contains_point(const float bounds_min[3], const float bounds_max[3], Vec3 point) {
+    return point.x >= bounds_min[0] && point.x <= bounds_max[0] &&
+           point.y >= bounds_min[1] && point.y <= bounds_max[1] &&
+           point.z >= bounds_min[2] && point.z <= bounds_max[2];
+}
+
 }  // namespace
 
 bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const GameConfig& config,
@@ -51,8 +67,10 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
         return false;
     }
     game.map = map;
+    game.seed = seed;
     if (!world_init(game.map, game.world, error)) return false;
     if (!check_movement_safety(game.world, config, error)) return false;
+    if (!enemy_init(game.map, game.world, config.enemy, game.enemy, error)) return false;
 
     game.player.pos = Vec3{game.map.spawn_pos[0], game.map.spawn_pos[1], game.map.spawn_pos[2]};
     game.player.prev_pos = game.player.pos;
@@ -64,6 +82,17 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
     game.reload_count = 0;
     game.noclip = false;
     game.step_distance = 0.0f;
+    noise_log_clear(game.noise_log);
+    game.noise_cursor = 0;
+    game.failed = false;
+    game.pickup_taken.assign(game.map.pickups.size(), 0u);
+    game.scare_triggered.assign(game.map.scares.size(), 0u);
+    game.active_scare = -1;
+    game.scare_elapsed_ticks = 0;
+    game.inventory.clear();
+    game.message = GameMessage::None;
+    game.message_ticks = 0;
+    game.fail_count = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     return true;
@@ -75,6 +104,8 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     World new_world;
     if (!world_init(new_map, new_world, error)) return false;
     if (!check_movement_safety(new_world, config, error)) return false;
+    EnemyState new_enemy;
+    if (!enemy_init(new_map, new_world, config.enemy, new_enemy, error)) return false;
 
     const Vec3 old_pos = game.player.pos;
     const float old_yaw = game.player.yaw_degrees;
@@ -88,6 +119,7 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     }
     game.map = std::move(new_map);
     game.world = std::move(new_world);
+    game.enemy = std::move(new_enemy);
     game.player.pos = new_pos;
     game.player.prev_pos = new_pos;
     game.player.yaw_degrees = old_yaw;
@@ -96,13 +128,35 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.player.prev_bob_phase = game.player.bob_phase;
     game.player.prev_bob_weight = game.player.bob_weight;
     game.step_distance = 0.0f;
+    noise_log_clear(game.noise_log);
+    game.noise_cursor = 0;
+    game.failed = false;
+    game.pickup_taken.assign(game.map.pickups.size(), 0u);
+    game.scare_triggered.assign(game.map.scares.size(), 0u);
+    game.active_scare = -1;
+    game.scare_elapsed_ticks = 0;
+    game.inventory.clear();
+    game.message = GameMessage::None;
+    game.message_ticks = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     ++game.reload_count;
     return true;
 }
 
+bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
+    const RuntimeMap map = game.map;
+    const uint64_t seed = game.seed;
+    const int failures = game.fail_count;
+    GameState restarted;
+    if (!game_start(restarted, map, seed, config, error)) return false;
+    restarted.fail_count = failures;
+    game = std::move(restarted);
+    return true;
+}
+
 void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const GameConfig& config) {
+    if (game.failed) return;
     PlayerState& player = game.player;
     player.yaw_degrees = wrap_yaw(player.yaw_degrees + mouse_dx * config.look_degrees_per_pixel);
     const float pitch_delta = mouse_dy * config.look_degrees_per_pixel * (config.invert_y ? 1.0f : -1.0f);
@@ -111,14 +165,101 @@ void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const Game
     if (player.pitch_degrees < -kMaxPitch) player.pitch_degrees = -kMaxPitch;
 }
 
+bool game_has_item(const GameState& game, const std::string& item_id) {
+    return std::find(game.inventory.begin(), game.inventory.end(), item_id) != game.inventory.end();
+}
+
+const char* game_message_key(GameMessage message) {
+    switch (message) {
+        case GameMessage::KeyAcquired: return "hud_key_acquired";
+        case GameMessage::DoorLocked: return "hud_locked_message";
+        case GameMessage::DoorUnlocked: return "hud_unlocked_message";
+        case GameMessage::None: break;
+    }
+    return nullptr;
+}
+
+InteractionTarget game_interaction_target(const GameState& game, const GameConfig& config) {
+    InteractionTarget target;
+    if (game.failed) return target;
+
+    const PlayerState& player = game.player;
+    const Vec3 eye{player.pos.x, player.pos.y + config.player.eye_height, player.pos.z};
+    const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
+    RayHit world_hit;
+    world_raycast(game.world, eye, basis.forward, config.interact_reach, world_hit);
+    float nearest = world_hit.hit ? world_hit.distance : config.interact_reach + 1.0f;
+
+    for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
+        if (i < game.pickup_taken.size() && game.pickup_taken[i] != 0u) continue;
+        const MapPickup& pickup = game.map.pickups[i];
+        Aabb bounds;
+        for (int axis = 0; axis < 3; ++axis) {
+            bounds.min[axis] = pickup.pos[axis] + pickup.bounds_min[axis];
+            bounds.max[axis] = pickup.pos[axis] + pickup.bounds_max[axis];
+        }
+        float distance = 0.0f;
+        Vec3 point{};
+        Vec3 normal{};
+        if (ray_aabb(bounds, eye, basis.forward, config.interact_reach, distance, point, normal) &&
+            distance < nearest - 1e-4f) {
+            nearest = distance;
+            target.kind = InteractionKind::Pickup;
+            target.index = static_cast<int>(i);
+            target.distance = distance;
+        }
+    }
+
+    if (target.kind == InteractionKind::Pickup || !world_hit.hit || world_hit.door_index < 0) return target;
+    const std::size_t door_index = static_cast<std::size_t>(world_hit.door_index);
+    if (door_index >= game.map.doors.size() || door_index >= game.world.doors.size()) return target;
+    const MapDoor& map_door = game.map.doors[door_index];
+    const DoorState& door = game.world.doors[door_index];
+    target.index = world_hit.door_index;
+    target.distance = world_hit.distance;
+    if (!map_door.required_item.empty() && !game_has_item(game, map_door.required_item)) {
+        target.kind = InteractionKind::DoorLocked;
+    } else {
+        target.kind = door.open_target ? InteractionKind::DoorClose : InteractionKind::DoorOpen;
+    }
+    return target;
+}
+
 void game_tick(GameState& game, const PlayerInput& input, const GameConfig& config) {
     PlayerState& player = game.player;
     const float dt = static_cast<float>(kTickSeconds);
+    if (game.failed) {
+        if (input.retry) {
+            std::string ignored;
+            game_retry(game, config, ignored);
+        }
+        return;
+    }
+    if (game.active_scare >= 0) {
+        ++game.scare_elapsed_ticks;
+        const int active_duration = game.map.scares[static_cast<std::size_t>(game.active_scare)].duration_ticks;
+        if (game.scare_elapsed_ticks >= active_duration) {
+            game.active_scare = -1;
+            game.scare_elapsed_ticks = 0;
+        }
+    }
+    if (game.message_ticks > 0) {
+        --game.message_ticks;
+        if (game.message_ticks == 0) game.message = GameMessage::None;
+    }
     player.prev_pos = player.pos;
     player.prev_bob_phase = player.bob_phase;
     player.prev_bob_weight = player.bob_weight;
 
-    if (input.flashlight) player.flashlight = !player.flashlight;
+    if (input.flashlight) {
+        player.flashlight = !player.flashlight;
+        NoiseEvent noise;
+        noise.kind = NoiseKind::Flashlight;
+        noise.pos = player.pos;
+        noise.radius = 1.2f;
+        noise.tick = static_cast<uint32_t>(game.tick_count);
+        noise_log_push(game.noise_log, noise);
+    }
 
     bool walking = false;
     if (game.noclip) {
@@ -152,9 +293,18 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 game.step_distance -= kStepLength;
                 SoundEvent footstep;
                 footstep.cue = SoundCue::Footstep;
-                footstep.spatial = false;
-                footstep.volume = 0.55f;
+                footstep.spatial = true;
+                footstep.pos[0] = player.pos.x;
+                footstep.pos[1] = player.pos.y + 0.15f;
+                footstep.pos[2] = player.pos.z;
+                footstep.volume = input.faster ? 0.85f : 0.55f;
                 sound_push(game.sounds, footstep);
+                NoiseEvent noise;
+                noise.kind = input.faster ? NoiseKind::Sprint : NoiseKind::Footstep;
+                noise.pos = player.pos;
+                noise.radius = input.faster ? 11.0f : 6.0f;
+                noise.tick = static_cast<uint32_t>(game.tick_count);
+                noise_log_push(game.noise_log, noise);
             }
         }
     }
@@ -169,17 +319,81 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     }
 
     if (input.interact) {
-        const Vec3 eye{player.pos.x, player.pos.y + config.player.eye_height, player.pos.z};
-        const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
-        RayHit hit;
-        world_raycast(game.world, eye, basis.forward, config.interact_reach, hit);
-        if (hit.hit && hit.door_index >= 0) {
-            DoorState& door = game.world.doors[static_cast<std::size_t>(hit.door_index)];
-            world_set_door_target(game.world, hit.door_index, !door.open_target);
+        const InteractionTarget target = game_interaction_target(game, config);
+        if (target.kind == InteractionKind::Pickup && target.index >= 0 &&
+            static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
+            const std::size_t pickup_index = static_cast<std::size_t>(target.index);
+            const MapPickup& pickup = game.map.pickups[pickup_index];
+            if (!game_has_item(game, pickup.id)) game.inventory.push_back(pickup.id);
+            if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
+            set_message(game, GameMessage::KeyAcquired, 180);
+            push_ui_click(game);
+        } else if (target.kind == InteractionKind::DoorLocked) {
+            set_message(game, GameMessage::DoorLocked, 150);
+            push_ui_click(game);
+        } else if ((target.kind == InteractionKind::DoorOpen || target.kind == InteractionKind::DoorClose) &&
+                   target.index >= 0) {
+            DoorState& door = game.world.doors[static_cast<std::size_t>(target.index)];
+            const bool unlocking = target.kind == InteractionKind::DoorOpen &&
+                                   !game.map.doors[static_cast<std::size_t>(target.index)].required_item.empty();
+            world_set_door_target(game.world, target.index, !door.open_target);
+            if (unlocking) set_message(game, GameMessage::DoorUnlocked, 150);
         }
     }
 
-    world_tick_doors(game.world, player.pos, config.player.half_extent, dt);
+    // Environmental beats are authored as small trigger volumes in the source
+    // level. They are one-shot per run and send a spatial cue/noise from the
+    // authored source, rather than from the player's position.
+    if (game.scare_triggered.size() != game.map.scares.size()) {
+        game.scare_triggered.assign(game.map.scares.size(), 0u);
+    }
+    for (std::size_t i = 0; game.active_scare < 0 && i < game.map.scares.size(); ++i) {
+        if (game.scare_triggered[i] != 0u) continue;
+        const MapScare& scare = game.map.scares[i];
+        if (!scare.required_item.empty() && !game_has_item(game, scare.required_item)) continue;
+        if (!scare.after_scare.empty()) {
+            bool dependency_triggered = false;
+            for (std::size_t previous = 0; previous < i; ++previous) {
+                if (game.map.scares[previous].id == scare.after_scare &&
+                    game.scare_triggered[previous] != 0u) {
+                    dependency_triggered = true;
+                    break;
+                }
+            }
+            if (!dependency_triggered) continue;
+        }
+        if (!contains_point(scare.trigger_min, scare.trigger_max, player.pos)) continue;
+
+        game.scare_triggered[i] = 1u;
+        game.active_scare = static_cast<int>(i);
+        game.scare_elapsed_ticks = 0;
+
+        SoundEvent stinger;
+        if (scare.sound == "scare_monitor_pop") {
+            stinger.cue = SoundCue::ScareMonitorPop;
+        } else if (scare.sound == "scare_metal_rattle") {
+            stinger.cue = SoundCue::ScareMetalRattle;
+        } else {
+            stinger.cue = SoundCue::ScareStinger;
+        }
+        stinger.spatial = true;
+        stinger.pos[0] = scare.source_pos[0];
+        stinger.pos[1] = scare.source_pos[1];
+        stinger.pos[2] = scare.source_pos[2];
+        stinger.volume = scare.volume;
+        sound_push(game.sounds, stinger);
+
+        NoiseEvent noise;
+        noise.kind = NoiseKind::Scare;
+        noise.pos = Vec3{scare.source_pos[0], scare.source_pos[1], scare.source_pos[2]};
+        noise.radius = scare.noise_radius;
+        noise.tick = static_cast<uint32_t>(game.tick_count);
+        noise_log_push(game.noise_log, noise);
+        break;
+    }
+
+    world_tick_doors_with_enemy(game.world, player.pos, config.player.half_extent, game.enemy.pos,
+                                config.enemy.half_extent, game.enemy.active, dt);
 
     for (std::size_t i = 0; i < game.world.doors.size(); ++i) {
         const DoorState& door = game.world.doors[i];
@@ -196,10 +410,55 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             event.volume = volume;
             sound_push(game.sounds, event);
         };
-        if (target_before != door.open_target) spatial_event(SoundCue::DoorSlide, 0.7f);
+        if (target_before != door.open_target) {
+            spatial_event(SoundCue::DoorSlide, 0.7f);
+            NoiseEvent noise;
+            noise.kind = NoiseKind::DoorSlide;
+            noise.pos = door_pos;
+            noise.radius = 13.0f;
+            noise.tick = static_cast<uint32_t>(game.tick_count);
+            noise_log_push(game.noise_log, noise);
+        }
         const bool reached_open = door.open_target && progress_before < 1.0f && door.progress >= 1.0f;
         const bool reached_closed = !door.open_target && progress_before > 0.0f && door.progress <= 0.0f;
-        if (reached_open || reached_closed) spatial_event(SoundCue::DoorClunk, 0.85f);
+        if (reached_open || reached_closed) {
+            spatial_event(SoundCue::DoorClunk, 0.85f);
+            NoiseEvent noise;
+            noise.kind = NoiseKind::DoorClunk;
+            noise.pos = door_pos;
+            noise.radius = 16.0f;
+            noise.tick = static_cast<uint32_t>(game.tick_count);
+            noise_log_push(game.noise_log, noise);
+        }
+    }
+
+    while (game.noise_cursor < game.noise_log.written) {
+        const NoiseEvent* noise = noise_log_at(game.noise_log, game.noise_cursor++);
+        if (noise != nullptr) enemy_hear_noise(game.enemy, game.world, *noise, config.enemy);
+    }
+    EnemyTickResult enemy_result;
+    enemy_tick(game.enemy, game.world, player.pos, game.rng, config.enemy, enemy_result);
+    if (enemy_result.emit_step) {
+        SoundEvent step;
+        step.cue = SoundCue::EnemyStep;
+        step.spatial = true;
+        step.pos[0] = game.enemy.pos.x;
+        step.pos[1] = game.enemy.pos.y + 0.1f;
+        step.pos[2] = game.enemy.pos.z;
+        step.volume = enemy_result.step_volume;
+        sound_push(game.sounds, step);
+    }
+    if (enemy_result.caught_player) {
+        game.failed = true;
+        ++game.fail_count;
+        SoundEvent caught;
+        caught.cue = SoundCue::Caught;
+        caught.spatial = true;
+        caught.pos[0] = game.enemy.pos.x;
+        caught.pos[1] = game.enemy.pos.y + 1.0f;
+        caught.pos[2] = game.enemy.pos.z;
+        caught.volume = 1.0f;
+        sound_push(game.sounds, caught);
     }
     ++game.tick_count;
 }
@@ -251,6 +510,30 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
 
 void game_door_render_positions(const GameState& game, float alpha, Vec3* out_positions) {
     world_door_render_positions(game.world, alpha, out_positions);
+}
+
+float game_scare_flicker(const GameState& game) {
+    if (game.active_scare < 0 || game.scare_elapsed_ticks < 0 ||
+        game.active_scare >= static_cast<int>(game.map.scares.size())) {
+        return 0.0f;
+    }
+    const MapScare& scare = game.map.scares[static_cast<std::size_t>(game.active_scare)];
+    const float tick = static_cast<float>(game.scare_elapsed_ticks) * 96.0f /
+                       static_cast<float>(std::max(1, scare.duration_ticks));
+    float pulse = 0.0f;
+    if (tick < 4.0f) pulse = 0.88f;
+    else if (tick < 8.0f) pulse = 0.04f;
+    else if (tick < 12.0f) pulse = 0.76f;
+    else if (tick < 18.0f) pulse = 0.16f;
+    else if (tick < 22.0f) pulse = 0.58f;
+    else if (tick < 28.0f) pulse = 0.08f;
+    else if (tick < 36.0f) pulse = 0.32f;
+    else if (tick < 48.0f) pulse = 0.12f;
+    else if (tick < 84.0f) {
+        const float fade = 1.0f - (tick - 48.0f) / 36.0f;
+        pulse = 0.16f * std::max(0.0f, fade);
+    }
+    return pulse * scare.flicker_strength;
 }
 
 }  // namespace sb

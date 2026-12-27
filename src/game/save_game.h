@@ -1,0 +1,22 @@
+#pragma once
+
+#include <string>
+
+#include "game/game.h"
+
+namespace sb {
+
+constexpr int kSaveGameVersion = 2;
+
+// A single-slot versioned save. Loading is transactional: `out` is unchanged if
+// the file is corrupt, incompatible with the current map, or unsafe to resume.
+bool game_save_to_json(const GameState& game, std::string& output, std::string& error);
+bool game_load_from_json(const std::string& text, const RuntimeMap& map, const GameConfig& config,
+                         GameState& out, std::string& error);
+
+bool game_save_file(const std::string& path, const GameState& game, std::string& error);
+bool game_load_file(const std::string& path, const RuntimeMap& map, const GameConfig& config,
+                    GameState& out, std::string& error);
+bool game_save_file_exists(const std::string& path);
+
+}  // namespace sb

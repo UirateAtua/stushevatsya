@@ -46,11 +46,14 @@ add_library(game_core STATIC
     src/assets/cmesh.cpp
     src/assets/map.cpp
     src/world/collision.cpp
+    src/world/navigation.cpp
     src/world/world.cpp
     src/game/input.cpp
     src/game/game.cpp
+    src/game/enemy.cpp
     src/game/smoke.cpp
     src/game/settings.cpp
+    src/game/save_game.cpp
     src/game/sound.cpp
     src/ui/menu.cpp
     src/platform/atomic_file.cpp
@@ -63,6 +66,8 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     file(GLOB SB_LEVEL_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/levels_src/*.json")
     set(SB_COOK_COMMANDS
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_blender_assets.py"
+                --project-root "${CMAKE_SOURCE_DIR}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_textures.py"
                 --out "${CMAKE_SOURCE_DIR}/assets/textures"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_audio.py"
@@ -111,6 +116,14 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_assets.py" --self-test)
     add_test(NAME check_views_self_test
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_views.py" --self-test)
+    add_test(NAME blender_source_validation
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_blender_assets.py"
+                --project-root "${CMAKE_SOURCE_DIR}")
+    add_test(NAME blender_source_self_test
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_blender_assets.py"
+                --self-test)
+    add_test(NAME cooker_safety_self_test
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cook_level.py" --self-test)
     if(SB_BUILD_GAME)
         add_test(NAME smoke_test
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_smoke.py"

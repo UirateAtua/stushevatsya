@@ -7,6 +7,7 @@
 #include "core/math.h"
 #include "game/settings.h"
 #include "game/sound.h"
+#include "world/world.h"
 #include "raylib.h"
 
 namespace sb {
@@ -19,6 +20,11 @@ enum class SoundBankId : int {
     DoorClunk,
     Footstep,
     UiClick,
+    EnemyStep,
+    Caught,
+    ScareStinger,
+    ScareMonitorPop,
+    ScareMetalRattle,
     Count,
 };
 
@@ -52,6 +58,6 @@ void audio_shutdown(AudioEngine& audio);
 bool audio_refresh(AudioEngine& audio, const std::string& assets_root, const RuntimeMap& map, std::string& error);
 
 void audio_update(AudioEngine& audio, const Settings& settings, const SoundEventQueue& game_sounds,
-                  const SoundEventQueue& ui_sounds, Vec3 listener_pos, float listener_yaw_degrees);
+                  const SoundEventQueue& ui_sounds, const World& world, Vec3 listener_pos, float listener_yaw_degrees);
 
 }  // namespace sb

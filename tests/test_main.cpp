@@ -1862,7 +1862,9 @@ void test_atomic_file_concurrent_writes() {
         for (int i = 0; i < 48; ++i) {
             std::string write_error;
             if (!sb::atomic_write_file(path, payload, write_error)) {
-                failures.fetch_add(1, std::memory_order_relaxed);
+                if (failures.fetch_add(1, std::memory_order_relaxed) == 0) {
+                    std::fprintf(stderr, "first concurrent write failure: %s\n", write_error.c_str());
+                }
             }
         }
     };

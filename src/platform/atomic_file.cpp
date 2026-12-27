@@ -65,17 +65,23 @@ bool atomic_replace_file(const std::string& temp_path, const std::string& target
         return false;
     }
     // Windows refuses to replace a file while anyone has it open (another writer, a
-    // virus scanner, the search indexer), so retry briefly before giving up.
-    constexpr int kAttempts = 100;
-    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+    // virus scanner, the search indexer). Those gaps can be tiny, so retry often at
+    // first, then more gently, for up to a few seconds.
+    constexpr ULONGLONG kTimeoutMs = 5000;
+    constexpr int kEagerAttempts = 2000;
+    const ULONGLONG start = GetTickCount64();
+    DWORD code = ERROR_SUCCESS;
+    for (int attempt = 0;; ++attempt) {
         if (MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             return true;
         }
-        const DWORD code = GetLastError();
-        if (code != ERROR_ACCESS_DENIED && code != ERROR_SHARING_VIOLATION && code != ERROR_LOCK_VIOLATION) break;
-        Sleep(static_cast<DWORD>(std::min(attempt + 1, 16)));
+        code = GetLastError();
+        const bool busy = code == ERROR_ACCESS_DENIED || code == ERROR_SHARING_VIOLATION ||
+                          code == ERROR_LOCK_VIOLATION;
+        if (!busy || GetTickCount64() - start >= kTimeoutMs) break;
+        Sleep(attempt < kEagerAttempts ? 0 : 1);
     }
-    error = "could not atomically replace " + target_path;
+    error = "could not atomically replace " + target_path + " (Windows error " + std::to_string(code) + ")";
     return false;
 #else
     std::error_code ec;

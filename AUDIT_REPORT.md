@@ -1,133 +1,86 @@
-# Signal Below — M5 repository audit
+# Signal Below — M5 Full Audit Remediation (Round 3)
 
-**Audit date:** 2026-12-27  
-**Starting point:** `signal-below-m5-complete.zip`
+**Date:** 2026-12-27  
+**Baseline:** `signal-below-m5-audit-updated.zip` plus the user's `AUDIT_REPORT_M5.md` (Round 2)  
+**Scope:** All Round-2 findings H1, M1–M5, and L1–L13; regression coverage; cooker performance; current build/test evidence.
 
-## Scope and review method
+## Executive summary
 
-The starting archive contains 270 files: 86 project-authored files and 184
-vendored dependency files. The first-party files were reviewed individually
-across application source, headers, tests, build configuration, CI, shaders,
-level data, asset-generation tools, Blender interchange, documentation, and
-licensing records. The vendored tree was inventoried by component and version,
-and its top-level and embedded license notices were checked; no upstream
-vendored source was modified.
+The Round-2 remediation backlog is implemented. No critical finding remains. The one high-severity render-check defect is addressed with a dedicated fail-screen UI threshold and per-capture metrics. All five medium findings are fixed. Low-priority items are either fixed or explicitly documented as intentional/future-content constraints (relay-specific smoke waypoints and modulo-2^32 event counters).
 
-The audit covered correctness, malformed-input handling, path containment,
-resource limits, deterministic behavior, build reliability, test coverage,
-asset cooking, and maintainability. Changes were made where a concrete issue
-could be demonstrated and regression-tested. No broad algorithm rewrite was
-made without profiling evidence.
+The shadow-grid cooker is byte-identical to the brute-force reference for all 139 relay output files and is 8.02x faster in a same-process benchmark in this environment. Core tests pass in GCC Debug, GCC Release, GCC ASan/UBSan, and Clang 17 builds.
 
-## Fixed findings
+## Remediation status
 
-### Critical / correctness
+| Finding | Status | Change / disposition |
+|---|---|---|
+| H1 — `failed` view too dark for world threshold | Fixed | `check_views.py` has separate UI thresholds (mean 6.0, lit 3.5%) and reports mean luma, lit fraction, and magenta coverage. CI marks `out/failed.png` as UI. World threshold remains 8.0 / 15%. |
+| M1 — enemy opens locked doors | Fixed | `DoorState::locked`, enemy skip, player-only item unlock, direct open-target guard, and save validation prevent keyed-door bypass. |
+| M2 — shadow blockers scanned linearly | Fixed | `ShadowBoxGrid` indexes blockers in 2 m XZ cells and traverses ray segments with bounded DDA. Endpoint boundary handling prevents traversal overshoot; cooked output matches brute force byte-for-byte. |
+| M3 — scare trigger swallowed during another pulse | Fixed | Trigger volumes latch pending beats; pending state is serialized and validated in save format v3. Scares fire after the active pulse without requiring re-entry. |
+| M4 — deeply nested JSON can exhaust stack | Fixed | A quote/escape-aware pre-scan rejects nesting deeper than 128 before calling recursive cJSON; conversion also enforces the same depth cap. Duplicate-key detection now uses a per-object hash set rather than a quadratic scan. |
+| M5 — render checker has no dark-scene headroom/metrics | Fixed | World/UI thresholds are class-specific; metrics and active thresholds are printed for every image and appear in CI logs. |
+| L1 — cooked-content tests silently skip | Fixed | Optional skips emit an explicit named `SKIP` message. After cooking, the relay integration test runs with no skips. |
+| L2 — dead code | Addressed | Unused door-tick wrapper removed. FreeCam math remains only as a documented raylib-free camera utility used by tests. |
+| L3 — redundant menu branch | Fixed | Shared main-menu confirm handling is consolidated before title/pause-specific actions. |
+| L4 — fixed `.tmp` collision | Fixed | Save/settings writes call `atomic_write_file`, which exclusively creates unique sibling temp files (`O_EXCL` on POSIX, `CREATE_NEW` on Windows), flushes, then atomically replaces. Concurrent-writer regression added. |
+| L5 — retry deep-copies RuntimeMap | Fixed | Retry moves the owned map into reinitialization and restores it on failure instead of copying all map vectors. |
+| L6 — navigation build scans every obstacle per cell | Fixed | Agent-expanded obstacle AABBs are rasterized directly over covered grid cells. A regression compares output against the naive reference. |
+| L7 — leaving noclip can embed player in wall | Fixed | Noclip exit checks collider overlap and recovers to spawn; it refuses to strand the player if even spawn is blocked. |
+| L8 — fail screen opens pause menu | Fixed | Escape/pause is ignored while failed; retry remains available through the documented controls. |
+| L9 — every pickup uses key geometry | Fixed | Pickup source data supports `key`, `small_box`, and `keycard` shapes with shape-specific geometry and interaction bounds. |
+| L10 — scare/audio cue list duplicated | Fixed | `src/game/sound_catalog.def` is the canonical cue/loop list. C++ enums/bank metadata and Python audio/checker/cooker consumers derive from it. |
+| L11 — smoke script encodes relay geometry | Deferred by design | Source and decisions explicitly document its relay-specific waypoints/index. Generalization is scheduled when a second playable map exists; no second map currently exists to validate a generic route schema. |
+| L12 — uint32 event counters wrap | Documented invariant | Unsigned wrap is intentional and modulo-consistent. The report/decision log warns not to reset `written`, cursors, or ring lookups independently. |
+| L13 — tint values too permissive | Fixed | Door and pickup tint channels are range-checked to 0..8 during map parsing. |
 
-- `tools/blender/export_sbmesh.py`: `export_object()` used `transform` before
-  defining it. It now initializes the object's world 3x3 transform before
-  determinant, inverse-transpose normal, and vertex calculations. The static
-  Blender-source checker verifies this ordering even when Blender is absent.
-- `tools/cook_level.py`: identifiers used in generated asset filenames are now
-  restricted to a filename-safe alphabet and length. This covers map, room,
-  opening, prop, door, pickup, scare, and material identifiers.
-- `tools/cook_level.py`: level and asset paths are checked after real-path
-  resolution, rejecting symlink escapes outside the project tree.
-- `tools/cook_level.py`: room generation has a 50,000-cell budget; JSON numeric
-  inputs reject booleans, non-finite values, huge integers, and out-of-range
-  values before float conversion.
-- `tools/cook_level.py`: map generation now uses a staging directory. A new map
-  replaces the previous cooked map only after all mesh parts and `map.json`
-  have been written successfully. This avoids destroying a known-good map on a
-  failed cook.
+## Cooker acceleration evidence
 
-### High: resource bounds and malformed inputs
+The relay was cooked once with the uniform-grid path and once with the brute-force reference path from the same Python process and identical inputs. All output files were compared byte-for-byte.
 
-- `src/assets/json.cpp` and `src/assets/map.cpp`: 64 MiB file limits are checked
-  before allocating full file buffers; parsed map scalars and float conversions
-  are finite and range-bounded.
-- `src/assets/cmesh.cpp`: cooked mesh parsing, file reads, and serialization
-  reject assets larger than 16 MiB.
-- `src/game/settings.cpp`: the 64 KiB settings-file cap is enforced before
-  allocating and reading the file; JSON numbers must fit in the float range.
-- `src/world/navigation.cpp`: navigation grids are limited to 4,194,304 cells;
-  non-finite and extreme world coordinates no longer risk unsafe float-to-int
-  conversion when mapped to grid coordinates.
-- `tools/check_assets.py` and `tools/check_blender_assets.py`: referenced files
-  are checked for exact case, file type, size, and symlink containment. Blender
-  mesh input has a 16 MiB cap.
+| Metric | Grid | Brute force |
+|---|---:|---:|
+| Shadow rays | 62,421 | 62,421 |
+| Candidate AABB tests | 749,407 | all-box scan |
+| Brute-force fallback rays | 0 | n/a |
+| Cook time | 0.851 s | 6.825 s |
+| Output files | 139 | 139 |
+| Different files | 0 | 0 |
 
-### Build portability
-
-- Removed an unused `kDegToRad` constant found by the Clang 17 strict-warning
-  build. GCC and Clang now both pass the core `-Werror` configuration.
-- Added regression tests for unsafe IDs, symlink escapes, large files, invalid
-  numeric values, navigation-grid limits, Blender-export source ordering, and
-  transactional cooked-map replacement.
-
-## File groups reviewed
-
-- Root/project metadata: `.gitignore`, `AGENTS.md`, `README.md`, `DECISIONS.md`,
-  `LICENSES.md`, `asset_licenses.csv`.
-- Build and CI: `CMakeLists.txt`, `CMakePresets.json`, `cmake/utf8.manifest`,
-  `.github/workflows/ci.yml`.
-- Runtime C++: all files under `src/` (core, assets, game, world, platform,
-  audio, rendering, UI, and application entry point).
-- Tests: `tests/test_main.cpp` and Python checker self-tests.
-- Tools: all scripts under `tools/`, including texture/audio generation,
-  level cooking, asset/view/smoke checks, and Blender export/build scripts.
-- Content: `levels_src/relay.json`, the Blender interchange under
-  `level_assets/`, and all five GLSL shaders under `shaders/gl330/`.
-- Third-party: 184 files under `third_party/`; raylib 6.2.0 and cJSON 1.7.19
-  were confirmed from their version headers. License notices are collected in
-  `LICENSES.md` and the dependency license files.
+**Measured speedup: 8.02x.** This is a cooker micro-benchmark on the current environment, not a claim about game frame time. The cooked relay contains 21 chunks, 130 colliders, 3 doors, and 5,596 static faces.
 
 ## Verification performed
 
-- GCC  Debug core build: passed.
-- GCC Release core build: passed.
-- GCC AddressSanitizer + UndefinedBehaviorSanitizer core build: passed.
-- Clang 17 strict-warning core build: passed.
-- CTest: 6/6 passed in all four build configurations.
-- Unit executable: 1,072 checks, 0 failures in Debug, Release, ASan/UBSan,
-  and Clang builds.
-- All renderer/client C++ translation units passed strict syntax-only checks
-  with `-Wall -Wextra -Wpedantic -Werror`.
-- Python tool syntax checks and cooker, Blender-source, and asset-checker
-  self-tests passed.
-- Fresh `cook` target regenerated textures, WAVs, and the relay map.
-- Asset checker validated all 138 map parts and all 11 required views.
-- The staged cooker replacement path passed its regression self-test.
+- GCC 14 Debug core-only build: passed.
+- GCC 14 Release core-only build: passed.
+- GCC 14 AddressSanitizer + UndefinedBehaviorSanitizer core-only build: passed.
+- Clang 17 Debug core-only build: passed.
+- CTest: 6/6 passed in each of those four configurations.
+- Cooked relay unit integration: **1,974 checks, 0 failures, 0 optional-content skips** in Debug, Release, ASan/UBSan, and Clang build directories.
+- All eight graphical/client C++ translation units passed GCC `-Wall -Wextra -Wpedantic -Werror -fsyntax-only` checks.
+- `python3 -m py_compile tools/*.py`: passed.
+- Blender source validator and self-test: passed (3 interchange mesh references validated).
+- Asset checker and self-test: passed; 138 map parts and all 11 required views validated.
+- View checker self-test: passed, including fail-UI-vs-world threshold cases.
+- Cooker safety self-test: passed, including shadow-grid/brute-force comparisons, endpoint-boundary rays, and zero fallback on its deterministic test set.
+- Fresh asset cook: passed; 62,421 rays and zero shadow-grid fallback rays.
+- Concurrent atomic-write regression: passed; a concurrent reader observed only complete writer payloads, and no temporary siblings remained.
+- Final 273-file ZIP was extracted into a clean directory, configured and built with the core-only preset, then cooked from source. Before cooking, the three content-dependent checks printed explicit named skips; after cooking, CTest passed 6/6 and the unit executable reported 1,979 checks, 0 failures, and 0 skips.
 
-## Remaining verification limits and follow-ups
+## Verification limits
 
-1. **Graphical build/render:** this environment lacks the Linux XRandR
-   development headers, so the full raylib application could not be linked or
-   launched here. Renderer/client C++ syntax checks passed, but that is not a
-   substitute for a real OpenGL run. CI installs the X11/XRandR/OpenGL packages
-   and has a screenshot-render job; run that job before release.
-2. **Blender execution:** Blender is not installed in this environment. The
-   exporter passed Python syntax and AST/source checks, and the checked-in
-   Blender interchange passed validation and cooking, but the exporter has not
-   been run inside Blender here.
-3. **Shader compilation:** no standalone GLSL compiler is installed here. The
-   five shader files were reviewed, but actual driver compilation is still
-   best verified by the CI render job on the target platforms.
-4. **Concurrent settings/save writes:** the two atomic-save call sites still
-   use a fixed sibling `.tmp` filename. A second game instance writing the same
-   file at the same time can collide with that temporary path. A follow-up
-   should move both call sites to unique, exclusively-created temporary files
-   (and optionally enforce a single-instance lock).
-5. **Performance profiling:** the audit added resource ceilings and avoided
-   speculative algorithm rewrites. Frame-time, memory, and asset-load profiling
-   on representative target hardware is still needed before claiming a runtime
-   performance optimization.
-6. **Imported art licensing:** current runtime textures/audio are generated
-   procedurally, so `asset_licenses.csv` is only a header. Add a source, author,
-   and license record for every externally sourced texture, model, sound, or
-   font introduced later.
+1. **Graphical link/render was not repeated in this environment.** `cmake --preset linux-debug` stops during GLFW configuration because the container lacks `Xrandr.h` / the XRandR development package. C++ client translation units pass strict syntax-only checks, but this is not a linked graphical build or actual GL/shader render. The CI render job is wired to apply the UI threshold to `failed.png`; run that job to record the new capture metrics.
+2. **Blender was not installed.** The source validator and checked-in SBMESH interchange passed validation/cooking, but the Blender exporter has not been executed inside Blender in this environment.
+3. **Windows/MSVC was not built here.** The Win32 `CREATE_NEW` / `MoveFileExW` code path is implemented but needs the Windows CI job for toolchain/runtime confirmation.
+4. **No CI run was initiated** because this extracted project has no Git metadata or connected repository access.
+5. **No representative-hardware game profiling was performed.** The 8.02x result is limited to level baking; do not infer runtime FPS improvements from it.
 
-## Dependency and CI notes
+## Files and areas changed
 
-The project currently vendors raylib 6.2.0 and cJSON 1.7.19. The CI workflow's
-`actions/checkout@v7` and `actions/upload-artifact@v7` references are valid
-upstream major versions as of this audit. Dependency code was not patched.
+- Core/world/game: keyed-door state and validation; pending scare persistence; retry map ownership; noclip recovery; fail-screen pause handling; JSON depth and duplicate-key complexity guards; tint bounds; null-checked command-line argument parsing; duplicate smoke-state reset removed.
+- Platform/file I/O: exclusive unique temporary files for atomic settings/save writes.
+- Cooker/content: 2 m shadow-blocker grid and bounded traversal; data-driven pickup mesh shapes.
+- Audio catalog: new canonical `src/game/sound_catalog.def` and Python reader `tools/sound_catalog.py`; updated audio generation and runtime cue/loop metadata.
+- Validation/CI/docs: per-class view thresholds and metrics; visible cooked-test skips; workflow/README changes; updated `AGENTS.md`, `DECISIONS.md`, and this report.
+
+No third-party dependency source was modified. The project archive had no `.git` directory, so no Git commit could be created.

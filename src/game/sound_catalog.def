@@ -1,0 +1,14 @@
+// Canonical runtime/generated audio cue catalog.
+// SB_SOUND_CUE(symbol, identifier, wav_basename, playback_gain, is_scare)
+SB_SOUND_CUE(Footstep, footstep, footstep, 0.65f, false)
+SB_SOUND_CUE(DoorSlide, door_slide, door_slide, 0.75f, false)
+SB_SOUND_CUE(DoorClunk, door_clunk, door_clunk, 0.90f, false)
+SB_SOUND_CUE(UiClick, ui_click, ui_click, 0.70f, false)
+SB_SOUND_CUE(EnemyStep, enemy_step, enemy_step, 0.75f, false)
+SB_SOUND_CUE(Caught, caught, caught, 0.95f, false)
+SB_SOUND_CUE(ScareStinger, scare_stinger, scare_stinger, 0.92f, true)
+SB_SOUND_CUE(ScareMonitorPop, scare_monitor_pop, scare_monitor_pop, 0.88f, true)
+SB_SOUND_CUE(ScareMetalRattle, scare_metal_rattle, scare_metal_rattle, 0.90f, true)
+// Looping streams are assets too, but are not event-driven SoundCue values.
+SB_AUDIO_LOOP(ambient_drone)
+SB_AUDIO_LOOP(fluorescent_buzz)

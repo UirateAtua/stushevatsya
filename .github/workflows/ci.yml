@@ -107,6 +107,7 @@ jobs:
           images=""
           for view in $views; do images="$images out/$view.png"; done
           python3 tools/check_views.py $images \
+            --ui-image out/failed.png \
             --pair out/lit_doorway.png out/lit_doorway_off.png
           # The checker must be able to fail.
           if python3 tools/check_views.py --pair out/lit_doorway.png out/lit_doorway.png; then

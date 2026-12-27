@@ -14,8 +14,8 @@ std::string join_path(const std::string& root, const std::string& relative) {
     return root + "/" + relative;
 }
 
-int bank_index(SoundBankId id) {
-    return static_cast<int>(id);
+int bank_index(SoundCue cue) {
+    return static_cast<int>(cue);
 }
 
 void unload_bank(SoundBank& bank) {
@@ -85,7 +85,7 @@ bool is_cool_lamp(const MapLight& light) {
 bool load_content(AudioEngine& audio, const std::string& assets_root, const RuntimeMap& map, std::string& error) {
     error.clear();
     const std::string audio_root = join_path(assets_root, "audio/");
-    if (!load_music(audio_root + "ambient_drone.wav", audio.ambient, error)) return false;
+    if (!load_music(audio_root + audio_loop_filename(AudioLoop::ambient_drone), audio.ambient, error)) return false;
 
     // Cold-blue emergency lamps double as the audible fluorescent buzz points.
     const MapLight* selected[kMaxBuzzSources] = {};
@@ -101,7 +101,7 @@ bool load_content(AudioEngine& audio, const std::string& assets_root, const Runt
         }
     }
     for (int i = 0; i < selected_count; ++i) {
-        if (!load_music(audio_root + "fluorescent_buzz.wav", audio.buzz[i], error)) {
+        if (!load_music(audio_root + audio_loop_filename(AudioLoop::fluorescent_buzz), audio.buzz[i], error)) {
             unload_content(audio);
             return false;
         }
@@ -109,23 +109,8 @@ bool load_content(AudioEngine& audio, const std::string& assets_root, const Runt
         audio.buzz_count = i + 1;
     }
 
-    struct BankFile {
-        SoundBankId id;
-        const char* file;
-    };
-    const BankFile files[] = {
-        {SoundBankId::DoorSlide, "door_slide.wav"},
-        {SoundBankId::DoorClunk, "door_clunk.wav"},
-        {SoundBankId::Footstep, "footstep.wav"},
-        {SoundBankId::UiClick, "ui_click.wav"},
-        {SoundBankId::EnemyStep, "enemy_step.wav"},
-        {SoundBankId::Caught, "caught.wav"},
-        {SoundBankId::ScareStinger, "scare_stinger.wav"},
-        {SoundBankId::ScareMonitorPop, "scare_monitor_pop.wav"},
-        {SoundBankId::ScareMetalRattle, "scare_metal_rattle.wav"},
-    };
-    for (const BankFile& file : files) {
-        if (!load_bank(audio_root + file.file, audio.banks[bank_index(file.id)], error)) {
+    for (const SoundCueInfo& info : kSoundCueCatalog) {
+        if (!load_bank(audio_root + info.filename, audio.banks[bank_index(info.cue)], error)) {
             unload_content(audio);
             return false;
         }
@@ -133,38 +118,15 @@ bool load_content(AudioEngine& audio, const std::string& assets_root, const Runt
     return true;
 }
 
-float cue_gain(SoundBankId id) {
-    switch (id) {
-        case SoundBankId::DoorSlide: return 0.75f;
-        case SoundBankId::DoorClunk: return 0.90f;
-        case SoundBankId::Footstep: return 0.65f;
-        case SoundBankId::UiClick: return 0.70f;
-        case SoundBankId::EnemyStep: return 0.75f;
-        case SoundBankId::Caught: return 0.95f;
-        case SoundBankId::ScareStinger: return 0.92f;
-        case SoundBankId::ScareMonitorPop: return 0.88f;
-        case SoundBankId::ScareMetalRattle: return 0.90f;
-        case SoundBankId::Count: break;
-    }
-    return 0.0f;
+float cue_gain(SoundCue cue) {
+    const std::size_t index = static_cast<std::size_t>(cue);
+    return index < (sizeof(kSoundCueCatalog) / sizeof(kSoundCueCatalog[0]))
+        ? kSoundCueCatalog[index].playback_gain : 0.0f;
 }
 
-bool cue_bank(SoundCue cue, SoundBankId& out) {
-    switch (cue) {
-        case SoundCue::DoorSlide: out = SoundBankId::DoorSlide; return true;
-        case SoundCue::DoorClunk: out = SoundBankId::DoorClunk; return true;
-        case SoundCue::Footstep: out = SoundBankId::Footstep; return true;
-        case SoundCue::UiClick: out = SoundBankId::UiClick; return true;
-        case SoundCue::EnemyStep: out = SoundBankId::EnemyStep; return true;
-        case SoundCue::Caught: out = SoundBankId::Caught; return true;
-        case SoundCue::ScareStinger: out = SoundBankId::ScareStinger; return true;
-        case SoundCue::ScareMonitorPop: out = SoundBankId::ScareMonitorPop; return true;
-        case SoundCue::ScareMetalRattle: out = SoundBankId::ScareMetalRattle; return true;
-    }
-    return false;
-}
 
-void play_cue(AudioEngine& audio, SoundBankId id, float volume, float pan, float muffle) {
+
+void play_cue(AudioEngine& audio, SoundCue id, float volume, float pan, float muffle) {
     if (!(volume > 0.0f)) return;
     SoundBank& bank = audio.banks[bank_index(id)];
     int voice = bank.next_voice;
@@ -190,8 +152,8 @@ void consume_events(AudioEngine& audio, const Settings& settings, const SoundEve
     while (next_sequence < queue.written) {
         const SoundEvent* event = sound_event_at(queue, next_sequence++);
         if (event == nullptr) continue;
-        SoundBankId id = SoundBankId::Count;
-        if (!cue_bank(event->cue, id)) continue;
+        const SoundCue id = event->cue;
+        if (id >= SoundCue::Count) continue;
         float volume = event->volume;
         float pan = 0.0f;
         if (event->spatial) {

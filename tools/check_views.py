@@ -18,7 +18,9 @@ from check_screenshot import read_png  # noqa: E402
 # Thresholds are on 8-bit sRGB bytes, computed from the linearised-luma-free
 # values: dark scenes here average ~20-40, so 8 still catches black frames.
 MIN_MEAN_LUMA = 8.0
-MIN_LIT_FRACTION = 0.15        # pixels with luma >= 10
+MIN_LIT_FRACTION = 0.15        # world views: pixels with luma >= 10
+MIN_UI_MEAN_LUMA = 6.0         # full-screen UI may deliberately dim the 3D scene
+MIN_UI_LIT_FRACTION = 0.035    # fail UI keeps a mostly-black overlay by design
 MAX_MAGENTA_FRACTION = 0.002   # pixels close to (255, 0, 255)
 MIN_PAIR_DIFF_FRACTION = 0.03  # pixels changed by the flashlight
 MIN_PAIR_MEAN_DIFF = 1.5       # mean |dr| + |dg| + |db|
@@ -52,19 +54,24 @@ def analyze(width, height, channels, rows):
     }
 
 
-def check_image(path):
-    """Return (errors, metrics) for one capture."""
+def check_image(path, ui_view=False):
+    """Return (errors, metrics) for one capture; UI-only views use dark-safe thresholds."""
     try:
         width, height, channels, rows = read_png(path)
         metrics = analyze(width, height, channels, rows)
     except (OSError, ValueError, zlib.error) as error:
         return [f"{path}: {error}"], None
     errors = []
-    if metrics["mean_luma"] < MIN_MEAN_LUMA:
-        errors.append(f"{path}: near-black (mean luma {metrics['mean_luma']:.2f} < {MIN_MEAN_LUMA})")
-    if metrics["lit_fraction"] < MIN_LIT_FRACTION:
+    min_mean = MIN_UI_MEAN_LUMA if ui_view else MIN_MEAN_LUMA
+    min_lit = MIN_UI_LIT_FRACTION if ui_view else MIN_LIT_FRACTION
+    if metrics["mean_luma"] < min_mean:
+        errors.append(f"{path}: near-black (mean luma {metrics['mean_luma']:.2f} < {min_mean:.2f})")
+    if metrics["lit_fraction"] < min_lit:
         errors.append(
-            f"{path}: near-black (lit pixels {metrics['lit_fraction'] * 100:.1f}% < {MIN_LIT_FRACTION * 100:.0f}%)")
+            f"{path}: near-black (lit pixels {metrics['lit_fraction'] * 100:.1f}% < {min_lit * 100:.0f}%)")
+    metrics["ui_view"] = ui_view
+    metrics["min_mean_luma"] = min_mean
+    metrics["min_lit_fraction"] = min_lit
     if metrics["magenta_fraction"] > MAX_MAGENTA_FRACTION:
         errors.append(
             f"{path}: magenta missing-texture pixels {metrics['magenta_fraction'] * 100:.2f}% > "
@@ -166,6 +173,16 @@ def self_test():
         expect(errors == [], f"good image without flashlight rejected: {errors}")
         errors, _ = check_image(black)
         expect(errors != [], "near-black image accepted")
+        dark_ui = os.path.join(root, "dark_ui.png")
+        write_png(dark_ui, width, height, lambda x, y: (3, 5, 5) if (x + y) % 13 else (85, 18, 18))
+        errors, ui_metrics = check_image(dark_ui, ui_view=True)
+        expect(errors == [], f"dark fail UI rejected by UI threshold: {errors}")
+        expect(ui_metrics is not None and ui_metrics["lit_fraction"] < MIN_LIT_FRACTION,
+               "dark UI self-test no longer exercises the per-class threshold")
+        expect(ui_metrics is not None and ui_metrics["lit_fraction"] > MIN_UI_LIT_FRACTION,
+               "dark UI fixture no longer exercises the accepted UI headroom")
+        errors, _ = check_image(dark_ui, ui_view=False)
+        expect(errors != [], "dark UI unexpectedly met world-view threshold")
         errors, _ = check_image(magenta)
         expect(errors != [], "magenta missing-texture image accepted")
         errors, _ = check_pair(good_a, good_b)
@@ -186,6 +203,8 @@ def main():
     parser.add_argument("images", nargs="*", help="captured view PNGs to check")
     parser.add_argument("--pair", nargs=2, action="append", default=[], metavar=("ON", "OFF"),
                         help="flashlight-on and flashlight-off captures that must differ")
+    parser.add_argument("--ui-image", action="append", default=[], metavar="PNG",
+                        help="mark a full-screen UI-only capture for its dark-scene-safe threshold")
     parser.add_argument("--self-test", action="store_true", help="check that the checker can fail")
     args = parser.parse_args()
 
@@ -195,12 +214,19 @@ def main():
         parser.error("give at least one image or pair, or --self-test")
 
     errors = []
+    ui_images = set(args.ui_image)
+    unknown_ui_images = ui_images - set(args.images)
+    if unknown_ui_images:
+        parser.error("--ui-image must also be listed as a positional image: " + ", ".join(sorted(unknown_ui_images)))
     for path in args.images:
-        image_errors, metrics = check_image(path)
+        is_ui = path in ui_images
+        image_errors, metrics = check_image(path, ui_view=is_ui)
         errors.extend(image_errors)
         if metrics is not None:
-            print(f"{path}: mean luma {metrics['mean_luma']:.2f}, lit {metrics['lit_fraction'] * 100:.1f}%, "
-                  f"magenta {metrics['magenta_fraction'] * 100:.3f}%")
+            class_name = "UI" if is_ui else "world"
+            print(f"{path}: class {class_name}, mean luma {metrics['mean_luma']:.2f}/min "
+                  f"{metrics['min_mean_luma']:.2f}, lit {metrics['lit_fraction'] * 100:.1f}%/min "
+                  f"{metrics['min_lit_fraction'] * 100:.1f}%, magenta {metrics['magenta_fraction'] * 100:.3f}%")
     for on_path, off_path in args.pair:
         pair_errors, metrics = check_pair(on_path, off_path)
         errors.extend(pair_errors)

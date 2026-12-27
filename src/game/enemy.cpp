@@ -185,7 +185,7 @@ void choose_search_point(EnemyState& enemy, const World& world, Rng& rng, const 
 void open_nearby_doors(World& world, Vec3 pos) {
     for (std::size_t i = 0; i < world.doors.size(); ++i) {
         DoorState& door = world.doors[i];
-        if (door.open_target && door.progress >= 0.95f) continue;
+        if (door.locked || (door.open_target && door.progress >= 0.95f)) continue;
         const Aabb box = world_door_box(door, door.progress);
         if (distance_to_box_xz(pos, box) <= 0.85f) {
             world_set_door_target(world, static_cast<int>(i), true);

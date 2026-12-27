@@ -54,11 +54,7 @@ bool contains_point(const float bounds_min[3], const float bounds_max[3], Vec3 p
            point.z >= bounds_min[2] && point.z <= bounds_max[2];
 }
 
-}  // namespace
-
-bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const GameConfig& config,
-                std::string& error) {
-    game = GameState{};
+bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& config, std::string& error) {
     error.clear();
     if (!(config.player.half_extent > 0.0f) || !(config.player.height > 0.0f) ||
         !(config.player.eye_height > 0.0f) || !(config.player.walk_speed > 0.0f) ||
@@ -66,7 +62,6 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
         error = "player config has invalid dimensions or speeds";
         return false;
     }
-    game.map = map;
     game.seed = seed;
     if (!world_init(game.map, game.world, error)) return false;
     if (!check_movement_safety(game.world, config, error)) return false;
@@ -87,6 +82,7 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
     game.failed = false;
     game.pickup_taken.assign(game.map.pickups.size(), 0u);
     game.scare_triggered.assign(game.map.scares.size(), 0u);
+    game.scare_pending.assign(game.map.scares.size(), 0u);
     game.active_scare = -1;
     game.scare_elapsed_ticks = 0;
     game.inventory.clear();
@@ -95,6 +91,17 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
     game.fail_count = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
+    return true;
+}
+
+}  // namespace
+
+bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const GameConfig& config,
+                std::string& error) {
+    GameState fresh;
+    fresh.map = map;
+    if (!initialize_owned_map(fresh, seed, config, error)) return false;
+    game = std::move(fresh);
     return true;
 }
 
@@ -133,6 +140,7 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.failed = false;
     game.pickup_taken.assign(game.map.pickups.size(), 0u);
     game.scare_triggered.assign(game.map.scares.size(), 0u);
+    game.scare_pending.assign(game.map.scares.size(), 0u);
     game.active_scare = -1;
     game.scare_elapsed_ticks = 0;
     game.inventory.clear();
@@ -145,11 +153,16 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
 }
 
 bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
-    const RuntimeMap map = game.map;
     const uint64_t seed = game.seed;
     const int failures = game.fail_count;
     GameState restarted;
-    if (!game_start(restarted, map, seed, config, error)) return false;
+    // Transfer the owned map instead of deep-copying chunks, strings and colliders
+    // on every retry. On failure, return the map to the original failed state.
+    restarted.map = std::move(game.map);
+    if (!initialize_owned_map(restarted, seed, config, error)) {
+        game.map = std::move(restarted.map);
+        return false;
+    }
     restarted.fail_count = failures;
     game = std::move(restarted);
     return true;
@@ -336,18 +349,22 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             DoorState& door = game.world.doors[static_cast<std::size_t>(target.index)];
             const bool unlocking = target.kind == InteractionKind::DoorOpen &&
                                    !game.map.doors[static_cast<std::size_t>(target.index)].required_item.empty();
+            if (unlocking) world_unlock_door(game.world, target.index);
             world_set_door_target(game.world, target.index, !door.open_target);
             if (unlocking) set_message(game, GameMessage::DoorUnlocked, 150);
         }
     }
 
     // Environmental beats are authored as small trigger volumes in the source
-    // level. They are one-shot per run and send a spatial cue/noise from the
-    // authored source, rather than from the player's position.
+    // level. A trigger entered during another scare's presentation is latched
+    // and played as soon as the active pulse ends, even if the player leaves.
     if (game.scare_triggered.size() != game.map.scares.size()) {
         game.scare_triggered.assign(game.map.scares.size(), 0u);
     }
-    for (std::size_t i = 0; game.active_scare < 0 && i < game.map.scares.size(); ++i) {
+    if (game.scare_pending.size() != game.map.scares.size()) {
+        game.scare_pending.assign(game.map.scares.size(), 0u);
+    }
+    for (std::size_t i = 0; i < game.map.scares.size(); ++i) {
         if (game.scare_triggered[i] != 0u) continue;
         const MapScare& scare = game.map.scares[i];
         if (!scare.required_item.empty() && !game_has_item(game, scare.required_item)) continue;
@@ -362,20 +379,18 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             }
             if (!dependency_triggered) continue;
         }
-        if (!contains_point(scare.trigger_min, scare.trigger_max, player.pos)) continue;
+        if (game.scare_pending[i] == 0u && contains_point(scare.trigger_min, scare.trigger_max, player.pos)) {
+            game.scare_pending[i] = 1u;
+        }
+        if (game.active_scare >= 0 || game.scare_pending[i] == 0u) continue;
 
+        game.scare_pending[i] = 0u;
         game.scare_triggered[i] = 1u;
         game.active_scare = static_cast<int>(i);
         game.scare_elapsed_ticks = 0;
 
         SoundEvent stinger;
-        if (scare.sound == "scare_monitor_pop") {
-            stinger.cue = SoundCue::ScareMonitorPop;
-        } else if (scare.sound == "scare_metal_rattle") {
-            stinger.cue = SoundCue::ScareMetalRattle;
-        } else {
-            stinger.cue = SoundCue::ScareStinger;
-        }
+        if (!sound_cue_from_name(scare.sound, stinger.cue)) stinger.cue = SoundCue::ScareStinger;
         stinger.spatial = true;
         stinger.pos[0] = scare.source_pos[0];
         stinger.pos[1] = scare.source_pos[1];
@@ -464,13 +479,24 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
 }
 
 void game_set_noclip(GameState& game, bool enabled) {
-    game.noclip = enabled;
-    if (!enabled) {
+    if (enabled) {
+        game.noclip = true;
+        return;
+    }
+    Vec3 grounded = game.player.pos;
+    grounded.y = 0.0f;
+    if (world_player_overlaps(game.world, grounded, 0.3f)) {
+        grounded = Vec3{game.map.spawn_pos[0], game.map.spawn_pos[1], game.map.spawn_pos[2]};
+        if (world_player_overlaps(game.world, grounded, 0.3f)) return;
+        game.player.pos = grounded;
+        game.player.prev_pos = grounded;
+    } else {
         game.player.pos.y = 0.0f;
         game.player.prev_pos.y = 0.0f;
-        game.player.bob_weight = 0.0f;
-        game.player.prev_bob_weight = 0.0f;
     }
+    game.noclip = false;
+    game.player.bob_weight = 0.0f;
+    game.player.prev_bob_weight = 0.0f;
 }
 
 Vec3 game_player_render_position(const GameState& game, float alpha) {

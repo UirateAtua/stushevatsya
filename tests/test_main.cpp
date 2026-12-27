@@ -1,13 +1,17 @@
 // Minimal self-contained test harness.
+#include <atomic>
 #include <cmath>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "assets/cmesh.h"
@@ -22,6 +26,7 @@
 #include "game/settings.h"
 #include "game/save_game.h"
 #include "game/sound.h"
+#include "platform/atomic_file.h"
 #include "game/smoke.h"
 #include "ui/menu.h"
 #include "world/collision.h"
@@ -32,6 +37,12 @@ namespace {
 
 int g_failures = 0;
 int g_checks = 0;
+int g_skips = 0;
+
+void skip_optional_content_test(const char* test_name) {
+    ++g_skips;
+    std::fprintf(stderr, "SKIP %s: cooked assets are missing; run the cook target first\n", test_name);
+}
 
 #define CHECK(condition)                                                         \
     do {                                                                         \
@@ -113,6 +124,13 @@ void test_launch_options() {
     CHECK(rejects({"--smoke-test", "-2"}));
     CHECK(rejects({"--headless"}));
     CHECK(rejects({"--headless", "--exit-after", "2", "--screenshot", "a.png"}));
+    const char* null_argument[] = {"signal_below", nullptr};
+    CHECK(!sb::parse_launch_options(2, null_argument, options, error));
+    CHECK(error.find("null") != std::string::npos);
+    const char* null_value[] = {"signal_below", "--map", nullptr};
+    CHECK(!sb::parse_launch_options(3, null_value, options, error));
+    CHECK(error.find("missing value") != std::string::npos);
+    CHECK(!sb::parse_launch_options(2, nullptr, options, error));
 }
 
 void test_frame_schedule() {
@@ -212,11 +230,30 @@ void test_json() {
 
     CHECK(!sb::json_parse(R"({"a": 1, "a": 2})", value, error));
     CHECK(!error.empty());
+    std::string wide_object = "{";
+    constexpr int kWideObjectMembers = 4096;
+    for (int i = 0; i < kWideObjectMembers; ++i) {
+        if (i != 0) wide_object += ',';
+        wide_object += "\"k" + std::to_string(i) + "\":" + std::to_string(i);
+    }
+    wide_object += '}';
+    CHECK(sb::json_parse(wide_object, value, error));
+    CHECK(value.keys.size() == static_cast<std::size_t>(kWideObjectMembers));
+    const sb::JsonValue* final_member = value.member("k4095");
+    CHECK(final_member != nullptr && final_member->is_number() && final_member->number == 4095.0);
     CHECK(!sb::json_parse("{\"a\": }", value, error));
     CHECK(!sb::json_parse("", value, error));
     CHECK(!sb::json_parse("{\"a\": 1} trailing", value, error));
     CHECK(sb::json_parse("{\"a\": 1} \n ", value, error));
     CHECK(!sb::json_parse(std::string(65u * 1024u * 1024u, ' '), value, error));
+    std::string too_deep(129u, '[');
+    too_deep += "0";
+    too_deep.append(129u, ']');
+    CHECK(!sb::json_parse(too_deep, value, error));
+    CHECK(error.find("nesting") != std::string::npos);
+    // Brackets inside quoted strings are not structural nesting.
+    std::string bracket_text = "{\"value\":\"" + std::string(300u, '[') + "\"}";
+    CHECK(sb::json_parse(bracket_text, value, error));
 
     const std::filesystem::path oversized = std::filesystem::temp_directory_path() / "sb_oversized_json.tmp";
     std::error_code file_error;
@@ -338,6 +375,9 @@ void test_map_validation() {
     CHECK(rejects_map_edit("\"min\": [0, 0, 0], \"max\": [1, 1, 1]", "\"min\": [2, 0, 0], \"max\": [1, 1, 1]"));
     CHECK(rejects_map_edit("\"speed\": 2.5", "\"speed\": 0"));
     CHECK(rejects_map_edit("\"tint\": [1, 0.5, 0.25]", "\"tint\": [1, 0.5]"));
+    CHECK(rejects_map_edit("\"tint\": [1, 0.5, 0.25]", "\"tint\": [9, 0.5, 0.25]"));
+    CHECK(rejects_map_edit("\"tint\": [1, 0.5, 0.25]", "\"tint\": [-0.1, 0.5, 0.25]"));
+    CHECK(rejects_map_edit("\"tint\": [1, 0.8, 0.6]", "\"tint\": [1, 0.8, 9]"));
     CHECK(rejects_map_edit("\"radius\": 5", "\"radius\": 0"));
     CHECK(rejects_map_edit("\"intensity\": 1.5", "\"intensity\": -1"));
     CHECK(rejects_map_edit("\"ambient\": [0.1, 0.2, 0.3]", "\"ambient\": [1e300, 0.2, 0.3]"));
@@ -715,6 +755,24 @@ void test_navigation_safety_limits() {
     CHECK(cx == nav.width && cz == -1);
     std::vector<sb::Vec3> path;
     CHECK(!sb::nav_find_path(nav, sb::Vec3{NAN, 0.0f, 1.0f}, sb::Vec3{2.0f, 0.0f, 2.0f}, path));
+
+    const std::vector<sb::NavObstacle> obstacles = {
+        {-1.0f, -0.5f, 0.5f, 0.5f}, {1.0f, 1.0f, 2.0f, 2.5f},
+        {-2.25f, 1.0f, -1.75f, 2.0f}, {0.0f, -2.0f, 1.5f, -1.5f}};
+    sb::nav_build(nav, obstacles, 0.22f);
+    for (int z = 0; z < nav.height; ++z) {
+        for (int x = 0; x < nav.width; ++x) {
+            const sb::Vec3 center = nav.cell_center(x, z);
+            bool expected_walkable = true;
+            for (const sb::NavObstacle& box : obstacles) {
+                const bool blocked = center.x + 0.22f > box.min_x && center.x - 0.22f < box.max_x &&
+                                     center.z + 0.22f > box.min_z && center.z - 0.22f < box.max_z;
+                if (blocked) expected_walkable = false;
+            }
+            CHECK(nav.walkable[static_cast<std::size_t>(z * nav.width + x)] ==
+                  static_cast<uint8_t>(expected_walkable ? 1u : 0u));
+        }
+    }
 }
 
 void test_world_raycast_and_movement() {
@@ -896,6 +954,24 @@ void test_inventory_key_puzzle() {
     locked.pickup_taken[0] = 1u;  // key is out of the world, but not in inventory
     sb::InteractionTarget target = sb::game_interaction_target(locked, config);
     CHECK(target.kind == sb::InteractionKind::DoorLocked && target.index == 0);
+    CHECK(locked.world.doors[0].locked);
+    sb::world_set_door_target(locked.world, 0, true);
+    CHECK(!locked.world.doors[0].open_target);  // neither AI nor a direct target can bypass the key
+    locked.enemy.active = true;
+    locked.enemy.mode = sb::EnemyMode::Investigate;
+    locked.enemy.pos = sb::Vec3{3.4f, 0.0f, 2.0f};
+    locked.enemy.target = sb::Vec3{2.0f, 0.0f, 2.0f};
+    locked.enemy.target_active = true;
+    locked.enemy.path = {locked.enemy.target};
+    locked.enemy.path_index = 0;
+    locked.enemy.pause_timer = 0.0f;
+    locked.enemy.repath_timer = 5.0f;
+    sb::Rng locked_rng;
+    sb::rng_seed(locked_rng, 4u);
+    sb::EnemyTickResult locked_enemy_result;
+    sb::enemy_tick(locked.enemy, locked.world, sb::Vec3{1.0f, 0.0f, 1.0f}, locked_rng,
+                   config.enemy, locked_enemy_result);
+    CHECK(locked.world.doors[0].locked && !locked.world.doors[0].open_target);
     sb::PlayerInput interact;
     interact.interact = true;
     sb::game_tick(locked, interact, config);
@@ -922,6 +998,7 @@ void test_inventory_key_puzzle() {
     CHECK(target.kind == sb::InteractionKind::DoorOpen && target.index == 0);
     sb::game_tick(game, interact, config);
     CHECK(game.world.doors[0].open_target);
+    CHECK(!game.world.doors[0].locked);
     CHECK(sb::game_has_item(game, "storage_key"));  // key is not consumed
     CHECK(game.message == sb::GameMessage::DoorUnlocked);
     target = sb::game_interaction_target(game, config);
@@ -1061,10 +1138,17 @@ void test_game_sequenced_scares() {
     const sb::SoundEvent* first_sound = sb::sound_event_at(game.sounds, 0u);
     CHECK(first_sound != nullptr && first_sound->cue == sb::SoundCue::ScareStinger);
 
-    // The second trigger shares the same test volume, but cannot run until the first
-    // event's authored 24-tick pulse has completed.
-    for (int tick = 0; tick < 23; ++tick) sb::game_tick(game, idle, config);
-    CHECK(game.active_scare == 0 && game.scare_triggered[1] == 0u);
+    // The second trigger is entered while the first pulse is active. It must latch
+    // immediately and fire after the active presentation ends, without re-entry.
+    sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == 0 && game.scare_triggered[1] == 0u && game.scare_pending[1] == 1u);
+    std::string pending_save;
+    CHECK(sb::game_save_to_json(game, pending_save, error));
+    sb::GameState pending_restored;
+    CHECK(sb::game_load_from_json(pending_save, map, config, pending_restored, error));
+    CHECK(pending_restored.scare_pending[1] == 1u && pending_restored.scare_triggered[1] == 0u);
+    for (int tick = 0; tick < 22; ++tick) sb::game_tick(game, idle, config);
+    CHECK(game.active_scare == 0 && game.scare_triggered[1] == 0u && game.scare_pending[1] == 1u);
     sb::game_tick(game, idle, config);
     CHECK(game.active_scare == 1 && game.scare_triggered[1] == 1u);
     const sb::SoundEvent* second_sound = sb::sound_event_at(game.sounds, 1u);
@@ -1193,7 +1277,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 2") != std::string::npos);
+    CHECK(json.find("\"version\": 3") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -1209,6 +1293,7 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(restored.world.doors[0].open_target && near(restored.world.doors[0].progress, 0.37f));
     CHECK(restored.pickup_taken.size() == 1 && restored.pickup_taken[0] == 1u);
     CHECK(sb::game_has_item(restored, "storage_key"));
+    CHECK(!restored.world.doors[0].locked);
     CHECK(restored.enemy.active && restored.enemy.mode == sb::EnemyMode::Search);
     CHECK(near3(restored.enemy.pos, 3.4f, 0.0f, 3.7f));
     CHECK(near(restored.enemy.yaw_degrees, 211.0f));
@@ -1255,9 +1340,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 2");
+    const std::size_t version_pos = bad_version.find("\"version\": 3");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 2").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 3").size(), "\"version\": 9");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -1272,6 +1357,18 @@ void test_game_save_load_round_trip_and_rejection() {
     if (pos != std::string::npos) blocked_player.replace(pos, saved_player.size(), "\"pos\": [4,0,2]");
     CHECK(!sb::game_load_from_json(blocked_player, map, config, sentinel, error));
     CHECK(sentinel.seed == 99u);
+
+    sb::GameState locked_door_state;
+    CHECK(sb::game_start(locked_door_state, map, 77u, config, error));
+    std::string locked_door_json;
+    CHECK(sb::game_save_to_json(locked_door_state, locked_door_json, error));
+    const std::string closed_door = "\"open_target\":false";
+    const std::size_t closed_door_pos = locked_door_json.find(closed_door);
+    CHECK(closed_door_pos != std::string::npos);
+    if (closed_door_pos != std::string::npos) {
+        locked_door_json.replace(closed_door_pos, closed_door.size(), "\"open_target\":true");
+        CHECK(!sb::game_load_from_json(locked_door_json, map, config, sentinel, error));
+    }
 
     sb::GameState failed = restored;
     failed.failed = true;
@@ -1511,6 +1608,71 @@ void test_menu_model() {
     CHECK(result.quit && menu.page == sb::MenuPage::Closed);
 }
 
+void test_atomic_file_concurrent_writes() {
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto thread_tag = std::hash<std::thread::id>{}(std::this_thread::get_id());
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() /
+        ("sb_atomic_write_concurrency_" + std::to_string(nonce) + "_" + std::to_string(thread_tag));
+    std::error_code ignored;
+    std::filesystem::create_directories(dir, ignored);
+    CHECK(!ignored);
+    const std::string path = (dir / "shared.json").u8string();
+    const std::string payload_a(32u * 1024u, 'A');
+    const std::string payload_b(32u * 1024u, 'B');
+    std::string error;
+    CHECK(sb::atomic_write_file(path, payload_a, error));
+
+    std::atomic<int> failures{0};
+    std::atomic<int> reads{0};
+    std::atomic<int> mixed_reads{0};
+    std::atomic<bool> reader_ready{false};
+    std::atomic<bool> writers_done{false};
+    std::thread reader([&]() {
+        const auto inspect_snapshot = [&]() {
+            std::ifstream snapshot(path, std::ios::binary);
+            if (!snapshot) return;
+            const std::string contents((std::istreambuf_iterator<char>(snapshot)), std::istreambuf_iterator<char>());
+            reads.fetch_add(1, std::memory_order_relaxed);
+            if (contents != payload_a && contents != payload_b) {
+                mixed_reads.fetch_add(1, std::memory_order_relaxed);
+            }
+        };
+        inspect_snapshot();
+        reader_ready.store(true, std::memory_order_release);
+        while (!writers_done.load(std::memory_order_acquire)) inspect_snapshot();
+    });
+    while (!reader_ready.load(std::memory_order_acquire)) std::this_thread::yield();
+
+    auto writer = [&](const std::string& payload) {
+        for (int i = 0; i < 48; ++i) {
+            std::string write_error;
+            if (!sb::atomic_write_file(path, payload, write_error)) {
+                failures.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+    };
+    std::thread first(writer, std::cref(payload_a));
+    std::thread second(writer, std::cref(payload_b));
+    first.join();
+    second.join();
+    writers_done.store(true, std::memory_order_release);
+    reader.join();
+    CHECK(failures.load(std::memory_order_relaxed) == 0);
+    CHECK(reads.load(std::memory_order_relaxed) > 0);
+    CHECK(mixed_reads.load(std::memory_order_relaxed) == 0);
+
+    std::ifstream input(path, std::ios::binary);
+    const std::string final_payload((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    CHECK(final_payload == payload_a || final_payload == payload_b);
+
+    int leftovers = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+        if (entry.path().filename().string().find("shared.json.tmp-") == 0u) ++leftovers;
+    }
+    CHECK(leftovers == 0);
+    std::filesystem::remove_all(dir, ignored);
+}
+
 void test_settings_file_round_trip_and_corrupt() {
     std::string error;
     sb::Settings defaults = sb::settings_defaults();
@@ -1654,7 +1816,10 @@ void test_settings_file_round_trip_and_corrupt() {
 
 void test_cooked_enemy_integration() {
     const std::filesystem::path map_path = std::filesystem::path("../../assets/maps/relay/map.json");
-    if (!std::filesystem::exists(map_path)) return;
+    if (!std::filesystem::exists(map_path)) {
+        skip_optional_content_test("cooked relay enemy integration");
+        return;
+    }
     sb::RuntimeMap map;
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
@@ -1804,7 +1969,10 @@ void test_cooked_enemy_integration() {
 void test_cooked_map_save_load_round_trip() {
     std::filesystem::path map_path = "../../assets/maps/relay/map.json";
     if (!std::filesystem::exists(map_path)) map_path = "assets/maps/relay/map.json";
-    if (!std::filesystem::exists(map_path)) return;
+    if (!std::filesystem::exists(map_path)) {
+        skip_optional_content_test("cooked relay save/load integration");
+        return;
+    }
 
     sb::RuntimeMap map;
     std::string error;
@@ -1899,7 +2067,10 @@ void test_cooked_map_save_load_round_trip() {
 void test_cooked_headless_smoke() {
     std::filesystem::path map_path = "../../assets/maps/relay/map.json";
     if (!std::filesystem::exists(map_path)) map_path = "assets/maps/relay/map.json";
-    if (!std::filesystem::exists(map_path)) return;
+    if (!std::filesystem::exists(map_path)) {
+        skip_optional_content_test("cooked relay headless smoke");
+        return;
+    }
 
     sb::GameConfig config;
     int collider_count = 0;
@@ -1932,6 +2103,16 @@ void test_game_noclip_sounds_and_events() {
     sb::game_set_noclip(game, false);
     CHECK(!game.noclip);
     CHECK(near(game.player.pos.y, 0.0f));
+    CHECK(!sb::world_player_overlaps(game.world, game.player.pos, config.player.half_extent));
+
+    // Disabling noclip while embedded in a solid prop recovers to the valid spawn.
+    sb::game_set_noclip(game, true);
+    game.player.pos = sb::Vec3{2.75f, 1.0f, 2.75f};
+    game.player.prev_pos = game.player.pos;
+    sb::game_set_noclip(game, false);
+    CHECK(!game.noclip);
+    CHECK(near3(game.player.pos, map.spawn_pos[0], map.spawn_pos[1], map.spawn_pos[2]));
+    CHECK(!sb::world_player_overlaps(game.world, game.player.pos, config.player.half_extent));
 
     // Walking emits footsteps, and door motion emits slide and clunk cues.
     sb::GameState walk;
@@ -2019,6 +2200,7 @@ int main() {
     test_game_scare_director();
     test_game_sequenced_scares();
     test_game_save_load_round_trip_and_rejection();
+    test_atomic_file_concurrent_writes();
     test_settings_file_round_trip_and_corrupt();
     test_sound_queue_and_spatialization();
     test_menu_model();
@@ -2026,6 +2208,6 @@ int main() {
     test_cooked_enemy_integration();
     test_cooked_map_save_load_round_trip();
     test_cooked_headless_smoke();
-    std::printf("%d checks, %d failed\n", g_checks, g_failures);
+    std::printf("%d checks, %d failed, %d optional content tests skipped\n", g_checks, g_failures, g_skips);
     return g_failures == 0 ? 0 : 1;
 }

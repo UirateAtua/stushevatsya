@@ -263,16 +263,7 @@ bool read_u64_string(const JsonValue& root, const char* key, uint64_t& out, std:
     return parse_u64(value, out) || fail(error, std::string(key) + " must be an unsigned 64-bit decimal string");
 }
 
-bool write_file(const std::filesystem::path& path, const std::string& content, std::string& error) {
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) return fail(error, "could not open " + path.u8string() + " for writing");
-    file.write(content.data(), static_cast<std::streamsize>(content.size()));
-    file.flush();
-    if (!file.good()) return fail(error, "could not write " + path.u8string());
-    file.close();
-    if (file.fail()) return fail(error, "could not close " + path.u8string());
-    return true;
-}
+
 
 bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& error) {
     if (!finite_vec3(enemy.pos) || !finite_vec3(enemy.target) || !finite_vec3(enemy.last_known) ||
@@ -381,6 +372,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     if (game.noclip) return fail(error, "disable noclip before saving");
     if (game.pickup_taken.size() != game.map.pickups.size() ||
         game.scare_triggered.size() != game.map.scares.size() ||
+        game.scare_pending.size() != game.map.scares.size() ||
         game.world.doors.size() != game.map.doors.size()) {
         return fail(error, "game state does not match its map");
     }
@@ -425,6 +417,13 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (taken != owned) return fail(error, "pickup visibility and inventory contents disagree");
     }
 
+    for (std::size_t i = 0; i < game.map.scares.size(); ++i) {
+        if (game.scare_triggered[i] > 1u || game.scare_pending[i] > 1u ||
+            (game.scare_triggered[i] != 0u && game.scare_pending[i] != 0u)) {
+            return fail(error, "scare trigger state is invalid");
+        }
+    }
+
     std::string out;
     out += "{\n  \"version\": " + std::to_string(kSaveGameVersion) + ",\n";
     out += "  \"map_name\": " + json_string(game.map.name) + ",\n";
@@ -447,6 +446,11 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     for (std::size_t i = 0; i < game.map.doors.size(); ++i) {
         if (i != 0u) out += ",";
         const DoorState& door = game.world.doors[i];
+        if (!game.map.doors[i].required_item.empty() &&
+            std::find(game.inventory.begin(), game.inventory.end(), game.map.doors[i].required_item) ==
+                game.inventory.end() && (door.open_target || door.progress > 0.0001f)) {
+            return fail(error, "cannot save a locked door that is open or partially open without its required item");
+        }
         if (!std::isfinite(door.progress) || door.progress < 0.0f || door.progress > 1.0f) {
             return fail(error, "door progress is outside 0..1");
         }
@@ -470,6 +474,8 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (i != 0u) out += ",";
         out += "{\"id\":" + json_string(game.map.scares[i].id) + ",\"triggered\":";
         out += game.scare_triggered[i] != 0u ? "true" : "false";
+        out += ",\"pending\":";
+        out += game.scare_pending[i] != 0u ? "true" : "false";
         out += "}";
     }
     out += "],\n";
@@ -604,10 +610,14 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     for (std::size_t i = 0; i < scares->items.size(); ++i) {
         std::string id;
         bool triggered = false;
+        bool pending = false;
         if (!scares->items[i].is_object() || !read_string(scares->items[i], "id", id, error) ||
-            !read_bool(scares->items[i], "triggered", triggered, error)) return false;
+            !read_bool(scares->items[i], "triggered", triggered, error) ||
+            !read_bool(scares->items[i], "pending", pending, error)) return false;
         if (id != map.scares[i].id) return fail(error, "saved scare ids do not match the current map");
+        if (triggered && pending) return fail(error, "saved scare cannot be both triggered and pending");
         restored.scare_triggered[i] = triggered ? 1u : 0u;
+        restored.scare_pending[i] = pending ? 1u : 0u;
     }
     int64_t active_scare = -1;
     int64_t scare_elapsed_ticks = 0;
@@ -650,6 +660,35 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         const bool owned = std::find(restored.inventory.begin(), restored.inventory.end(), map.pickups[i].id) !=
                            restored.inventory.end();
         if (taken != owned) return fail(error, "pickup visibility and inventory contents disagree");
+    }
+
+    for (std::size_t i = 0; i < map.doors.size(); ++i) {
+        const bool has_required_item = !map.doors[i].required_item.empty() &&
+            std::find(restored.inventory.begin(), restored.inventory.end(), map.doors[i].required_item) !=
+                restored.inventory.end();
+        const DoorState& door = restored.world.doors[i];
+        if (!map.doors[i].required_item.empty() && !has_required_item &&
+            (door.open_target || door.progress > 0.0001f)) {
+            return fail(error, "saved locked door is open or partially open without its required item");
+        }
+        if (has_required_item) world_unlock_door(restored.world, static_cast<int>(i));
+    }
+    for (std::size_t i = 0; i < map.scares.size(); ++i) {
+        if (restored.scare_pending[i] == 0u) continue;
+        const MapScare& pending_scare = map.scares[i];
+        if (!pending_scare.required_item.empty() &&
+            std::find(restored.inventory.begin(), restored.inventory.end(), pending_scare.required_item) ==
+                restored.inventory.end()) {
+            return fail(error, "pending scare is missing its required item");
+        }
+        if (!pending_scare.after_scare.empty()) {
+            bool dependency_triggered = false;
+            for (std::size_t previous = 0; previous < i; ++previous) {
+                if (map.scares[previous].id == pending_scare.after_scare &&
+                    restored.scare_triggered[previous] != 0u) dependency_triggered = true;
+            }
+            if (!dependency_triggered) return fail(error, "pending scare dependency is not complete");
+        }
     }
 
     const JsonValue* enemy = member(root, "enemy", error);
@@ -726,14 +765,7 @@ bool game_save_file(const std::string& path, const GameState& game, std::string&
         std::filesystem::create_directories(parent, ec);
         if (ec) return fail(error, "could not create save directory " + parent.u8string());
     }
-    const std::string temp = path + ".tmp";
-    if (!write_file(std::filesystem::u8path(temp), text, error)) return false;
-    if (!atomic_replace_file(temp, path, error)) {
-        std::error_code cleanup_ec;
-        std::filesystem::remove(std::filesystem::u8path(temp), cleanup_ec);
-        return false;
-    }
-    return true;
+    return atomic_write_file(path, text, error);
 }
 
 bool game_load_file(const std::string& path, const RuntimeMap& map, const GameConfig& config,

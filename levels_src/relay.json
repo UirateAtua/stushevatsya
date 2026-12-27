@@ -240,6 +240,7 @@
     {
       "id": "storage_key",
       "label": "STORAGE KEY",
+      "shape": "key",
       "pos": [
         8.8,
         1.02,

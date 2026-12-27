@@ -23,6 +23,7 @@ struct DoorState {
     Aabb local_box;
     float speed = 0.0f;
     bool open_target = false;
+    bool locked = false;  // A required-item door is locked until the player unlocks it.
     float progress = 0.0f;
     float prev_progress = 0.0f;
 };
@@ -73,11 +74,11 @@ bool world_line_clear(const World& world, Vec3 from, Vec3 to);
 // collider or closed door multiplies transmission; 1.0 means clear line.
 float world_sound_transmission(const World& world, Vec3 from, Vec3 to);
 
+void world_unlock_door(World& world, int door_index);
 void world_set_door_target(World& world, int door_index, bool open);
 
 // Advances doors one tick. A closing door that would overlap the player (or
 // the optional enemy body) stops and flips back to opening.
-void world_tick_doors(World& world, Vec3 player_pos, float half_extent, float dt);
 void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
                                  float enemy_half_extent, bool has_enemy, float dt);
 

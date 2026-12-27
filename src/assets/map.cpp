@@ -1,4 +1,5 @@
 #include "assets/map.h"
+#include "game/sound.h"
 
 #include <cmath>
 #include <cstring>
@@ -294,6 +295,10 @@ bool parse_door(const JsonValue& value, std::size_t index, MapDoor& out, std::st
                         (context + ".tint[" + std::to_string(i) + "]").c_str(), out.tint[i], error)) {
             return false;
         }
+        if (out.tint[i] < 0.0f || out.tint[i] > 8.0f) {
+            error = context + ".tint components must be in 0..8";
+            return false;
+        }
     }
     return true;
 }
@@ -335,6 +340,10 @@ bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std
     for (int axis = 0; axis < 3; ++axis) {
         if (!read_float(tint->items[static_cast<std::size_t>(axis)],
                         (context + ".tint[" + std::to_string(axis) + "]").c_str(), out.tint[axis], error)) {
+            return false;
+        }
+        if (out.tint[axis] < 0.0f || out.tint[axis] > 8.0f) {
+            error = context + ".tint components must be in 0..8";
             return false;
         }
     }
@@ -455,11 +464,10 @@ bool parse_scare(const JsonValue& value, std::size_t index, MapScare& out, std::
     }
     if (!get_string(value, "required_item", false, "", out.required_item, context, error) ||
         !get_string(value, "after_scare", false, "", out.after_scare, context, error) ||
-        !get_string(value, "sound", false, "scare_stinger", out.sound, context, error)) {
+        !get_string(value, "sound", false, sound_cue_name(SoundCue::ScareStinger), out.sound, context, error)) {
         return false;
     }
-    if (out.sound != "scare_stinger" && out.sound != "scare_monitor_pop" &&
-        out.sound != "scare_metal_rattle") {
+    if (!sound_cue_is_scare_name(out.sound)) {
         error = context + ".sound is not a supported scare cue";
         return false;
     }

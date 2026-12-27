@@ -15,18 +15,7 @@ namespace sb {
 constexpr int kAudioVoiceCount = 4;
 constexpr int kMaxBuzzSources = 4;
 
-enum class SoundBankId : int {
-    DoorSlide = 0,
-    DoorClunk,
-    Footstep,
-    UiClick,
-    EnemyStep,
-    Caught,
-    ScareStinger,
-    ScareMonitorPop,
-    ScareMetalRattle,
-    Count,
-};
+
 
 struct SoundBank {
     Sound source{};
@@ -42,7 +31,7 @@ struct AudioEngine {
     Music buzz[kMaxBuzzSources]{};
     int buzz_count = 0;
     float buzz_pos[kMaxBuzzSources][3] = {};
-    SoundBank banks[static_cast<int>(SoundBankId::Count)]{};
+    SoundBank banks[static_cast<int>(SoundCue::Count)]{};
     uint32_t next_game_sequence = 0;
     uint32_t next_ui_sequence = 0;
 };

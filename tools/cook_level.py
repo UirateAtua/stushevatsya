@@ -6,8 +6,10 @@ ordering, and explicit little-endian .cmesh writing. Geometry and collision come
 from the same source, and the baker checks the cooked result for common errors.
 """
 import argparse
+import contextlib
 import atexit
 import itertools
+import io
 import json
 import math
 import os
@@ -18,10 +20,50 @@ import sys
 import tempfile
 import uuid
 
+from sound_catalog import default_scare_sound, scare_sound_names
+
 GRID = 0.5
 EPS = 1e-7
 MAX_LEVEL_NUMBER = 1_000_000.0
 MAX_ROOM_CELLS = 50_000
+
+PICKUP_SHAPES = {
+    "key": {
+        "boxes": [
+            (-0.20, 0.0, -0.09, -0.06, 0.04, -0.05),
+            (-0.20, 0.0, 0.05, -0.06, 0.04, 0.09),
+            (-0.20, 0.0, -0.05, -0.16, 0.04, 0.05),
+            (-0.10, 0.0, -0.05, -0.06, 0.04, 0.05),
+            (-0.06, 0.0, -0.022, 0.22, 0.04, 0.022),
+            (0.10, 0.0, 0.022, 0.145, 0.04, 0.075),
+            (0.18, 0.0, 0.022, 0.22, 0.04, 0.065),
+        ],
+        "bounds_min": [-0.22, -0.01, -0.09],
+        "bounds_max": [0.23, 0.16, 0.09],
+    },
+    "small_box": {
+        "boxes": [
+            (-0.09, 0.0, -0.075, 0.09, 0.11, 0.075),
+            (-0.07, 0.11, -0.06, 0.07, 0.125, 0.06),
+        ],
+        "bounds_min": [-0.10, -0.01, -0.085],
+        "bounds_max": [0.10, 0.14, 0.085],
+    },
+    "keycard": {
+        "boxes": [
+            (-0.12, 0.0, -0.08, 0.12, 0.018, 0.08),
+            (-0.075, 0.018, -0.045, 0.075, 0.022, -0.038),
+        ],
+        "bounds_min": [-0.13, -0.01, -0.09],
+        "bounds_max": [0.13, 0.04, 0.09],
+    },
+}
+
+
+def pickup_shape_spec(shape, context):
+    if not isinstance(shape, str) or shape not in PICKUP_SHAPES:
+        fail(f"{context} must be one of: {', '.join(sorted(PICKUP_SHAPES))}")
+    return PICKUP_SHAPES[shape]
 
 
 def fail(message):
@@ -240,45 +282,136 @@ def add_box_faces(faces, box, material, keep_face=None, lattice=True):
             emit(corners, nz, ((xa + xb) / 2.0, (ya + yb) / 2.0, z + nz[2] * 0.01))
 
 
-def ray_hits_segment(origin, direction, boxes):
-    """True if the segment origin -> origin+direction is blocked by any box."""
+def _ray_hits_box(origin, direction, box):
+    """Exact segment/AABB test shared by the brute-force and grid paths."""
     ox, oy, oz = origin
     dx, dy, dz = direction
-    # Segment bounding box cheap rejection.
+    bmin, bmax = box
     sx0, sx1 = sorted((ox, ox + dx))
     sy0, sy1 = sorted((oy, oy + dy))
     sz0, sz1 = sorted((oz, oz + dz))
-    for bmin, bmax in boxes:
-        if bmax[0] < sx0 or bmin[0] > sx1:
+    if (bmax[0] < sx0 or bmin[0] > sx1 or bmax[1] < sy0 or bmin[1] > sy1 or
+            bmax[2] < sz0 or bmin[2] > sz1):
+        return False
+    tmin, tmax = 0.0, 1.0
+    for axis, o, d in ((0, ox, dx), (1, oy, dy), (2, oz, dz)):
+        lo, hi = bmin[axis], bmax[axis]
+        if abs(d) < 1e-12:
+            if o < lo or o > hi:
+                return False
             continue
-        if bmax[1] < sy0 or bmin[1] > sy1:
-            continue
-        if bmax[2] < sz0 or bmin[2] > sz1:
-            continue
-        tmin, tmax = 0.0, 1.0
-        hit = True
-        for axis, o, d in ((0, ox, dx), (1, oy, dy), (2, oz, dz)):
-            lo, hi = bmin[axis], bmax[axis]
-            if abs(d) < 1e-12:
-                if o < lo or o > hi:
-                    hit = False
-                    break
-                continue
-            inv = 1.0 / d
-            t1 = (lo - o) * inv
-            t2 = (hi - o) * inv
-            if t1 > t2:
-                t1, t2 = t2, t1
-            if t1 > tmin:
-                tmin = t1
-            if t2 < tmax:
-                tmax = t2
-            if tmin > tmax:
-                hit = False
+        inv = 1.0 / d
+        t1 = (lo - o) * inv
+        t2 = (hi - o) * inv
+        if t1 > t2:
+            t1, t2 = t2, t1
+        tmin = max(tmin, t1)
+        tmax = min(tmax, t2)
+        if tmin > tmax:
+            return False
+    return tmin < 1.0 - 1e-4 and tmax > 1e-4
+
+
+class ShadowBoxGrid:
+    """Uniform XZ grid for conservative segment-shadow candidate lookup."""
+    def __init__(self, boxes, cell_size=2.0):
+        self.boxes = boxes
+        self.cell_size = cell_size
+        self.cells = {}
+        self.box_tests = 0
+        self.fallback_rays = 0
+        self.fallback_examples = []
+        for index, (bmin, bmax) in enumerate(boxes):
+            x0 = math.floor((bmin[0] - EPS) / cell_size)
+            x1 = math.floor((bmax[0] + EPS) / cell_size)
+            z0 = math.floor((bmin[2] - EPS) / cell_size)
+            z1 = math.floor((bmax[2] + EPS) / cell_size)
+            for cx in range(x0, x1 + 1):
+                for cz in range(z0, z1 + 1):
+                    self.cells.setdefault((cx, cz), []).append(index)
+
+    def ray_hits(self, origin, direction):
+        ox, oz = origin[0], origin[2]
+        dx, dz = direction[0], direction[2]
+        size = self.cell_size
+        cx = math.floor(ox / size)
+        cz = math.floor(oz / size)
+        end_x = ox + dx
+        end_z = oz + dz
+        end_cx = math.floor(end_x / size)
+        end_cz = math.floor(end_z / size)
+        # Do not dead-zone tiny but non-zero deltas: a ray beginning very
+        # close to a grid boundary can cross into the adjacent cell with a
+        # sub-1e-12 displacement, and must still step there.
+        step_x = 1 if dx > 0.0 else (-1 if dx < 0.0 else 0)
+        step_z = 1 if dz > 0.0 else (-1 if dz < 0.0 else 0)
+        if step_x:
+            boundary_x = (cx + (1 if step_x > 0 else 0)) * size
+            t_max_x = (boundary_x - ox) / dx
+            t_delta_x = size / abs(dx)
+        else:
+            t_max_x = math.inf
+            t_delta_x = math.inf
+        if step_z:
+            boundary_z = (cz + (1 if step_z > 0 else 0)) * size
+            t_max_z = (boundary_z - oz) / dz
+            t_delta_z = size / abs(dz)
+        else:
+            t_max_z = math.inf
+            t_delta_z = math.inf
+
+        tested = set()
+        # A monotonic grid traversal must visit at most the Manhattan cell
+        # distance plus one. Keep a hard bound as a defensive guard against
+        # floating-point corner cases; the fallback preserves exact behavior.
+        max_steps = abs(end_cx - cx) + abs(end_cz - cz) + 2
+        steps = 0
+        # Amanatides-Woo traversal follows cells touched by the projected ray.
+        # Box insertion includes boundary-touching cells, so corner grazes remain conservative.
+        while True:
+            steps += 1
+            if steps > max_steps:
+                self.fallback_rays += 1
+                if len(self.fallback_examples) < 5:
+                    self.fallback_examples.append((origin, direction, cx, cz, end_cx, end_cz,
+                                                   step_x, step_z, t_max_x, t_max_z))
+                return any(_ray_hits_box(origin, direction, box) for box in self.boxes)
+            for index in self.cells.get((cx, cz), ()):
+                if index in tested:
+                    continue
+                tested.add(index)
+                self.box_tests += 1
+                if _ray_hits_box(origin, direction, self.boxes[index]):
+                    return True
+            if cx == end_cx and cz == end_cz:
                 break
-        if hit and tmin < 1.0 - 1e-4 and tmax > 1e-4:
-            return True
-    return False
+            # The segment endpoint itself is excluded by _ray_hits_box. Do not
+            # step into cells crossed only at t == 1: a negative-going axis
+            # can otherwise leave the floor(endpoint) cell unchanged and
+            # DDA may walk past it due to a floating-point near-tie.
+            if min(t_max_x, t_max_z) >= 1.0 - 1e-12:
+                break
+            if t_max_x < t_max_z:
+                cx += step_x
+                t_max_x += t_delta_x
+            elif t_max_z < t_max_x:
+                cz += step_z
+                t_max_z += t_delta_z
+            else:
+                # At an exact grid corner, the box insertion's inclusive edge
+                # handling makes the diagonal cell sufficient for point contact.
+                cx += step_x
+                cz += step_z
+                t_max_x += t_delta_x
+                t_max_z += t_delta_z
+        return False
+
+
+def ray_hits_segment(origin, direction, boxes, grid=None):
+    """True if the segment origin -> origin+direction is blocked by any box."""
+    if grid is not None:
+        return grid.ray_hits(origin, direction)
+    return any(_ray_hits_box(origin, direction, box) for box in boxes)
 
 
 class Baker:
@@ -286,6 +419,7 @@ class Baker:
         self.ambient = ambient
         self.lights = lights
         self.boxes = boxes
+        self.shadow_grid = ShadowBoxGrid(boxes)
         self.rays = 0
 
     def shade(self, point, normal, face_center):
@@ -308,7 +442,7 @@ class Baker:
             if window <= 0.0:
                 continue
             self.rays += 1
-            if ray_hits_segment(origin, delta, self.boxes):
+            if ray_hits_segment(origin, delta, self.boxes, self.shadow_grid):
                 continue
             atten = 1.0 / max(dist * dist, 0.25)
             k = intensity * ndotl * window * atten
@@ -370,6 +504,19 @@ def self_test():
     assert not is_num(10 ** 10000)
     assert safe_identifier("relay")
     assert safe_identifier("storage_key-2")
+    assert {"key", "small_box", "keycard"}.issubset(PICKUP_SHAPES)
+    assert all(spec["boxes"] and len(spec["bounds_min"]) == 3 and len(spec["bounds_max"]) == 3
+               for spec in PICKUP_SHAPES.values())
+    assert all(spec["bounds_min"][axis] < spec["bounds_max"][axis]
+               for spec in PICKUP_SHAPES.values() for axis in range(3))
+    assert pickup_shape_spec("key", "self-test") is PICKUP_SHAPES["key"]
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            pickup_shape_spec("unknown", "self-test")
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("unknown pickup shape was accepted")
     for unsafe in ("", ".", "..", "../escape", "a/b", "a\\b", "C:drive", "white space", "x" * 65):
         assert not safe_identifier(unsafe), f"unsafe identifier accepted: {unsafe!r}"
     with tempfile.TemporaryDirectory() as folder:
@@ -385,6 +532,16 @@ def self_test():
         assert not os.path.exists(os.path.join(target, "old.txt"))
         assert open(os.path.join(target, "new.txt"), encoding="utf-8").read() == "new"
 
+        missing_stage = os.path.join(folder, ".missing-stage")
+        try:
+            replace_directory_transactionally(missing_stage, target)
+        except OSError:
+            pass
+        else:
+            raise AssertionError("transactional replacement accepted a missing staging directory")
+        assert open(os.path.join(target, "new.txt"), encoding="utf-8").read() == "new", \
+            "failed replacement did not restore the previous cooked map"
+
         root = os.path.join(folder, "project")
         outside = os.path.join(folder, "outside")
         os.makedirs(root)
@@ -397,6 +554,45 @@ def self_test():
             pass  # Symlink creation is unavailable on some Windows runners.
         else:
             assert exact_exists(root, "escape") is None, "symlink escape was accepted"
+    shadow_boxes = []
+    for x in range(-10, 11, 2):
+        for z in range(-10, 11, 2):
+            shadow_boxes.append(((x + 0.2, 0.0, z + 0.2), (x + 0.8, 2.5, z + 0.8)))
+    shadow_grid = ShadowBoxGrid(shadow_boxes)
+    rays = [
+        ((-12.0, 1.0, -12.0), (24.0, 0.0, 24.0)),
+        ((-12.0, 1.0, 0.5), (24.0, 0.0, 0.0)),
+        ((0.5, 1.0, -12.0), (0.0, 0.0, 24.0)),
+        ((-12.0, 1.0, 2.0), (24.0, 0.0, 0.0)),
+        ((0.5, 1.0, 0.5), (0.0, 0.0, 0.0)),
+        ((12.0, 1.0, 12.0), (-24.0, 0.0, -24.0)),
+        # Both projected axes terminate exactly on a cell boundary. The end
+        # point is not a shadow hit, and traversal must not step beyond it.
+        ((1.985857864376269, 2.485, 3.485857864376269),
+         (0.014142135623731011, -0.335, -1.485857864376269)),
+        ((3.485857864376269, 2.485, 1.985857864376269),
+         (-1.485857864376269, -0.335, 0.014142135623731011)),
+    ]
+    for origin, direction in rays:
+        brute = ray_hits_segment(origin, direction, shadow_boxes)
+        accelerated = ray_hits_segment(origin, direction, shadow_boxes, shadow_grid)
+        assert accelerated == brute, f"shadow grid mismatch for ray {origin} + {direction}"
+    for index in range(240):
+        ox = (((index * 37) % 121) - 60) * 0.25
+        oz = (((index * 53) % 127) - 63) * 0.25
+        ex = (((index * 67) % 131) - 65) * 0.25
+        ez = (((index * 89) % 137) - 68) * 0.25
+        origin = (ox, 1.0, oz)
+        direction = (ex - ox, 0.0, ez - oz)
+        brute = ray_hits_segment(origin, direction, shadow_boxes)
+        accelerated = ray_hits_segment(origin, direction, shadow_boxes, shadow_grid)
+        assert accelerated == brute, f"shadow grid mismatch for deterministic ray {index}"
+    assert shadow_grid.fallback_rays == 0, "ordinary shadow rays unexpectedly used the safety fallback"
+    sparse_boxes = [((float(i * 5), 0.0, 30.0), (float(i * 5 + 1), 2.5, 31.0)) for i in range(80)]
+    sparse_grid = ShadowBoxGrid(sparse_boxes)
+    sparse_grid.ray_hits((-1.0, 1.0, 0.5), (5.0, 0.0, 0.0))
+    assert sparse_grid.box_tests < len(sparse_boxes), "shadow grid did not reduce candidate tests"
+
     print("cook_level safety self-test: OK")
 
 
@@ -1042,15 +1238,6 @@ def main():
         fail("pickups must be an array")
     pickups_out = []
     seen_pickups = set()
-    key_boxes = [
-        (-0.20, 0.0, -0.09, -0.06, 0.04, -0.05),  # bow: top strip
-        (-0.20, 0.0, 0.05, -0.06, 0.04, 0.09),    # bow: bottom strip
-        (-0.20, 0.0, -0.05, -0.16, 0.04, 0.05),   # bow: left strip
-        (-0.10, 0.0, -0.05, -0.06, 0.04, 0.05),   # bow: right strip
-        (-0.06, 0.0, -0.022, 0.22, 0.04, 0.022),  # shaft
-        (0.10, 0.0, 0.022, 0.145, 0.04, 0.075),   # first tooth
-        (0.18, 0.0, 0.022, 0.22, 0.04, 0.065),    # tip tooth
-    ]
     for index, raw in enumerate(raw_pickups):
         if not isinstance(raw, dict):
             fail(f"pickups[{index}] must be an object")
@@ -1061,11 +1248,13 @@ def main():
         label = need_str(raw.get("label"), f"pickups[{index}].label")
         pos = need_vec3(raw.get("pos"), f"pickups[{index}].pos")
         material = need_str(raw.get("material"), f"pickups[{index}].material")
+        shape = raw.get("shape", "key")
+        shape_spec = pickup_shape_spec(shape, f"pickups[{index}].shape")
         check_material(material, f"pickups[{index}].material")
         if (math.floor(pos[0] / GRID), math.floor(pos[2] / GRID)) not in room_cells:
             fail(f"pickup {pid} is not inside a room")
         pickup_faces = []
-        for box in key_boxes:
+        for box in shape_spec["boxes"]:
             add_box_faces(pickup_faces, box, material, keep_face=None, lattice=False)
         builder = CmeshBuilder()
         for face in pickup_faces:
@@ -1081,8 +1270,8 @@ def main():
             "label": label,
             "parts": [{"texture": f"textures/{material}.png", "mesh": mesh_rel}],
             "pos": [round_out(v) for v in pos],
-            "bounds_min": [-0.22, -0.01, -0.09],
-            "bounds_max": [0.23, 0.16, 0.09],
+            "bounds_min": shape_spec["bounds_min"],
+            "bounds_max": shape_spec["bounds_max"],
             "tint": [round_out(c) for c in tint],
         })
 
@@ -1104,7 +1293,7 @@ def main():
             fail(f"duplicate scare id: {scare_id}")
         required_item = raw.get("required_item", "")
         after_scare = raw.get("after_scare", "")
-        sound = raw.get("sound", "scare_stinger")
+        sound = raw.get("sound", default_scare_sound())
         if not isinstance(required_item, str):
             fail(f"scares[{index}].required_item must be a string")
         if required_item and required_item not in seen_pickups:
@@ -1114,7 +1303,7 @@ def main():
         if after_scare and after_scare not in seen_scares:
             fail(f"scare {scare_id} must depend on an earlier scare: {after_scare}")
         seen_scares.add(scare_id)
-        if sound not in ("scare_stinger", "scare_monitor_pop", "scare_metal_rattle"):
+        if sound not in scare_sound_names():
             fail(f"scares[{index}].sound is not a supported scare cue")
         trigger_min = need_vec3(raw.get("trigger_min"), f"scares[{index}].trigger_min")
         trigger_max = need_vec3(raw.get("trigger_max"), f"scares[{index}].trigger_max")
@@ -1258,6 +1447,10 @@ def main():
     map_path = os.path.join(map_dir, "map.json")
     print(f"cooked {name}: {len(chunks_out)} chunks, {len(colliders)} colliders, "
           f"{len(doors_out)} doors, {len(faces)} static faces -> {map_path} ({baker.rays} shadow rays)")
+    print(f"shadow grid: {baker.shadow_grid.box_tests} candidate AABB tests, "
+          f"{baker.shadow_grid.fallback_rays} brute-force fallbacks")
+    if baker.shadow_grid.fallback_examples:
+        print(f"shadow grid fallback examples: {baker.shadow_grid.fallback_examples[:2]}")
 
 
 if __name__ == "__main__":

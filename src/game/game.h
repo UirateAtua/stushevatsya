@@ -81,6 +81,7 @@ struct GameState {
     bool noclip = false;
     std::vector<uint8_t> pickup_taken;
     std::vector<uint8_t> scare_triggered;
+    std::vector<uint8_t> scare_pending;  // Triggered spatially while another presentation pulse was active.
     int active_scare = -1;
     int scare_elapsed_ticks = 0;
     std::vector<std::string> inventory;

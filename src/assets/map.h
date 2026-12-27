@@ -80,7 +80,7 @@ struct MapScare {
     std::string id;
     std::string required_item;
     std::string after_scare;  // optional earlier beat that must have fired first
-    std::string sound = "scare_stinger";
+    std::string sound;
     float trigger_min[3] = {0.0f, 0.0f, 0.0f};
     float trigger_max[3] = {0.0f, 0.0f, 0.0f};
     float source_pos[3] = {0.0f, 0.0f, 0.0f};

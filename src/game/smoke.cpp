@@ -415,8 +415,7 @@ bool run_scare_smoke(const RuntimeMap& map, uint64_t seed, const GameConfig& con
         }
         const SoundEvent* sound = sound_event_at(game.sounds, static_cast<uint32_t>(previous_sounds));
         SoundCue expected_cue = SoundCue::ScareStinger;
-        if (scare.sound == "scare_monitor_pop") expected_cue = SoundCue::ScareMonitorPop;
-        else if (scare.sound == "scare_metal_rattle") expected_cue = SoundCue::ScareMetalRattle;
+        if (!sound_cue_from_name(scare.sound, expected_cue)) expected_cue = SoundCue::ScareStinger;
         if (sound == nullptr || sound->cue != expected_cue || !sound->spatial ||
             std::fabs(sound->pos[0] - scare.source_pos[0]) > 1e-4f ||
             std::fabs(sound->pos[2] - scare.source_pos[2]) > 1e-4f) {

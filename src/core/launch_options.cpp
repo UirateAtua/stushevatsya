@@ -48,10 +48,18 @@ bool takes_value(const char* arg) {
 bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out, std::string& error) {
     out = LaunchOptions{};
     error.clear();
+    if (argc < 0 || (argc > 0 && argv == nullptr)) {
+        error = "argument vector is invalid";
+        return false;
+    }
     bool frame_given = false;
 
     for (int i = 1; i < argc; ++i) {
         const char* arg = argv[i];
+        if (arg == nullptr) {
+            error = "argument at index " + std::to_string(i) + " is null";
+            return false;
+        }
         if (std::strcmp(arg, "--help") == 0) {
             out.help = true;
             continue;
@@ -69,14 +77,21 @@ bool parse_launch_options(int argc, const char* const* argv, LaunchOptions& out,
             continue;
         }
         if (!takes_value(arg)) {
-            error = std::string("unknown argument: ") + arg;
+            error = "unknown argument: ";
+            error += arg;
             return false;
         }
         if (i + 1 >= argc) {
-            error = std::string("missing value for ") + arg;
+            error = "missing value for ";
+            error += arg;
             return false;
         }
         const char* value = argv[++i];
+        if (value == nullptr) {
+            error = "missing value for ";
+            error += arg;
+            return false;
+        }
 
         if (std::strcmp(arg, "--screenshot") == 0) {
             out.screenshot_path = value;

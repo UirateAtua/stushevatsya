@@ -15,20 +15,11 @@ import tempfile
 import wave
 import zlib
 
-# These fixed runtime sounds are loaded by src/audio/audio.cpp.
-REQUIRED_AUDIO = (
-    "audio/ambient_drone.wav",
-    "audio/fluorescent_buzz.wav",
-    "audio/door_slide.wav",
-    "audio/door_clunk.wav",
-    "audio/footstep.wav",
-    "audio/ui_click.wav",
-    "audio/enemy_step.wav",
-    "audio/caught.wav",
-    "audio/scare_stinger.wav",
-    "audio/scare_monitor_pop.wav",
-    "audio/scare_metal_rattle.wav",
-)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sound_catalog import required_audio_paths  # noqa: E402
+
+# Runtime audio assets are derived from src/game/sound_catalog.def.
+REQUIRED_AUDIO = required_audio_paths()
 
 
 def validate_relpath(path):

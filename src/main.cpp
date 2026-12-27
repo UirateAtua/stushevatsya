@@ -366,14 +366,14 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         if (debug_keys.toggle_overlay) overlay_visible = !overlay_visible;
         if (debug_keys.toggle_colliders) show_colliders = !show_colliders;
         if (debug_keys.cycle_post) preset_index = (preset_index + 1) % sb::kPostPresetCount;
-        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed) {
+        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
             sb::game_set_noclip(game, !game.noclip);
         }
         const bool reload_requested =
             debug_keys.reload_assets && (view != nullptr || menu.page == sb::MenuPage::Closed);
 
         if (view == nullptr) {
-            if (debug_keys.pause && menu.page == sb::MenuPage::Closed) {
+            if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed) {
                 sb::menu_open(menu, false, save_available);
                 if (mouse_captured) {
                     sb::capture_mouse(false);

@@ -135,8 +135,9 @@ if(Python3_Interpreter_FOUND)
     endif()
 endif()
 
+find_package(Threads REQUIRED)
 add_executable(unit_tests
     tests/test_main.cpp)
-target_link_libraries(unit_tests PRIVATE game_core)
+target_link_libraries(unit_tests PRIVATE game_core Threads::Threads)
 sb_use_utf8(unit_tests)
 add_test(NAME unit COMMAND unit_tests WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

@@ -117,12 +117,14 @@ CRT amount);
 raw); `F5` reloads the cooked map, GPU assets and audio, keeping the player position if
 it is still free (else spawn). When caught, the simulation freezes on a fail screen;
 press `R` or `Enter` to retry from spawn with closed doors, an empty inventory and a
-reset enemy. The M3 storage key is collected with `E` in the intake room; it appears
+reset enemy. `Esc` does not open the pause menu while the fail screen is active. The M3
+storage key is collected with `E` in the intake room; it appears
 in the inventory HUD and unlocks the storage door without being consumed. Map reload
 also resets pickups and inventory. 4:3 mode renders at 320x240 and integer-scales
 with pillarbox bars.
 
-Save games are stored atomically as versioned JSON at `%APPDATA%\SignalBelow\save.json`
+Save games use schema version 3 and are stored atomically as JSON at
+`%APPDATA%\SignalBelow\save.json`
 on Windows, or `$XDG_DATA_HOME/signalbelow/save.json` (else
 `~/.local/share/signalbelow/save.json`) on Linux. A save is tied to the current map's
 collision/door/pickup/enemy/scare topology; loading against changed authored content is
@@ -177,12 +179,15 @@ done
 python3 tools/check_views.py out/lit_doorway.png out/lit_doorway_off.png \
   out/mixed_light.png out/joints.png out/intake.png out/treatment.png \
   out/storage.png out/hall.png out/menu.png out/overlay.png out/failed.png \
-  --pair out/lit_doorway.png out/lit_doorway_off.png
+  --ui-image out/failed.png --pair out/lit_doorway.png out/lit_doorway_off.png
 python3 tools/check_views.py --self-test
 python3 tools/check_assets.py --self-test
 ```
-`check_views.py` fails on near-black captures, magenta missing-texture pixels or a
-flashlight on/off pair that looks the same. To test 4:3 from startup, write a valid
+`check_views.py` reports per-capture mean luma, lit-pixel fraction and missing-texture
+coverage. World views retain the 8.0 mean / 15% lit thresholds; the deliberately
+near-black fail-screen UI uses a separately tested 6.0 mean / 3.5% lit threshold via
+`--ui-image`. The renderer CI workflow uses this classification explicitly. To test
+4:3 from startup, write a valid
 settings file with `"four_three_mode": true` under a temporary XDG data directory.
 
 ## Documents

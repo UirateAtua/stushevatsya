@@ -12,7 +12,11 @@ edge chromatic separation, scanlines and a subtle RGB phosphor grille). Scare or
 pulse state persist in saves and are covered by the map compatibility signature. Keep
 gameplay ownership and save parsing raylib-free in `game_core`, preserve seeded
 determinism, and load saves transactionally against the current map. Gamepad support is
-deferred and must not be added unless the user requests it separately.
+deferred and must not be added unless the user requests it separately. The Round-2
+repository audit backlog has been remediated: preserve locked-door/inventory invariants,
+pending scare latches, JSON depth bounds, unique atomic-write temp files, the canonical
+sound catalog, the bounded shadow-grid cook path and the explicit UI render-threshold
+class. Keep relay-only smoke waypoints documented until another map is introduced.
 
 ## Working rules
 - One gate per session: pass it, commit when Git metadata is available, report, stop.

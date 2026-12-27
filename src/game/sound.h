@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "core/math.h"
 
@@ -9,16 +11,62 @@ namespace sb {
 // Sound cues are emitted by the game (and UI) as data events. The audio layer
 // only reads this queue; it never touches game state.
 enum class SoundCue : uint8_t {
-    Footstep = 0,
-    DoorSlide,
-    DoorClunk,
-    UiClick,
-    EnemyStep,
-    Caught,
-    ScareStinger,
-    ScareMonitorPop,
-    ScareMetalRattle,
+#define SB_SOUND_CUE(symbol, identifier, basename, gain, scare) symbol,
+#define SB_AUDIO_LOOP(identifier)
+#include "game/sound_catalog.def"
+#undef SB_AUDIO_LOOP
+#undef SB_SOUND_CUE
+    Count,
 };
+
+struct SoundCueInfo {
+    SoundCue cue;
+    const char* identifier;
+    const char* filename;
+    float playback_gain;
+    bool scare;
+};
+
+inline constexpr SoundCueInfo kSoundCueCatalog[] = {
+#define SB_SOUND_CUE(symbol, identifier, basename, gain, is_scare) \
+    {SoundCue::symbol, #identifier, #basename ".wav", gain, is_scare},
+#define SB_AUDIO_LOOP(identifier)
+#include "game/sound_catalog.def"
+#undef SB_AUDIO_LOOP
+#undef SB_SOUND_CUE
+};
+static_assert(sizeof(kSoundCueCatalog) / sizeof(kSoundCueCatalog[0]) ==
+              static_cast<std::size_t>(SoundCue::Count), "sound cue catalog and enum must stay aligned");
+
+enum class AudioLoop : uint8_t {
+#define SB_SOUND_CUE(symbol, identifier, basename, gain, is_scare)
+#define SB_AUDIO_LOOP(identifier) identifier,
+#include "game/sound_catalog.def"
+#undef SB_AUDIO_LOOP
+#undef SB_SOUND_CUE
+    Count,
+};
+
+struct AudioLoopInfo {
+    AudioLoop loop;
+    const char* filename;
+};
+
+inline constexpr AudioLoopInfo kAudioLoopCatalog[] = {
+#define SB_SOUND_CUE(symbol, identifier, basename, gain, is_scare)
+#define SB_AUDIO_LOOP(identifier) {AudioLoop::identifier, #identifier ".wav"},
+#include "game/sound_catalog.def"
+#undef SB_AUDIO_LOOP
+#undef SB_SOUND_CUE
+};
+static_assert(sizeof(kAudioLoopCatalog) / sizeof(kAudioLoopCatalog[0]) ==
+              static_cast<std::size_t>(AudioLoop::Count), "audio loop catalog and enum must stay aligned");
+
+const char* audio_loop_filename(AudioLoop loop);
+
+bool sound_cue_from_name(const std::string& name, SoundCue& out);
+const char* sound_cue_name(SoundCue cue);
+bool sound_cue_is_scare_name(const std::string& name);
 
 struct SoundEvent {
     SoundCue cue = SoundCue::UiClick;

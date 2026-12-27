@@ -11,6 +11,8 @@ import random
 import struct
 import wave
 
+from sound_catalog import all_audio_names
+
 RATE = 22050
 TAU = 2.0 * math.pi
 
@@ -278,18 +280,12 @@ def make_scare_stinger():
     return normalize(samples, 0.70)
 
 
-SOUNDS = {
-    "ambient_drone": make_ambient_drone,
-    "fluorescent_buzz": make_fluorescent_buzz,
-    "door_slide": make_door_slide,
-    "door_clunk": make_door_clunk,
-    "footstep": make_footstep,
-    "ui_click": make_ui_click,
-    "enemy_step": make_enemy_step,
-    "caught": make_caught,
-    "scare_stinger": make_scare_stinger,
-    "scare_monitor_pop": make_scare_monitor_pop,
-    "scare_metal_rattle": make_scare_metal_rattle,
+# Generator names mirror catalog basenames (`make_<basename>`). The shared
+# catalog decides which of these functions are emitted as runtime WAV assets.
+GENERATORS = {
+    value.__name__[5:]: value
+    for value in globals().values()
+    if callable(value) and getattr(value, "__name__", "").startswith("make_")
 }
 
 
@@ -297,9 +293,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="assets/audio", help="output directory")
     args = parser.parse_args()
+    expected = all_audio_names()
+    if set(GENERATORS) != expected:
+        missing = sorted(expected - set(GENERATORS))
+        extra = sorted(set(GENERATORS) - expected)
+        raise SystemExit(f"gen_audio: catalog mismatch; missing={missing}, extra={extra}")
     os.makedirs(args.out, exist_ok=True)
-    for name in sorted(SOUNDS):
-        samples = SOUNDS[name]()
+    for name in sorted(expected):
+        samples = GENERATORS[name]()
         path = os.path.join(args.out, name + ".wav")
         write_wav(path, samples)
         print(f"wrote {path} ({len(samples) / RATE:.2f}s)")

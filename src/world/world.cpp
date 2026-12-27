@@ -115,6 +115,7 @@ bool world_init(const RuntimeMap& map, World& out, std::string& error) {
         }
         door.speed = source.speed;
         door.open_target = false;
+        door.locked = !source.required_item.empty();
         door.progress = 0.0f;
         door.prev_progress = 0.0f;
         out.doors.push_back(door);
@@ -220,9 +221,16 @@ void world_raycast(const World& world, Vec3 origin, Vec3 direction, float max_di
     }
 }
 
+void world_unlock_door(World& world, int door_index) {
+    if (door_index < 0 || static_cast<std::size_t>(door_index) >= world.doors.size()) return;
+    world.doors[static_cast<std::size_t>(door_index)].locked = false;
+}
+
 void world_set_door_target(World& world, int door_index, bool open) {
     if (door_index < 0 || static_cast<std::size_t>(door_index) >= world.doors.size()) return;
-    world.doors[static_cast<std::size_t>(door_index)].open_target = open;
+    DoorState& door = world.doors[static_cast<std::size_t>(door_index)];
+    if (open && door.locked) return;
+    door.open_target = open;
 }
 
 bool world_find_path(const World& world, Vec3 start, Vec3 goal, std::vector<Vec3>& out_path) {
@@ -281,9 +289,6 @@ float world_sound_transmission(const World& world, Vec3 from, Vec3 to) {
     return std::max(0.10f, transmission);
 }
 
-void world_tick_doors(World& world, Vec3 player_pos, float half_extent, float dt) {
-    world_tick_doors_with_enemy(world, player_pos, half_extent, Vec3{}, 0.0f, false, dt);
-}
 
 void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
                                  float enemy_half_extent, bool has_enemy, float dt) {

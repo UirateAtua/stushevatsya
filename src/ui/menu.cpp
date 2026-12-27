@@ -128,13 +128,8 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
             if (!menu_main_item_enabled(menu, menu.main_index)) return result;
             result.click = true;
             if (menu.main_index == 0) {
-                if (menu.title_screen) {
-                    menu_close(menu);
-                    result.resumed = true;
-                } else {
-                    menu_close(menu);
-                    result.resumed = true;
-                }
+                menu_close(menu);
+                result.resumed = true;
                 return result;
             }
             if (menu.title_screen) {

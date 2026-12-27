@@ -22,6 +22,8 @@ struct FrameCamera {
     bool flashlight = false;
 };
 
+// Retained as a small, raylib-free camera-math test utility. Runtime noclip
+// movement is owned by game.cpp and does not use this helper.
 struct FreeCam {
     Vec3 pos;
     float yaw_degrees = 0.0f;

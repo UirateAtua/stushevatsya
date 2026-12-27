@@ -5,6 +5,37 @@
 
 namespace sb {
 
+bool sound_cue_from_name(const std::string& name, SoundCue& out) {
+    for (const SoundCueInfo& info : kSoundCueCatalog) {
+        if (name == info.identifier) {
+            out = info.cue;
+            return true;
+        }
+    }
+    return false;
+}
+
+const char* sound_cue_name(SoundCue cue) {
+    for (const SoundCueInfo& info : kSoundCueCatalog) {
+        if (info.cue == cue) return info.identifier;
+    }
+    return "";
+}
+
+bool sound_cue_is_scare_name(const std::string& name) {
+    for (const SoundCueInfo& info : kSoundCueCatalog) {
+        if (name == info.identifier) return info.scare;
+    }
+    return false;
+}
+
+const char* audio_loop_filename(AudioLoop loop) {
+    for (const AudioLoopInfo& info : kAudioLoopCatalog) {
+        if (info.loop == loop) return info.filename;
+    }
+    return "";
+}
+
 void sound_push(SoundEventQueue& queue, const SoundEvent& event) {
     queue.events[queue.written % SoundEventQueue::kCapacity] = event;
     ++queue.written;

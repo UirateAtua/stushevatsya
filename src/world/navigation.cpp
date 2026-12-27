@@ -147,18 +147,36 @@ void nav_build(NavGrid& nav, const std::vector<NavObstacle>& obstacles, float ag
     }
     nav.walkable.assign(cell_count, 1u);
 
-    for (int cz = 0; cz < nav.height; ++cz) {
-        for (int cx = 0; cx < nav.width; ++cx) {
-            const Vec3 center = nav.cell_center(cx, cz);
-            bool blocked = false;
-            for (const NavObstacle& box : obstacles) {
-                if (center.x + agent_half_extent > box.min_x && center.x - agent_half_extent < box.max_x &&
-                    center.z + agent_half_extent > box.min_z && center.z - agent_half_extent < box.max_z) {
-                    blocked = true;
-                    break;
-                }
+    // Rasterize each obstacle's agent-expanded AABB directly into the cells
+    // whose centres overlap it. This is O(sum of covered obstacle cells), not
+    // O(grid cells * obstacle count), and preserves the strict-overlap rule.
+    const double cell_size = static_cast<double>(nav.cell_size);
+    const auto first_center_strictly_greater = [&](double edge, float origin) {
+        const double relative = (edge - static_cast<double>(origin)) / cell_size - 0.5;
+        return static_cast<int>(std::floor(relative)) + 1;
+    };
+    const auto first_center_greater_equal = [&](double edge, float origin) {
+        const double relative = (edge - static_cast<double>(origin)) / cell_size - 0.5;
+        return static_cast<int>(std::ceil(relative));
+    };
+    for (const NavObstacle& box : obstacles) {
+        const int x0 = std::clamp(first_center_strictly_greater(
+                                      static_cast<double>(box.min_x) - agent_half_extent, nav.origin_x),
+                                  0, nav.width);
+        const int x1 = std::clamp(first_center_greater_equal(
+                                      static_cast<double>(box.max_x) + agent_half_extent, nav.origin_x),
+                                  0, nav.width);
+        const int z0 = std::clamp(first_center_strictly_greater(
+                                      static_cast<double>(box.min_z) - agent_half_extent, nav.origin_z),
+                                  0, nav.height);
+        const int z1 = std::clamp(first_center_greater_equal(
+                                      static_cast<double>(box.max_z) + agent_half_extent, nav.origin_z),
+                                  0, nav.height);
+        for (int cz = z0; cz < z1; ++cz) {
+            const std::size_t row = static_cast<std::size_t>(cz) * static_cast<std::size_t>(nav.width);
+            for (int cx = x0; cx < x1; ++cx) {
+                nav.walkable[row + static_cast<std::size_t>(cx)] = 0u;
             }
-            nav.walkable[static_cast<std::size_t>(cell_index(nav, cx, cz))] = blocked ? 0u : 1u;
         }
     }
 }

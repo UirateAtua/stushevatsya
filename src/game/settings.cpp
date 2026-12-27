@@ -46,16 +46,7 @@ std::string number_text(float value) {
     return buffer;
 }
 
-bool write_file(const std::filesystem::path& path, const std::string& content, std::string& error) {
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) return fail(error, "could not open " + path.u8string() + " for writing");
-    file.write(content.data(), static_cast<std::streamsize>(content.size()));
-    file.flush();
-    if (!file.good()) return fail(error, "could not write " + path.u8string());
-    file.close();
-    if (file.fail()) return fail(error, "could not close " + path.u8string());
-    return true;
-}
+
 
 }  // namespace
 
@@ -179,14 +170,7 @@ bool settings_save(const std::string& path, const Settings& settings, std::strin
         if (ec) return fail(error, "could not create " + parent.u8string());
     }
 
-    const std::string temp = path + ".tmp";
-    if (!write_file(std::filesystem::u8path(temp), text, error)) return false;
-    if (!atomic_replace_file(temp, path, error)) {
-        std::error_code cleanup_ec;
-        std::filesystem::remove(std::filesystem::u8path(temp), cleanup_ec);
-        return false;
-    }
-    return true;
+    return atomic_write_file(path, text, error);
 }
 
 }  // namespace sb

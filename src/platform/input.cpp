@@ -41,7 +41,7 @@ DebugKeys poll_debug_keys() {
     return keys;
 }
 
-MenuInput poll_menu_input() {
+MenuInput poll_menu_input(float delta_seconds) {
     MenuInput input;
     input.up = IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP);
     input.down = IsKeyPressed(KEY_S) || IsKeyPressed(KEY_DOWN);
@@ -49,6 +49,9 @@ MenuInput poll_menu_input() {
     input.right = IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT);
     input.confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_SPACE);
     input.back = IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE);
+    input.left_held = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
+    input.right_held = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
+    input.delta_seconds = delta_seconds;
     return input;
 }
 

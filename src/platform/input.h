@@ -22,6 +22,7 @@ struct DebugKeys {
 DebugKeys poll_debug_keys();
 
 // Keyboard navigation for the pause/settings menu. Esc is reported as `back`.
-MenuInput poll_menu_input();
+// Held left/right state and delta time drive key-repeat on settings values.
+MenuInput poll_menu_input(float delta_seconds);
 
 }  // namespace sb

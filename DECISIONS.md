@@ -401,3 +401,30 @@ environment.
 The remaining low-priority design notes are intentional: the single-level relay smoke
 script remains level-specific until a second playable map exists, and the unsigned
 32-bit sound/noise sequence counters intentionally wrap modulo 2^32.
+
+## Round-3 UI, text and CRT fixes (2026-12-27)
+
+The post shader's CRT coefficients were previously so small that default `0.30` was
+nearly indistinguishable from `0.00`. The single internal-size pass now uses UV-space
+barrel curvature with edge masking, edge-weighted horizontal chroma separation (up to
+2.4 internal pixels at amount 1.00), 30% alternating scanline attenuation at 1.00, a
+one-internal-pixel RGB phosphor grille, and corner falloff. `0.00` still bypasses all
+CRT modulation. Measured captures of the `intake` view at 1280x720 differ on 11.5% of
+pixels between `0.00` and default `0.30` (mean channel diff 9.4) and 48.4% between
+`0.00` and `1.00` (mean diff 26.0).
+
+UI readability problems came from fractional sizes/spacings (8-12 px, 0.5 spacing) on
+the 10 px default bitmap font, causing uneven glyph advances and clipped strokes, plus
+low-contrast dim colours. Body text is now 10 px, headings 20 px, spacing is integral
+and positions are rounded; palette contrast was raised. Fixed Y coordinates for the old
+240 px internal height overlapped at 216 px (1080p), so main menu, controls and settings
+compute vertical spacing from the actual internal height. Verified captures at 720p
+(426x240 internal), 4:3 (320x240) and title/settings pages show no overlap; settings
+fits all 13 rows above the hint at both heights.
+
+Settings hold-to-repeat stays in the raylib-free menu core: `MenuInput` carries held
+left/right state and frame delta, and `MenuState` tracks a 0.35 s initial delay then a
+0.07 s repeat interval. The first press still applies immediately and emits the UI
+click; repeats change the value without extra clicks and clamp at the setting bounds.
+Unit tests cover immediate press, delay, repeated changes, release/re-press and
+clamping, and an xvfb/xdotool hold test reduced master volume from 0.80 to 0.20.

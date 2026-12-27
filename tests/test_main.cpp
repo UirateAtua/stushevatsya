@@ -1477,6 +1477,68 @@ void test_menu_model() {
     result = sb::menu_handle(menu, input, settings);
     CHECK(!result.changed);
 
+    // Holding a direction repeats the setting adjustment after an initial
+    // delay, without requiring fresh key presses, and clamps at the limit.
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Volume);
+    settings.master_volume = 0.50f;
+    input = sb::MenuInput{};
+    input.right = true;
+    input.right_held = true;
+    input.delta_seconds = 1.0f / 60.0f;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && result.click && near(settings.master_volume, 0.55f));
+    int repeat_changes = 0;
+    for (int i = 0; i < 20; ++i) {
+        input = sb::MenuInput{};
+        input.right_held = true;
+        input.delta_seconds = 1.0f / 60.0f;
+        result = sb::menu_handle(menu, input, settings);
+        CHECK(!result.click);
+        if (result.changed) ++repeat_changes;
+    }
+    CHECK(repeat_changes == 0);
+    CHECK(near(settings.master_volume, 0.55f));
+    for (int i = 0; i < 40; ++i) {
+        input = sb::MenuInput{};
+        input.right_held = true;
+        input.delta_seconds = 1.0f / 60.0f;
+        result = sb::menu_handle(menu, input, settings);
+        if (result.changed) ++repeat_changes;
+    }
+    CHECK(repeat_changes >= 2);
+    CHECK(settings.master_volume > 0.60f);
+    // Releasing stops repeat; a new press applies immediately again.
+    input = sb::MenuInput{};
+    input.delta_seconds = 1.0f / 60.0f;
+    sb::menu_handle(menu, input, settings);
+    const float after_hold = settings.master_volume;
+    input = sb::MenuInput{};
+    input.left = true;
+    input.left_held = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && result.click && near(settings.master_volume, after_hold - 0.05f));
+
+    menu.settings_index = static_cast<int>(sb::SettingsRow::Crt);
+    settings.crt_amount = 0.10f;
+    input = sb::MenuInput{};
+    input.left = true;
+    input.left_held = true;
+    sb::menu_handle(menu, input, settings);
+    CHECK(near(settings.crt_amount, 0.05f));
+    for (int i = 0; i < 150; ++i) {
+        input = sb::MenuInput{};
+        input.left_held = true;
+        input.delta_seconds = 1.0f / 60.0f;
+        sb::menu_handle(menu, input, settings);
+    }
+    CHECK(near(settings.crt_amount, 0.0f));
+    input = sb::MenuInput{};
+    input.left_held = true;
+    input.delta_seconds = 1.0f / 60.0f;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(!result.changed);
+    settings.crt_amount = 0.30f;
+
     menu.settings_index = static_cast<int>(sb::SettingsRow::Mute);
     input = sb::MenuInput{};
     input.confirm = true;

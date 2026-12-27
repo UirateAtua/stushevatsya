@@ -34,6 +34,9 @@ struct MenuState {
     int main_index = 0;
     int settings_index = 0;
     std::string status_text;
+    // Held left/right repeat on adjustable settings rows.
+    int repeat_direction = 0;
+    float repeat_timer = 0.0f;
 };
 
 struct MenuInput {
@@ -43,6 +46,10 @@ struct MenuInput {
     bool right = false;
     bool confirm = false;
     bool back = false;
+    // Held state and frame delta let settings rows keep changing while held.
+    bool left_held = false;
+    bool right_held = false;
+    float delta_seconds = 0.0f;
 };
 
 struct MenuResult {

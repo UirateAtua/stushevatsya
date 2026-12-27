@@ -21,13 +21,14 @@ const float bayer[16] = float[16](
 
 void main() {
     float crt = clamp(crtAmount, 0.0, 1.0);
-    vec2 sampleUv = fragTexCoord;
     vec2 centered = fragTexCoord * 2.0 - 1.0;
     float radiusSquared = dot(centered, centered);
 
-    // Mild barrel curvature, scaled in internal pixels rather than window pixels.
-    sampleUv += centered * (0.006 * crt * radiusSquared);
-    vec2 chromaOffset = vec2(0.65 * crt / max(resolution.x, 1.0), 0.0) * centered.x;
+    // Barrel curvature: corners pull past the source edge so the tube mask
+    // clips them to black. Scaled in UV space so it reads at the internal size.
+    vec2 sampleUv = fragTexCoord + centered * (0.040 * crt * radiusSquared);
+    // Edge-weighted horizontal chroma split (several internal pixels at max).
+    vec2 chromaOffset = vec2(2.4 * crt / max(resolution.x, 1.0), 0.0) * centered.x;
     vec3 c = vec3(
         texture(texture0, sampleUv + chromaOffset).r,
         texture(texture0, sampleUv).g,
@@ -49,25 +50,28 @@ void main() {
     }
 
     if (crt > 0.0) {
-        // Alternating scan rows are intentionally weak at the default setting.
+        // Alternating scan rows: clearly visible at the default amount.
         float scanRow = mod(floor(gl_FragCoord.y), 2.0);
-        float scanGain = 1.0 - 0.075 * crt * scanRow;
+        float scanGain = 1.0 - 0.30 * crt * scanRow;
 
-        // A restrained RGB phosphor grille: one subpixel phase per internal pixel.
+        // RGB phosphor grille: one subpixel phase per internal pixel.
         float stripe = mod(floor(gl_FragCoord.x), 3.0);
         vec3 phosphor = vec3(1.0);
         if (stripe < 1.0) {
-            phosphor = vec3(1.0, 1.0 - 0.05 * crt, 1.0 - 0.05 * crt);
+            phosphor = vec3(1.0, 1.0 - 0.10 * crt, 1.0 - 0.10 * crt);
         } else if (stripe < 2.0) {
-            phosphor = vec3(1.0 - 0.05 * crt, 1.0, 1.0 - 0.05 * crt);
+            phosphor = vec3(1.0 - 0.10 * crt, 1.0, 1.0 - 0.10 * crt);
         } else {
-            phosphor = vec3(1.0 - 0.05 * crt, 1.0 - 0.05 * crt, 1.0);
+            phosphor = vec3(1.0 - 0.10 * crt, 1.0 - 0.10 * crt, 1.0);
         }
 
+        // Rounded tube mask; samples past the curved edge fade to black.
         float edgeDistance = min(min(sampleUv.x, 1.0 - sampleUv.x),
                                  min(sampleUv.y, 1.0 - sampleUv.y));
-        float screenMask = smoothstep(0.0, 0.012, edgeDistance);
-        outColor *= scanGain * mix(vec3(1.0), phosphor, crt) * mix(1.0, screenMask, crt);
+        float screenMask = smoothstep(-0.002, 0.008, edgeDistance);
+        // Gentle corner falloff for tube depth.
+        float tubeShade = clamp(1.0 - 0.10 * crt * radiusSquared, 0.55, 1.0);
+        outColor *= scanGain * mix(vec3(1.0), phosphor, crt) * mix(1.0, screenMask, crt) * tubeShade;
     }
 
     float scare = clamp(scareFlicker, 0.0, 1.0);

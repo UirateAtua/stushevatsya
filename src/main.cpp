@@ -380,7 +380,8 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     mouse_captured = false;
                 }
             } else if (menu.page != sb::MenuPage::Closed) {
-                const sb::MenuInput menu_input = sb::poll_menu_input();
+                const sb::MenuInput menu_input =
+                    sb::poll_menu_input(static_cast<float>(std::min(frame_dt, 0.1)));
                 const sb::MenuResult result = sb::menu_handle(menu, menu_input, user_settings);
                 if (result.click) push_ui_click();
                 if (result.changed) {

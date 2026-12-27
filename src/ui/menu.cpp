@@ -6,9 +6,16 @@
 namespace sb {
 namespace {
 
+constexpr float kHoldRepeatDelay = 0.35f;
+constexpr float kHoldRepeatInterval = 0.07f;
 
 float snapped(float value) {
     return std::round(value * 100.0f) / 100.0f;
+}
+
+void reset_repeat(MenuState& menu) {
+    menu.repeat_direction = 0;
+    menu.repeat_timer = 0.0f;
 }
 
 bool adjust_float(float& value, float step, float lo, float hi, int direction) {
@@ -23,6 +30,39 @@ bool adjust_toggle(bool& value, int direction) {
     if (value == next) return false;
     value = next;
     return true;
+}
+
+bool apply_setting_direction(Settings& settings, SettingsRow row, int direction) {
+    switch (row) {
+        case SettingsRow::Volume:
+            return adjust_float(settings.master_volume, 0.05f, 0.0f, 1.0f, direction);
+        case SettingsRow::Mute:
+            return adjust_toggle(settings.muted, direction);
+        case SettingsRow::Sensitivity:
+            return adjust_float(settings.mouse_sensitivity, 0.01f, 0.02f, 0.50f, direction);
+        case SettingsRow::InvertY:
+            return adjust_toggle(settings.invert_y, direction);
+        case SettingsRow::Fov:
+            return adjust_float(settings.fov_degrees, 5.0f, 40.0f, 110.0f, direction);
+        case SettingsRow::Brightness:
+            return adjust_float(settings.brightness, 0.05f, 0.5f, 2.0f, direction);
+        case SettingsRow::Crt:
+            return adjust_float(settings.crt_amount, 0.05f, 0.0f, 1.0f, direction);
+        case SettingsRow::Fullscreen:
+            return adjust_toggle(settings.fullscreen, direction);
+        case SettingsRow::Vsync:
+            return adjust_toggle(settings.vsync, direction);
+        case SettingsRow::HeadBob:
+            return adjust_toggle(settings.head_bob, direction);
+        case SettingsRow::VertexSnap:
+            return adjust_float(settings.vertex_snap_amount, 0.1f, 0.0f, 1.0f, direction);
+        case SettingsRow::FourThree:
+            return adjust_toggle(settings.four_three_mode, direction);
+        case SettingsRow::Back:
+        case SettingsRow::Count:
+            break;
+    }
+    return false;
 }
 
 int wrap(int index, int count) {
@@ -51,6 +91,7 @@ void menu_open(MenuState& menu, bool title_screen, bool save_available) {
     menu.main_index = 0;
     menu.settings_index = 0;
     menu.status_text.clear();
+    reset_repeat(menu);
 }
 
 void menu_set_save_available(MenuState& menu, bool available) {
@@ -73,6 +114,7 @@ bool menu_main_item_enabled(const MenuState& menu, int index) {
 
 void menu_close(MenuState& menu) {
     menu.page = MenuPage::Closed;
+    reset_repeat(menu);
 }
 
 MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settings) {
@@ -80,6 +122,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     if (menu.page == MenuPage::Closed) return result;
 
     if (input.up) {
+        reset_repeat(menu);
         if (menu.page == MenuPage::Main) {
             menu.main_index = next_main_index(menu, -1);
             result.click = true;
@@ -89,6 +132,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
         }
     }
     if (input.down) {
+        reset_repeat(menu);
         if (menu.page == MenuPage::Main) {
             menu.main_index = next_main_index(menu, 1);
             result.click = true;
@@ -99,6 +143,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     }
 
     if (input.back) {
+        reset_repeat(menu);
         if (menu.page == MenuPage::Main && menu.title_screen) {
             return result;  // Esc does not dismiss the startup title screen
         }
@@ -113,9 +158,10 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
         return result;
     }
 
-    const int direction = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const int edge_direction = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
     if (menu.page == MenuPage::Controls) {
+        reset_repeat(menu);
         if (input.confirm) {
             result.click = true;
             menu.page = MenuPage::Main;
@@ -124,6 +170,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     }
 
     if (menu.page == MenuPage::Main) {
+        reset_repeat(menu);
         if (input.confirm) {
             if (!menu_main_item_enabled(menu, menu.main_index)) return result;
             result.click = true;
@@ -174,6 +221,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
 
     const SettingsRow row = static_cast<SettingsRow>(menu.settings_index);
     if (row == SettingsRow::Back) {
+        reset_repeat(menu);
         if (input.confirm) {
             result.click = true;
             menu.page = MenuPage::Main;
@@ -182,54 +230,40 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
         return result;
     }
 
-    if (direction != 0) {
-        result.click = true;
-        bool changed = false;
-        switch (row) {
-            case SettingsRow::Volume:
-                changed = adjust_float(settings.master_volume, 0.05f, 0.0f, 1.0f, direction);
-                break;
-            case SettingsRow::Mute:
-                changed = adjust_toggle(settings.muted, direction);
-                break;
-            case SettingsRow::Sensitivity:
-                changed = adjust_float(settings.mouse_sensitivity, 0.01f, 0.02f, 0.50f, direction);
-                break;
-            case SettingsRow::InvertY:
-                changed = adjust_toggle(settings.invert_y, direction);
-                break;
-            case SettingsRow::Fov:
-                changed = adjust_float(settings.fov_degrees, 5.0f, 40.0f, 110.0f, direction);
-                break;
-            case SettingsRow::Brightness:
-                changed = adjust_float(settings.brightness, 0.05f, 0.5f, 2.0f, direction);
-                break;
-            case SettingsRow::Crt:
-                changed = adjust_float(settings.crt_amount, 0.05f, 0.0f, 1.0f, direction);
-                break;
-            case SettingsRow::Fullscreen:
-                changed = adjust_toggle(settings.fullscreen, direction);
-                break;
-            case SettingsRow::Vsync:
-                changed = adjust_toggle(settings.vsync, direction);
-                break;
-            case SettingsRow::HeadBob:
-                changed = adjust_toggle(settings.head_bob, direction);
-                break;
-            case SettingsRow::VertexSnap:
-                changed = adjust_float(settings.vertex_snap_amount, 0.1f, 0.0f, 1.0f, direction);
-                break;
-            case SettingsRow::FourThree:
-                changed = adjust_toggle(settings.four_three_mode, direction);
-                break;
-            default:
-                break;
+    int direction = edge_direction;
+    bool repeat_fired = false;
+    if (edge_direction != 0) {
+        // Fresh press: apply once, then wait before repeating while held.
+        menu.repeat_direction = edge_direction;
+        menu.repeat_timer = kHoldRepeatDelay;
+    } else {
+        const int held_direction = (input.right_held ? 1 : 0) - (input.left_held ? 1 : 0);
+        if (held_direction != 0) {
+            if (menu.repeat_direction != held_direction) {
+                menu.repeat_direction = held_direction;
+                menu.repeat_timer = kHoldRepeatDelay;
+            } else {
+                const float dt = std::clamp(input.delta_seconds, 0.0f, 0.1f);
+                menu.repeat_timer -= dt;
+                if (menu.repeat_timer <= 0.0f) {
+                    direction = held_direction;
+                    repeat_fired = true;
+                    menu.repeat_timer = kHoldRepeatInterval;
+                }
+            }
+        } else {
+            reset_repeat(menu);
         }
-        result.changed = changed;
+    }
+
+    if (direction != 0) {
+        if (!repeat_fired) result.click = true;
+        result.changed = apply_setting_direction(settings, row, direction);
         return result;
     }
 
     if (input.confirm) {
+        reset_repeat(menu);
         result.click = true;
         bool changed = false;
         switch (row) {

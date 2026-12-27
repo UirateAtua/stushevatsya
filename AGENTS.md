@@ -8,15 +8,22 @@ M2 enemy/noise/fail gameplay, M3 key/inventory puzzle, and M4 AI polish plus ver
 single-slot save/load are implemented. M5 content/art work is implemented: three
 ordered storage/treatment environmental scares, room-specific materials and props, a
 Blender `SBMESH` source-import path, and the configurable CRT post pass (curvature,
-edge chromatic separation, scanlines and a subtle RGB phosphor grille). Scare order and
-pulse state persist in saves and are covered by the map compatibility signature. Keep
-gameplay ownership and save parsing raylib-free in `game_core`, preserve seeded
-determinism, and load saves transactionally against the current map. Gamepad support is
-deferred and must not be added unless the user requests it separately. The Round-2
-repository audit backlog has been remediated: preserve locked-door/inventory invariants,
-pending scare latches, JSON depth bounds, unique atomic-write temp files, the canonical
-sound catalog, the bounded shadow-grid cook path and the explicit UI render-threshold
-class. Keep relay-only smoke waypoints documented until another map is introduced.
+edge chromatic separation, scanlines and an RGB phosphor grille). The CRT coefficients
+now make the default 0.30 visibly distinguishable from 0.00 while keeping 0.00 as a
+clean pass. All UI text uses the built-in bitmap font at integer sizes (10 px body,
+20 px headings) and integer spacing so glyphs stay crisp, with height-responsive
+menu/settings/controls layout that fits both 240 px (720p/4:3) and 216 px (1080p)
+internal heights without overlapping rows. Held left/right on Settings rows repeats
+value changes in raylib-free `MenuState`/`MenuInput` after a 0.35 s delay at 0.07 s
+intervals. Scare order and pulse state persist in saves and are covered by the map
+compatibility signature. Keep gameplay ownership and save parsing raylib-free in
+`game_core`, preserve seeded determinism, and load saves transactionally against the
+current map. Gamepad support is deferred and must not be added unless the user requests
+it separately. The Round-2 repository audit backlog has been remediated: preserve
+locked-door/inventory invariants, pending scare latches, JSON depth bounds, unique
+atomic-write temp files, the canonical sound catalog, the bounded shadow-grid cook path
+and the explicit UI render-threshold class. Keep relay-only smoke waypoints documented
+until another map is introduced.
 
 ## Working rules
 - One gate per session: pass it, commit when Git metadata is available, report, stop.
@@ -40,6 +47,12 @@ class. Keep relay-only smoke waypoints documented until another map is introduce
   without partially mutating the live game.
 - Menu draws into the internal target after post; overlay draws at window resolution
   after integer upscale. 4:3 mode is 320x240 integer-scaled and pillarboxed.
+- UI text uses integer bitmap sizes and spacing (10 px body / 20 px heading) and
+  rounded pixel positions; menu/settings layouts must remain overlap-free at the
+  minimum 216 px internal height as well as 240 px. Settings hold-repeat state stays in
+  raylib-free `MenuState`/`MenuInput` and is covered by core tests.
+- The CRT pass is a single internal-resolution post shader; keep 0.00 a clean pass and
+  verify 0.00 vs 0.30 vs 1.00 differences when changing coefficients.
 - Blender exports are source assets under `level_assets/blender/`; generated scene
   meshes in `assets/` remain cooked output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).

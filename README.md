@@ -94,6 +94,8 @@ visible pickup or door under the crosshair within 2 m, `F` or right mouse toggle
 the flashlight, and
 `Esc` pauses and releases the mouse. With the menu open, `W/S` or arrows move, `A/D`
 or arrows change values, `Enter`/`Space` confirms, and `Esc` goes back or resumes play.
+Holding `A/D` or left/right on a Settings row repeats the adjustment after a short
+delay (0.35 s, then every 0.07 s) until released or clamped.
 
 The pause menu has Resume, Save Game, Load Game, Settings, Controls and Quit to
 desktop. Save Game writes the current session to a single versioned slot; Load Game
@@ -285,14 +287,17 @@ all platforms. The Blender executable is needed only to regenerate or edit `.ble
 ## M5 CRT post-processing
 
 The post pass now offers an adjustable CRT treatment at internal resolution. The
-default is intentionally restrained: mild barrel curvature, edge-only chromatic
-separation, alternating scanline attenuation and a low-contrast RGB phosphor grille.
-It does not add bloom, temporal blur or a second full-resolution pass. Use
+default `0.30` is clearly visible without overwhelming the image: barrel curvature,
+edge-weighted horizontal chromatic separation, alternating scanline attenuation, a
+subtle one-pixel RGB phosphor grille and a rounded tube mask. `0.00` is a clean pass and
+`1.00` is strong. It does not add bloom, temporal blur or a second full-resolution pass. Use
 **Settings → CRT effect** to adjust the amount from `0.00` (off) to `1.00` (strong).
 The setting is saved with the other display options. Settings schema v2 reads older
 v1 files and assigns the default CRT amount, then writes schema v2 on the next save.
 The post filter affects the world image; HUD, menu and debug overlay retain their
-existing crisp draw order.
+existing crisp draw order. UI text draws at integer bitmap sizes/spacing on the
+internal target, and menu pages adapt row spacing to the internal height so labels and
+hints do not overlap at 240 px (720p and 4:3) or 216 px (1080p) heights.
 
 ## M3 minimal inventory and key puzzle
 

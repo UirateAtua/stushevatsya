@@ -4,7 +4,7 @@
 
 namespace sb {
 
-constexpr int kSettingsVersion = 2;
+constexpr int kSettingsVersion = 3;
 
 // User settings persisted as versioned JSON. All fields are validated on load;
 // a corrupt file or an unknown version is discarded for defaults.
@@ -21,6 +21,16 @@ struct Settings {
     bool head_bob = true;
     float vertex_snap_amount = 1.0f;    // 0..1
     bool four_three_mode = false;
+    // Added in version 3.
+    float effects_volume = 1.0f;     // world sounds, 0..1
+    float interface_volume = 1.0f;   // menu clicks, 0..1
+    float gamma = 1.0f;              // 0.7..1.5
+    float vignette = 0.0f;           // 0..1
+    float frame_limit = 0.0f;        // 0 = none, else 30..240
+    float render_height = 216.0f;    // target internal height, 180..540
+    float window_height = 720.0f;    // windowed mode size, 16:9
+    bool show_fps = false;
+    bool crouch_toggle = false;
 };
 
 Settings settings_defaults();

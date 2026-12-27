@@ -242,9 +242,12 @@ void audio_update(AudioEngine& audio, const Settings& settings, const SoundEvent
         UpdateMusicStream(audio.buzz[i]);
     }
 
+    const float effects = master * std::clamp(settings.effects_volume, 0.0f, 1.0f);
+    const float interface_gain = master * std::clamp(settings.interface_volume, 0.0f, 1.0f);
     consume_events(audio, settings, game_sounds, audio.next_game_sequence, world, listener_pos, listener_yaw_degrees,
-                   master);
-    consume_events(audio, settings, ui_sounds, audio.next_ui_sequence, world, listener_pos, listener_yaw_degrees, master);
+                   effects);
+    consume_events(audio, settings, ui_sounds, audio.next_ui_sequence, world, listener_pos, listener_yaw_degrees,
+                   interface_gain);
 }
 
 }  // namespace sb

@@ -25,6 +25,57 @@ atomic-write temp files, the canonical sound catalog, the bounded shadow-grid co
 and the explicit UI render-threshold class. Keep relay-only smoke waypoints documented
 until another map is introduced.
 
+## Story and design are undecided
+No story, setting, characters or final design exist yet. Until the user supplies them:
+
+**Never do**
+- Invent plot, names, lore, dialogue, documents, puzzle solutions, factions or an ending.
+- Write a level name, item/door/scare id, player-facing sentence, patrol route or puzzle
+  order in C++. Tests of the shipped fixture and `smoke.cpp` are the only current
+  exceptions; do not add more.
+- Put shared UI text in a level file, or level-specific text in `data/ui_strings.json`.
+- Add setting-specific art (signs with words, logos, a themed monster, branded props).
+
+**Where things go**
+| Content | Location |
+|---|---|
+| Menu, HUD, settings and item-type text | `data/ui_strings.json` |
+| Level text, item labels, rooms, doors, pickups, scares | `levels_src/<level>.json` |
+| Enemy spawn, patrol, per-level tuning | `enemy` / `enemy.tuning` in the level |
+| Engine defaults (speeds, ranges, timers) | `*Config` structs, with a comment giving the unit |
+
+- `relay`, its strings and the title SIGNAL BELOW are a replaceable test fixture.
+- Placeholder names must say what the thing is (`KEY`, `BATTERY`), not tell a story.
+
+## How to add things
+**An item kind** (current: `key`, `battery`, `throwable`): extend the check in
+`assets/map.cpp` and `tools/cook_level.py`; add a shape in `PICKUP_SHAPES`; add limits to
+`ItemConfig`; handle collect and use in `game.cpp`; validate, save and load it in
+`save_game.cpp`; add `item_<kind>` and `item_<kind>_detail` strings; add a unit test.
+
+**An enemy behaviour**: state goes in `EnemyState`, numbers in `EnemyConfig`. It must be
+deterministic (only `game.rng`), saved and loaded, and tested on a small map. It may use
+only what the enemy could perceive (sight, noise, memory), never the player's position
+while unseen. Chase speed must stay below the player's `fast_speed`. To make a number
+tunable per level, add it to `enemy_set_tuning`.
+
+**A setting**: field in `Settings` with range check, write and read; bump
+`kSettingsVersion` and keep older files loading; add a row to `SettingsRow`,
+`settings_rows`, `reset_category`, the label and value in `ui/draw.cpp`, a string, the
+code that applies it, and a test. No row may ship that does nothing.
+
+**Saved state**: any field that changes during play is saved, range-checked on load and
+covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
+
+## Every change
+- Build with no warnings, run `ctest` after `cook`, and run `tools/check_smoke.py`.
+- Windows is a target: no `getenv`, `fopen`, `strncpy` or other calls MSVC deprecates
+  without an `_MSC_VER` branch. Say so if Windows was not built.
+- A UI-only screenshot view must be passed to `check_views.py` as `--ui-image`.
+- After a push, read the GitHub Actions result and report any failing job.
+- When behaviour changes on purpose, update the test and say which one and why.
+- Keep budgets: 80k visible triangles, 150 draw calls, 300 MB RAM.
+
 ## Working rules
 - One gate per session: pass it, commit when Git metadata is available, report, stop.
 - Never claim something built, passed or ran unless you ran that exact check.
@@ -56,6 +107,12 @@ until another map is introduced.
 - Blender exports are source assets under `level_assets/blender/`; generated scene
   meshes in `assets/` remain cooked output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).
+
+## Current systems (M6)
+Enemy awareness meter, crouch/light-aware sight, escape prediction and alertness;
+crouching; flashlight battery; spare batteries and throwables; inventory screen; settings
+pages for video, audio and controls. Not yet built: thrown-object flight or model, hiding
+spots, triggers, readable notes, key rebinding, subtitles, level transitions.
 
 ## Commands
 ```

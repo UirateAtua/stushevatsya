@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <utility>
 
 namespace sb {
 namespace {
@@ -32,37 +34,111 @@ bool adjust_toggle(bool& value, int direction) {
     return true;
 }
 
+// Steps through a fixed list of choices, clamping at both ends.
+bool adjust_choice(float& value, std::initializer_list<float> choices, int direction) {
+    float next = value;
+    if (direction > 0) {
+        for (const float choice : choices) {
+            if (choice > value + 0.5f) {
+                next = choice;
+                break;
+            }
+        }
+    } else {
+        for (const float choice : choices) {
+            if (choice < value - 0.5f) next = choice;
+        }
+    }
+    if (next == value) return false;
+    value = next;
+    return true;
+}
+
+bool* toggle_for(Settings& settings, SettingsRow row) {
+    switch (row) {
+        case SettingsRow::Mute: return &settings.muted;
+        case SettingsRow::InvertY: return &settings.invert_y;
+        case SettingsRow::Fullscreen: return &settings.fullscreen;
+        case SettingsRow::Vsync: return &settings.vsync;
+        case SettingsRow::HeadBob: return &settings.head_bob;
+        case SettingsRow::FourThree: return &settings.four_three_mode;
+        case SettingsRow::ShowFps: return &settings.show_fps;
+        case SettingsRow::CrouchToggle: return &settings.crouch_toggle;
+        default: return nullptr;
+    }
+}
+
 bool apply_setting_direction(Settings& settings, SettingsRow row, int direction) {
+    if (bool* toggle = toggle_for(settings, row)) return adjust_toggle(*toggle, direction);
     switch (row) {
         case SettingsRow::Volume:
             return adjust_float(settings.master_volume, 0.05f, 0.0f, 1.0f, direction);
-        case SettingsRow::Mute:
-            return adjust_toggle(settings.muted, direction);
+        case SettingsRow::EffectsVolume:
+            return adjust_float(settings.effects_volume, 0.05f, 0.0f, 1.0f, direction);
+        case SettingsRow::InterfaceVolume:
+            return adjust_float(settings.interface_volume, 0.05f, 0.0f, 1.0f, direction);
         case SettingsRow::Sensitivity:
             return adjust_float(settings.mouse_sensitivity, 0.01f, 0.02f, 0.50f, direction);
-        case SettingsRow::InvertY:
-            return adjust_toggle(settings.invert_y, direction);
         case SettingsRow::Fov:
             return adjust_float(settings.fov_degrees, 5.0f, 40.0f, 110.0f, direction);
         case SettingsRow::Brightness:
             return adjust_float(settings.brightness, 0.05f, 0.5f, 2.0f, direction);
+        case SettingsRow::Gamma:
+            return adjust_float(settings.gamma, 0.05f, 0.7f, 1.5f, direction);
         case SettingsRow::Crt:
             return adjust_float(settings.crt_amount, 0.05f, 0.0f, 1.0f, direction);
-        case SettingsRow::Fullscreen:
-            return adjust_toggle(settings.fullscreen, direction);
-        case SettingsRow::Vsync:
-            return adjust_toggle(settings.vsync, direction);
-        case SettingsRow::HeadBob:
-            return adjust_toggle(settings.head_bob, direction);
+        case SettingsRow::Vignette:
+            return adjust_float(settings.vignette, 0.1f, 0.0f, 1.0f, direction);
         case SettingsRow::VertexSnap:
             return adjust_float(settings.vertex_snap_amount, 0.1f, 0.0f, 1.0f, direction);
-        case SettingsRow::FourThree:
-            return adjust_toggle(settings.four_three_mode, direction);
-        case SettingsRow::Back:
-        case SettingsRow::Count:
+        case SettingsRow::WindowSize:
+            return adjust_choice(settings.window_height, {540.0f, 720.0f, 900.0f, 1080.0f, 1440.0f}, direction);
+        case SettingsRow::RenderHeight:
+            return adjust_choice(settings.render_height, {180.0f, 216.0f, 270.0f, 360.0f, 540.0f}, direction);
+        case SettingsRow::FrameLimit:
+            return adjust_choice(settings.frame_limit, {0.0f, 30.0f, 60.0f, 120.0f, 144.0f, 240.0f}, direction);
+        default:
+            return false;
+    }
+}
+
+// Restores only the rows of one category.
+bool reset_category(Settings& settings, SettingsCategory category) {
+    const Settings defaults = settings_defaults();
+    Settings next = settings;
+    switch (category) {
+        case SettingsCategory::Video:
+            next.fullscreen = defaults.fullscreen;
+            next.window_height = defaults.window_height;
+            next.render_height = defaults.render_height;
+            next.vsync = defaults.vsync;
+            next.frame_limit = defaults.frame_limit;
+            next.fov_degrees = defaults.fov_degrees;
+            next.brightness = defaults.brightness;
+            next.gamma = defaults.gamma;
+            next.crt_amount = defaults.crt_amount;
+            next.vignette = defaults.vignette;
+            next.vertex_snap_amount = defaults.vertex_snap_amount;
+            next.four_three_mode = defaults.four_three_mode;
+            next.show_fps = defaults.show_fps;
+            break;
+        case SettingsCategory::Audio:
+            next.master_volume = defaults.master_volume;
+            next.effects_volume = defaults.effects_volume;
+            next.interface_volume = defaults.interface_volume;
+            next.muted = defaults.muted;
+            break;
+        case SettingsCategory::Controls:
+            next.mouse_sensitivity = defaults.mouse_sensitivity;
+            next.invert_y = defaults.invert_y;
+            next.head_bob = defaults.head_bob;
+            next.crouch_toggle = defaults.crouch_toggle;
+            break;
+        case SettingsCategory::Count:
             break;
     }
-    return false;
+    settings = next;
+    return true;
 }
 
 int wrap(int index, int count) {
@@ -83,6 +159,43 @@ int next_main_index(const MenuState& menu, int direction) {
 }
 
 }  // namespace
+
+const std::vector<SettingsRow>& settings_rows(SettingsCategory category) {
+    using R = SettingsRow;
+    static const std::vector<R> video = {
+        R::Category, R::Fullscreen, R::WindowSize, R::RenderHeight, R::Vsync, R::FrameLimit,
+        R::Fov, R::Brightness, R::Gamma, R::Crt, R::Vignette, R::VertexSnap,
+        R::FourThree, R::ShowFps, R::Reset, R::Back};
+    static const std::vector<R> audio = {
+        R::Category, R::Volume, R::EffectsVolume, R::InterfaceVolume, R::Mute, R::Reset, R::Back};
+    static const std::vector<R> controls = {
+        R::Category, R::Sensitivity, R::InvertY, R::HeadBob, R::CrouchToggle, R::Reset, R::Back};
+    if (category == SettingsCategory::Audio) return audio;
+    if (category == SettingsCategory::Controls) return controls;
+    return video;
+}
+
+void menu_select_setting(MenuState& menu, SettingsRow row) {
+    menu.page = MenuPage::Settings;
+    for (int c = 0; c < static_cast<int>(SettingsCategory::Count); ++c) {
+        const std::vector<SettingsRow>& rows = settings_rows(static_cast<SettingsCategory>(c));
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i] != row) continue;
+            menu.category = static_cast<SettingsCategory>(c);
+            menu.settings_index = static_cast<int>(i);
+            return;
+        }
+    }
+}
+
+void menu_open_inventory(MenuState& menu, std::vector<InventoryEntry> entries) {
+    menu.page = MenuPage::Inventory;
+    menu.title_screen = false;
+    menu.inventory = std::move(entries);
+    menu.inventory_index = 0;
+    menu.status_text.clear();
+    reset_repeat(menu);
+}
 
 void menu_open(MenuState& menu, bool title_screen, bool save_available) {
     menu.page = MenuPage::Main;
@@ -121,13 +234,34 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     MenuResult result;
     if (menu.page == MenuPage::Closed) return result;
 
+    if (menu.page == MenuPage::Inventory) {
+        const int count = static_cast<int>(menu.inventory.size());
+        if (input.back) {
+            menu_close(menu);
+            result.click = result.resumed = true;
+        } else if ((input.up || input.down) && count > 0) {
+            menu.inventory_index = wrap(menu.inventory_index + (input.down ? 1 : -1), count);
+            result.click = true;
+        } else if (input.confirm && menu.inventory_index < count) {
+            const InventoryEntry& entry = menu.inventory[static_cast<std::size_t>(menu.inventory_index)];
+            if (entry.action != InventoryAction::None && entry.count > 0) {
+                result.action = entry.action;
+                menu_close(menu);
+                result.click = result.resumed = true;
+            }
+        }
+        return result;
+    }
+
+    const int row_count = static_cast<int>(settings_rows(menu.category).size());
+
     if (input.up) {
         reset_repeat(menu);
         if (menu.page == MenuPage::Main) {
             menu.main_index = next_main_index(menu, -1);
             result.click = true;
         } else if (menu.page == MenuPage::Settings) {
-            menu.settings_index = wrap(menu.settings_index - 1, settings_row_count());
+            menu.settings_index = wrap(menu.settings_index - 1, row_count);
             result.click = true;
         }
     }
@@ -137,7 +271,7 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
             menu.main_index = next_main_index(menu, 1);
             result.click = true;
         } else if (menu.page == MenuPage::Settings) {
-            menu.settings_index = wrap(menu.settings_index + 1, settings_row_count());
+            menu.settings_index = wrap(menu.settings_index + 1, row_count);
             result.click = true;
         }
     }
@@ -219,13 +353,28 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
         return result;
     }
 
-    const SettingsRow row = static_cast<SettingsRow>(menu.settings_index);
-    if (row == SettingsRow::Back) {
+    const SettingsRow row =
+        settings_rows(menu.category)[static_cast<std::size_t>(wrap(menu.settings_index, row_count))];
+    if (row == SettingsRow::Back || row == SettingsRow::Reset) {
         reset_repeat(menu);
         if (input.confirm) {
             result.click = true;
-            menu.page = MenuPage::Main;
-            menu.settings_index = 0;
+            if (row == SettingsRow::Reset) {
+                result.changed = reset_category(settings, menu.category);
+            } else {
+                menu.page = MenuPage::Main;
+                menu.settings_index = 0;
+            }
+        }
+        return result;
+    }
+    if (row == SettingsRow::Category) {
+        reset_repeat(menu);
+        const int step = edge_direction != 0 ? edge_direction : (input.confirm ? 1 : 0);
+        if (step != 0) {
+            const int count = static_cast<int>(SettingsCategory::Count);
+            menu.category = static_cast<SettingsCategory>(wrap(static_cast<int>(menu.category) + step, count));
+            result.click = true;
         }
         return result;
     }
@@ -265,36 +414,10 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     if (input.confirm) {
         reset_repeat(menu);
         result.click = true;
-        bool changed = false;
-        switch (row) {
-            case SettingsRow::Mute:
-                settings.muted = !settings.muted;
-                changed = true;
-                break;
-            case SettingsRow::InvertY:
-                settings.invert_y = !settings.invert_y;
-                changed = true;
-                break;
-            case SettingsRow::Fullscreen:
-                settings.fullscreen = !settings.fullscreen;
-                changed = true;
-                break;
-            case SettingsRow::Vsync:
-                settings.vsync = !settings.vsync;
-                changed = true;
-                break;
-            case SettingsRow::HeadBob:
-                settings.head_bob = !settings.head_bob;
-                changed = true;
-                break;
-            case SettingsRow::FourThree:
-                settings.four_three_mode = !settings.four_three_mode;
-                changed = true;
-                break;
-            default:
-                break;
+        if (bool* toggle = toggle_for(settings, row)) {
+            *toggle = !*toggle;
+            result.changed = true;
         }
-        result.changed = changed;
     }
     return result;
 }

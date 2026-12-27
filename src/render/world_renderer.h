@@ -58,6 +58,7 @@ struct WorldRenderer {
     int offset_x = 0;
     int offset_y = 0;
     bool four_three_mode = false;
+    int target_height = 216;
 
     Shader world_shader{};
     Shader post_shader{};
@@ -101,7 +102,8 @@ void renderer_shutdown(WorldRenderer& renderer);
 
 // Recomputes the internal resolution for the window and 4:3 mode, recreating
 // render targets only when their pixel size changes.
-bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool four_three_mode, std::string& error);
+bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool four_three_mode, int target_height,
+                     std::string& error);
 
 // Optional debug overlay data. `door_positions` is one interpolated position
 // per GpuDoor/scene door, in map order.

@@ -11,6 +11,8 @@ void window_close();
 // Display settings applied while the window is open.
 void window_set_vsync(bool enabled);
 void window_set_fullscreen(bool fullscreen);
+void window_set_frame_limit(int frames_per_second);  // 0 removes the limit
+void window_set_windowed_size(int width, int height);  // ignored while fullscreen
 void window_get_size(int& width, int& height);
 
 }  // namespace sb

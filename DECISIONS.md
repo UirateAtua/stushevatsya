@@ -428,3 +428,12 @@ left/right state and frame delta, and `MenuState` tracks a 0.35 s initial delay 
 click; repeats change the value without extra clicks and clamp at the setting bounds.
 Unit tests cover immediate press, delay, repeated changes, release/re-press and
 clamping, and an xvfb/xdotool hold test reduced master volume from 0.80 to 0.20.
+
+## M6 systems
+- Detection is gradual (0.25 s near to 1.4 s at full range), instant within 2 m. Crouching
+  and a dark flashlight slow it; contact keeps the enemy wary for 30 s.
+- The inventory pauses the game. Keys are used automatically.
+- Throwing is heard where the view ray lands; there is no flight or model yet.
+- Saves moved to version 4 without migration; settings moved to version 3 with migration.
+- Tests changed for intended behaviour: settings no longer open on the volume row, the
+  enemy no longer chases on the first tick of sight, and file version numbers.

@@ -156,6 +156,8 @@ sb::RenderSettings render_settings_for_preset(const sb::Settings& settings, int 
     render.fov_y_degrees = settings.fov_degrees;
     render.brightness = settings.brightness;
     render.crt_amount = settings.crt_amount;
+    render.gamma = settings.gamma;
+    render.vignette_amount = settings.vignette;
     render.vertex_snap_amount = settings.vertex_snap_amount;
     render.four_three_mode = settings.four_three_mode;
     switch (preset) {
@@ -172,6 +174,28 @@ sb::RenderSettings render_settings_for_preset(const sb::Settings& settings, int 
             break;
     }
     return render;
+}
+
+// Builds the inventory screen from the game state; all names come from data.
+std::vector<sb::InventoryEntry> inventory_entries(const sb::GameState& game) {
+    const auto text = [&](const char* key) {
+        const std::string* value = sb::map_string(game.map, key);
+        return value != nullptr ? *value : std::string(key);
+    };
+    std::vector<sb::InventoryEntry> entries;
+    for (const std::string& id : game.inventory) {
+        const char* label = sb::game_item_label(game, id);
+        entries.push_back({label != nullptr ? label : id, text("item_key_detail"), 1, sb::InventoryAction::None});
+    }
+    if (game.batteries > 0) {
+        entries.push_back({text("item_battery"), text("item_battery_detail"), game.batteries,
+                           sb::InventoryAction::UseBattery});
+    }
+    if (game.throwables > 0) {
+        entries.push_back({text("item_throwable"), text("item_throwable_detail"), game.throwables,
+                           sb::InventoryAction::Throw});
+    }
+    return entries;
 }
 
 int run_window(const sb::LaunchOptions& options, RunStats& stats) {
@@ -242,7 +266,14 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         return report_error(stats, "could not open a window with an OpenGL 3.3 context");
     }
     sb::window_set_vsync(user_settings.vsync);
-    sb::window_set_fullscreen(user_settings.fullscreen);
+    const auto apply_display = [&]() {
+        sb::window_set_vsync(user_settings.vsync);
+        sb::window_set_fullscreen(user_settings.fullscreen);
+        const int height = static_cast<int>(user_settings.window_height);
+        sb::window_set_windowed_size(height * 16 / 9, height);
+        sb::window_set_frame_limit(static_cast<int>(user_settings.frame_limit));
+    };
+    apply_display();
     stats.gl_renderer = query_gl_renderer();
 
     int window_w = 0;
@@ -264,7 +295,8 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::window_close();
         return report_error(stats, error);
     }
-    if (!sb::renderer_resize(renderer, window_w, window_h, user_settings.four_three_mode, error)) {
+    if (!sb::renderer_resize(renderer, window_w, window_h, user_settings.four_three_mode,
+                             static_cast<int>(user_settings.render_height), error)) {
         sb::renderer_shutdown(renderer);
         sb::gpu_scene_unload(scene);
         sb::window_close();
@@ -300,6 +332,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     bool show_colliders = false;
     bool mouse_captured = false;
     bool suppress_look = true;
+    bool crouch_latched = false;
+    bool crouch_was_down = false;
+    sb::InventoryAction pending_action = sb::InventoryAction::None;
     if (view == nullptr && menu.page == sb::MenuPage::Closed) {
         sb::capture_mouse(true);
         mouse_captured = true;
@@ -373,7 +408,19 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             debug_keys.reload_assets && (view != nullptr || menu.page == sb::MenuPage::Closed);
 
         if (view == nullptr) {
-            if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed) {
+            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed && sb::inventory_key_pressed();
+            if (open_inventory) {
+                sb::menu_open_inventory(menu, inventory_entries(game));
+                if (mouse_captured) {
+                    sb::capture_mouse(false);
+                    mouse_captured = false;
+                }
+            } else if (menu.page == sb::MenuPage::Inventory && sb::inventory_key_pressed()) {
+                sb::menu_close(menu);
+                sb::capture_mouse(true);
+                mouse_captured = true;
+                suppress_look = true;
+            } else if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed) {
                 sb::menu_open(menu, false, save_available);
                 if (mouse_captured) {
                     sb::capture_mouse(false);
@@ -386,9 +433,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 if (result.click) push_ui_click();
                 if (result.changed) {
                     save_settings();
-                    sb::window_set_vsync(user_settings.vsync);
-                    sb::window_set_fullscreen(user_settings.fullscreen);
+                    apply_display();
                 }
+                if (result.action != sb::InventoryAction::None) pending_action = result.action;
                 if (result.save_game) {
                     std::string save_error;
                     if (!have_save_path || !sb::game_save_file(save_path, game, save_error)) {
@@ -447,6 +494,14 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     suppress_look = false;
                 }
                 sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+                if (user_settings.crouch_toggle) {
+                    if (frame_input.crouch && !crouch_was_down) crouch_latched = !crouch_latched;
+                    crouch_was_down = frame_input.crouch;
+                    frame_input.crouch = crouch_latched;
+                }
+                frame_input.use_battery |= pending_action == sb::InventoryAction::UseBattery;
+                frame_input.throw_item |= pending_action == sb::InventoryAction::Throw;
+                pending_action = sb::InventoryAction::None;
                 sb::latch_buttons(latch, frame_input);
                 const int ticks = sb::fixed_step_advance(clock, frame_dt);
                 for (int tick = 0; tick < ticks; ++tick) {
@@ -463,8 +518,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::window_get_size(current_w, current_h);
         if (current_w > 0 && current_h > 0 &&
             (current_w != renderer.window_w || current_h != renderer.window_h ||
-             user_settings.four_three_mode != renderer.four_three_mode)) {
-            if (!sb::renderer_resize(renderer, current_w, current_h, user_settings.four_three_mode, error)) {
+             user_settings.four_three_mode != renderer.four_three_mode ||
+             static_cast<int>(user_settings.render_height) != renderer.target_height)) {
+            if (!sb::renderer_resize(renderer, current_w, current_h, user_settings.four_three_mode,
+                                     static_cast<int>(user_settings.render_height), error)) {
                 exit_code = report_error(stats, error);
                 break;
             }
@@ -480,6 +537,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             camera = sb::game_camera(game, config, alpha);
         }
 
+
         sb::game_door_render_positions(game, alpha, door_positions.data());
         sb::DebugRenderState debug;
         debug.enemy = sb::enemy_render_state(game.enemy, alpha);
@@ -494,6 +552,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::RenderSettings render_settings = render_settings_for_preset(user_settings, preset_index);
         if (view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
             render_settings.scare_flicker = sb::game_scare_flicker(game);
+        }
+        // A nearly flat battery makes the beam stutter.
+        if (view == nullptr && game.player.battery < 0.12f && (game.tick_count / 5) % 7 == 0) {
+            render_settings.flashlight_intensity *= 0.25f;
         }
         sb::OverlayInfo overlay;
         overlay.visible = overlay_visible;
@@ -532,6 +594,21 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 }
             }
             ui.hud.message_key = sb::game_message_key(game.message);
+            const bool names_item = game.message == sb::GameMessage::KeyAcquired ||
+                                    game.message == sb::GameMessage::DoorLocked ||
+                                    game.message == sb::GameMessage::DoorUnlocked ||
+                                    game.message == sb::GameMessage::ItemFull;
+            if (names_item && game.message_item >= 0 &&
+                static_cast<std::size_t>(game.message_item) < game.map.pickups.size()) {
+                ui.hud.message_item_label = game.map.pickups[static_cast<std::size_t>(game.message_item)].label.c_str();
+            }
+            ui.hud.battery = game.player.battery;
+            ui.hud.batteries = game.batteries;
+            ui.hud.throwables = game.throwables;
+            ui.hud.crouched = game.player.crouched;
+            ui.hud.awareness = game.enemy.awareness;
+            ui.hud.hunted = game.enemy.mode == sb::EnemyMode::Chase;
+            ui.hud.fps = user_settings.show_fps ? GetFPS() : 0;
             const sb::InteractionTarget target = sb::game_interaction_target(game, config);
             switch (target.kind) {
                 case sb::InteractionKind::Pickup:

@@ -87,6 +87,13 @@ Cooked output is ignored by git; never hand-edit it.
 ```
 
 ## Controls and settings
+Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare battery,
+`G` throw a bottle to make noise, `Tab`/`I` inventory. The flashlight runs on a battery.
+Settings are split into Video, Audio and Controls pages, each with a reset row; video adds
+window size, render resolution, frame limit, gamma, vignette and an FPS counter. Settings
+use file version 3 (older files still load). Saves use version 4; **older saves are not
+loaded**. A bar at the top of the screen fills as the enemy notices you.
+
 The game starts at the title menu (Start Game, Continue when a valid save exists,
 Settings, Controls, Quit to desktop) with the mouse free; Esc does not dismiss it. Starting the game captures the mouse.
 Mouse looks, `W/A/S/D` moves, `Shift` moves faster, `E` interacts with the nearest

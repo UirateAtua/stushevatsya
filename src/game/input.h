@@ -15,6 +15,9 @@ struct PlayerInput {
     bool move_up = false;       // Space, used only in noclip
     bool move_down = false;     // Ctrl/C, used only in noclip
     bool retry = false;         // R/Enter press event on the fail screen
+    bool crouch = false;        // Ctrl/C held (or toggled, per settings)
+    bool use_battery = false;   // R press event
+    bool throw_item = false;    // G press event
 };
 
 // Button edge presses are held until a simulation tick consumes them, so frames
@@ -23,6 +26,8 @@ struct ButtonLatch {
     bool interact = false;
     bool flashlight = false;
     bool retry = false;
+    bool use_battery = false;
+    bool throw_item = false;
 };
 
 void latch_buttons(ButtonLatch& latch, const PlayerInput& frame_input);

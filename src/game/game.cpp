@@ -54,6 +54,42 @@ bool contains_point(const float bounds_min[3], const float bounds_max[3], Vec3 p
            point.z >= bounds_min[2] && point.z <= bounds_max[2];
 }
 
+int required_pickup(const GameState& game, int door_index) {
+    const std::string& id = game.map.doors[static_cast<std::size_t>(door_index)].required_item;
+    for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
+        if (game.map.pickups[i].id == id) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// A thrown object is heard where it lands: the first surface along the view
+// ray, or the end of its range. There is no flight simulation yet.
+void throw_object(GameState& game, const GameConfig& config) {
+    const PlayerState& player = game.player;
+    const Vec3 eye{player.pos.x, player.pos.y + config.player.eye_height, player.pos.z};
+    const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
+    RayHit hit;
+    world_raycast(game.world, eye, basis.forward, config.items.throw_range, hit);
+    const float reach = hit.hit ? std::max(0.0f, hit.distance - 0.3f) : config.items.throw_range;
+    const Vec3 landing{eye.x + basis.forward.x * reach, 0.0f, eye.z + basis.forward.z * reach};
+
+    SoundEvent sound;
+    sound.cue = SoundCue::DoorClunk;
+    sound.spatial = true;
+    sound.pos[0] = landing.x;
+    sound.pos[1] = 0.1f;
+    sound.pos[2] = landing.z;
+    sound.volume = 0.6f;
+    sound_push(game.sounds, sound);
+
+    NoiseEvent noise;
+    noise.kind = NoiseKind::Impact;
+    noise.pos = landing;
+    noise.radius = config.items.throw_noise_radius;
+    noise.tick = static_cast<uint32_t>(game.tick_count);
+    noise_log_push(game.noise_log, noise);
+}
+
 bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& config, std::string& error) {
     error.clear();
     if (!(config.player.half_extent > 0.0f) || !(config.player.height > 0.0f) ||
@@ -72,6 +108,13 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.player.yaw_degrees = game.map.spawn_yaw_degrees;
     game.player.pitch_degrees = 0.0f;
     game.player.flashlight = true;
+    game.player.battery = 1.0f;
+    game.player.crouched = false;
+    game.player.crouch_blend = 0.0f;
+    game.player.prev_crouch_blend = 0.0f;
+    game.batteries = 0;
+    game.throwables = 0;
+    game.message_item = -1;
     rng_seed(game.rng, seed);
     game.tick_count = 0;
     game.reload_count = 0;
@@ -144,6 +187,9 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.active_scare = -1;
     game.scare_elapsed_ticks = 0;
     game.inventory.clear();
+    game.batteries = 0;
+    game.throwables = 0;
+    game.message_item = -1;
     game.message = GameMessage::None;
     game.message_ticks = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
@@ -182,11 +228,23 @@ bool game_has_item(const GameState& game, const std::string& item_id) {
     return std::find(game.inventory.begin(), game.inventory.end(), item_id) != game.inventory.end();
 }
 
+const char* game_item_label(const GameState& game, const std::string& item_id) {
+    for (const MapPickup& pickup : game.map.pickups) {
+        if (pickup.id == item_id) return pickup.label.c_str();
+    }
+    return nullptr;
+}
+
 const char* game_message_key(GameMessage message) {
     switch (message) {
         case GameMessage::KeyAcquired: return "hud_key_acquired";
         case GameMessage::DoorLocked: return "hud_locked_message";
         case GameMessage::DoorUnlocked: return "hud_unlocked_message";
+        case GameMessage::ItemFull: return "hud_item_full";
+        case GameMessage::BatteryReplaced: return "hud_battery_replaced";
+        case GameMessage::NoBattery: return "hud_no_battery";
+        case GameMessage::NoThrowable: return "hud_no_throwable";
+        case GameMessage::FlashlightDead: return "hud_flashlight_dead";
         case GameMessage::None: break;
     }
     return nullptr;
@@ -197,7 +255,9 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
     if (game.failed) return target;
 
     const PlayerState& player = game.player;
-    const Vec3 eye{player.pos.x, player.pos.y + config.player.eye_height, player.pos.z};
+    const float eye_height =
+        config.player.eye_height + (config.player.crouch_eye_height - config.player.eye_height) * player.crouch_blend;
+    const Vec3 eye{player.pos.x, player.pos.y + eye_height, player.pos.z};
     const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
     RayHit world_hit;
     world_raycast(game.world, eye, basis.forward, config.interact_reach, world_hit);
@@ -263,8 +323,25 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     player.prev_pos = player.pos;
     player.prev_bob_phase = player.bob_phase;
     player.prev_bob_weight = player.bob_weight;
+    player.prev_crouch_blend = player.crouch_blend;
+    player.crouched = input.crouch && !game.noclip;
+    const float crouch_target = player.crouched ? 1.0f : 0.0f;
+    player.crouch_blend += std::clamp(crouch_target - player.crouch_blend, -6.0f * dt, 6.0f * dt);
 
-    if (input.flashlight) {
+    if (input.use_battery) {
+        if (game.batteries > 0 && player.battery < 0.999f) {
+            --game.batteries;
+            player.battery = 1.0f;
+            set_message(game, GameMessage::BatteryReplaced, 120);
+            push_ui_click(game);
+        } else if (game.batteries == 0) {
+            set_message(game, GameMessage::NoBattery, 120);
+        }
+    }
+
+    if (input.flashlight && !player.flashlight && player.battery <= 0.0f) {
+        set_message(game, GameMessage::FlashlightDead, 120);
+    } else if (input.flashlight) {
         player.flashlight = !player.flashlight;
         NoiseEvent noise;
         noise.kind = NoiseKind::Flashlight;
@@ -272,6 +349,22 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         noise.radius = 1.2f;
         noise.tick = static_cast<uint32_t>(game.tick_count);
         noise_log_push(game.noise_log, noise);
+    }
+    if (player.flashlight) {
+        player.battery = std::max(0.0f, player.battery - dt / std::max(1.0f, config.items.battery_seconds));
+        if (player.battery <= 0.0f) {
+            player.flashlight = false;
+            set_message(game, GameMessage::FlashlightDead, 180);
+        }
+    }
+
+    if (input.throw_item) {
+        if (game.throwables > 0) {
+            --game.throwables;
+            throw_object(game, config);
+        } else {
+            set_message(game, GameMessage::NoThrowable, 120);
+        }
     }
 
     bool walking = false;
@@ -292,7 +385,10 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                              vec3_scale(flat.right, input.move_right));
         const float wish_len = vec3_length(wish);
         if (wish_len > 1.0f) wish = vec3_scale(wish, 1.0f / wish_len);
-        const float speed = input.faster ? config.player.fast_speed : config.player.walk_speed;
+        const bool running = input.faster && !player.crouched;
+        const float speed = player.crouched ? config.player.crouch_speed
+                            : running       ? config.player.fast_speed
+                                            : config.player.walk_speed;
         const Vec3 delta = vec3_scale(wish, speed * dt);
         world_move_player(game.world, player.pos, config.player.half_extent, config.player.skin_width, delta);
         const float dx = player.pos.x - player.prev_pos.x;
@@ -310,12 +406,12 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 footstep.pos[0] = player.pos.x;
                 footstep.pos[1] = player.pos.y + 0.15f;
                 footstep.pos[2] = player.pos.z;
-                footstep.volume = input.faster ? 0.85f : 0.55f;
+                footstep.volume = player.crouched ? 0.2f : running ? 0.85f : 0.55f;
                 sound_push(game.sounds, footstep);
                 NoiseEvent noise;
-                noise.kind = input.faster ? NoiseKind::Sprint : NoiseKind::Footstep;
+                noise.kind = running ? NoiseKind::Sprint : NoiseKind::Footstep;
                 noise.pos = player.pos;
-                noise.radius = input.faster ? 11.0f : 6.0f;
+                noise.radius = player.crouched ? 2.0f : running ? 11.0f : 6.0f;
                 noise.tick = static_cast<uint32_t>(game.tick_count);
                 noise_log_push(game.noise_log, noise);
             }
@@ -337,11 +433,30 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
             const std::size_t pickup_index = static_cast<std::size_t>(target.index);
             const MapPickup& pickup = game.map.pickups[pickup_index];
-            if (!game_has_item(game, pickup.id)) game.inventory.push_back(pickup.id);
-            if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
-            set_message(game, GameMessage::KeyAcquired, 180);
+            int* count = nullptr;
+            int limit = 0;
+            if (pickup.kind == "battery") {
+                count = &game.batteries;
+                limit = config.items.max_batteries;
+            } else if (pickup.kind == "throwable") {
+                count = &game.throwables;
+                limit = config.items.max_throwables;
+            }
+            game.message_item = static_cast<int>(pickup_index);
+            if (count != nullptr && *count >= limit) {
+                set_message(game, GameMessage::ItemFull, 120);
+            } else {
+                if (count != nullptr) {
+                    ++*count;
+                } else if (!game_has_item(game, pickup.id)) {
+                    game.inventory.push_back(pickup.id);
+                }
+                if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
+                set_message(game, GameMessage::KeyAcquired, 180);
+            }
             push_ui_click(game);
         } else if (target.kind == InteractionKind::DoorLocked) {
+            game.message_item = required_pickup(game, target.index);
             set_message(game, GameMessage::DoorLocked, 150);
             push_ui_click(game);
         } else if ((target.kind == InteractionKind::DoorOpen || target.kind == InteractionKind::DoorClose) &&
@@ -351,7 +466,10 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                                    !game.map.doors[static_cast<std::size_t>(target.index)].required_item.empty();
             if (unlocking) world_unlock_door(game.world, target.index);
             world_set_door_target(game.world, target.index, !door.open_target);
-            if (unlocking) set_message(game, GameMessage::DoorUnlocked, 150);
+            if (unlocking) {
+                game.message_item = required_pickup(game, target.index);
+                set_message(game, GameMessage::DoorUnlocked, 150);
+            }
         }
     }
 
@@ -447,12 +565,17 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
+    EnemyConfig enemy_config = config.enemy;
+    for (const auto& entry : game.map.enemy.tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
     while (game.noise_cursor < game.noise_log.written) {
         const NoiseEvent* noise = noise_log_at(game.noise_log, game.noise_cursor++);
-        if (noise != nullptr) enemy_hear_noise(game.enemy, game.world, *noise, config.enemy);
+        if (noise != nullptr) enemy_hear_noise(game.enemy, game.world, *noise, enemy_config);
     }
     EnemyTickResult enemy_result;
-    enemy_tick(game.enemy, game.world, player.pos, game.rng, config.enemy, enemy_result);
+    PlayerVisibility visibility;
+    visibility.crouched = player.crouched;
+    visibility.light_on = player.flashlight;
+    enemy_tick(game.enemy, game.world, player.pos, game.rng, enemy_config, enemy_result, visibility);
     if (enemy_result.emit_step) {
         SoundEvent step;
         step.cue = SoundCue::EnemyStep;
@@ -512,7 +635,8 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
     const PlayerState& player = game.player;
     FrameCamera camera;
     camera.pos = game_player_render_position(game, alpha);
-    camera.pos.y += config.player.eye_height;
+    const float crouch = player.prev_crouch_blend + (player.crouch_blend - player.prev_crouch_blend) * a;
+    camera.pos.y += config.player.eye_height + (config.player.crouch_eye_height - config.player.eye_height) * crouch;
     camera.yaw_degrees = player.yaw_degrees;
     camera.pitch_degrees = player.pitch_degrees;
     camera.flashlight = player.flashlight;

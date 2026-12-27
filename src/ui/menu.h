@@ -1,38 +1,69 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "game/settings.h"
 
 namespace sb {
 
-enum class MenuPage { Closed, Main, Settings, Controls };
+enum class MenuPage { Closed, Main, Settings, Controls, Inventory };
 
 enum class SettingsRow : int {
-    Volume = 0,
-    Mute,
-    Sensitivity,
-    InvertY,
+    Category = 0,
+    // Video
+    Fullscreen,
+    WindowSize,
+    RenderHeight,
+    Vsync,
+    FrameLimit,
     Fov,
     Brightness,
+    Gamma,
     Crt,
-    Fullscreen,
-    Vsync,
-    HeadBob,
+    Vignette,
     VertexSnap,
     FourThree,
+    ShowFps,
+    // Audio
+    Volume,
+    EffectsVolume,
+    InterfaceVolume,
+    Mute,
+    // Controls
+    Sensitivity,
+    InvertY,
+    HeadBob,
+    CrouchToggle,
+    // Every category
+    Reset,
     Back,
-    Count,
 };
 
-inline int settings_row_count() { return static_cast<int>(SettingsRow::Count); }
+enum class SettingsCategory : int { Video = 0, Audio, Controls, Count };
+
+// Rows shown for a category, top to bottom.
+const std::vector<SettingsRow>& settings_rows(SettingsCategory category);
+
+enum class InventoryAction { None, UseBattery, Throw };
+
+// One line of the inventory screen; the game fills these in.
+struct InventoryEntry {
+    std::string name;
+    std::string detail;
+    int count = 1;
+    InventoryAction action = InventoryAction::None;
+};
 
 struct MenuState {
     MenuPage page = MenuPage::Closed;
     bool title_screen = false;  // startup main menu; first item is Start Game
     bool save_available = false;
     int main_index = 0;
-    int settings_index = 0;
+    int settings_index = 0;  // index into settings_rows(category)
+    SettingsCategory category = SettingsCategory::Video;
+    std::vector<InventoryEntry> inventory;
+    int inventory_index = 0;
     std::string status_text;
     // Held left/right repeat on adjustable settings rows.
     int repeat_direction = 0;
@@ -59,10 +90,14 @@ struct MenuResult {
     bool save_game = false;   // request saving the current game state
     bool load_game = false;   // request loading the current save slot
     bool quit = false;        // user chose Quit to desktop
+    InventoryAction action = InventoryAction::None;  // item used from the inventory
 };
 
 void menu_open(MenuState& menu, bool title_screen = false, bool save_available = false);
 void menu_close(MenuState& menu);
+void menu_open_inventory(MenuState& menu, std::vector<InventoryEntry> entries);
+// Moves the settings cursor to `row`, switching category if needed.
+void menu_select_setting(MenuState& menu, SettingsRow row);
 void menu_set_save_available(MenuState& menu, bool available);
 int menu_main_item_count(const MenuState& menu);
 bool menu_main_item_enabled(const MenuState& menu, int index);

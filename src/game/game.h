@@ -22,11 +22,22 @@ struct PlayerConfig {
     float walk_speed = 2.2f;   // metres per second
     float fast_speed = 2.8f;   // Shift; keeps a tick's travel below half a door's thickness
     float skin_width = 0.001f;
+    float crouch_speed = 1.2f;
+    float crouch_eye_height = 1.05f;
+};
+
+struct ItemConfig {
+    float battery_seconds = 300.0f;  // flashlight runtime on a full charge
+    int max_batteries = 4;
+    int max_throwables = 3;
+    float throw_range = 9.0f;
+    float throw_noise_radius = 12.0f;
 };
 
 struct GameConfig {
     PlayerConfig player;
     EnemyConfig enemy;
+    ItemConfig items;
     float look_degrees_per_pixel = 0.12f;
     float interact_reach = 2.0f;
     bool invert_y = false;
@@ -39,6 +50,10 @@ struct PlayerState {
     float yaw_degrees = 0.0f;
     float pitch_degrees = 0.0f;
     bool flashlight = true;
+    float battery = 1.0f;  // flashlight charge, 0..1
+    bool crouched = false;
+    float crouch_blend = 0.0f;  // 0 standing .. 1 crouched, interpolated
+    float prev_crouch_blend = 0.0f;
     // Head bob / flashlight sway phase and blend, interpolated for rendering.
     float bob_phase = 0.0f;
     float prev_bob_phase = 0.0f;
@@ -65,6 +80,11 @@ enum class GameMessage {
     KeyAcquired,
     DoorLocked,
     DoorUnlocked,
+    ItemFull,
+    BatteryReplaced,
+    NoBattery,
+    NoThrowable,
+    FlashlightDead,
 };
 
 struct GameState {
@@ -84,7 +104,10 @@ struct GameState {
     std::vector<uint8_t> scare_pending;  // Triggered spatially while another presentation pulse was active.
     int active_scare = -1;
     int scare_elapsed_ticks = 0;
-    std::vector<std::string> inventory;
+    std::vector<std::string> inventory;  // ids of collected key items
+    int batteries = 0;                   // spare flashlight batteries
+    int throwables = 0;
+    int message_item = -1;               // pickup index named by the current message
     GameMessage message = GameMessage::None;
     int message_ticks = 0;
     SoundEventQueue sounds;
@@ -118,6 +141,8 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
 // and closed doors occlude pickups, matching the ordinary interaction ray.
 InteractionTarget game_interaction_target(const GameState& game, const GameConfig& config);
 bool game_has_item(const GameState& game, const std::string& item_id);
+// Display label of the pickup with this id, or nullptr.
+const char* game_item_label(const GameState& game, const std::string& item_id);
 const char* game_message_key(GameMessage message);
 
 // Debug noclip toggle. Leaving noclip drops the player back to the floor.

@@ -739,6 +739,158 @@ bool play_map(sb::RuntimeMap& map, std::string& error) {
     return sb::parse_runtime_map(kPlayMap, map, error);
 }
 
+void test_enemy_awareness_and_stealth() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::World world;
+    CHECK(sb::world_init(map, world, error));
+    const sb::EnemyConfig config;
+    sb::Rng rng;
+    sb::rng_seed(rng, 3u);
+
+    // Ticks until a stationary enemy facing +X starts chasing a player 3 m away.
+    const auto ticks_to_chase = [&](const sb::PlayerVisibility& visibility) {
+        sb::EnemyState enemy;
+        enemy.active = true;
+        enemy.pos = sb::Vec3{0.6f, 0.0f, 1.0f};
+        enemy.yaw_degrees = 90.0f;
+        enemy.pause_timer = 100.0f;
+        for (int tick = 1; tick <= 600; ++tick) {
+            enemy.pos = sb::Vec3{0.6f, 0.0f, 1.0f};
+            enemy.yaw_degrees = 90.0f;
+            sb::EnemyTickResult result;
+            sb::enemy_tick(enemy, world, sb::Vec3{3.6f, 0.0f, 1.0f}, rng, config, result, visibility);
+            if (enemy.mode == sb::EnemyMode::Chase) return tick;
+        }
+        return 0;
+    };
+    sb::PlayerVisibility standing;
+    sb::PlayerVisibility sneaking;
+    sneaking.crouched = true;
+    sneaking.light_on = false;
+    const int fast = ticks_to_chase(standing);
+    const int slow = ticks_to_chase(sneaking);
+    CHECK(fast > 1 && slow > fast);
+
+    sb::EnemyConfig tuned = config;
+    CHECK(sb::enemy_set_tuning(tuned, "chase_speed", 3.5f) && near(tuned.chase_speed, 3.5f));
+    CHECK(!sb::enemy_set_tuning(tuned, "no_such_field", 1.0f));
+}
+
+void test_items_battery_and_throwing() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::MapPickup battery;
+    battery.id = "cell";
+    battery.label = "CELL";
+    battery.kind = "battery";
+    battery.pos[0] = 2.0f;
+    battery.pos[1] = 1.5f;
+    battery.pos[2] = 1.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        battery.bounds_min[axis] = -0.2f;
+        battery.bounds_max[axis] = 0.2f;
+    }
+    map.pickups.push_back(battery);
+    sb::MapPickup bottle = battery;
+    bottle.id = "bottle";
+    bottle.kind = "throwable";
+    bottle.pos[0] = 1.0f;
+    bottle.pos[2] = 2.0f;
+    map.pickups.push_back(bottle);
+
+    sb::GameConfig config;
+    config.items.battery_seconds = 2.0f;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 5u, config, error));
+
+    sb::PlayerInput use;
+    use.interact = true;
+    sb::game_tick(game, use, config);
+    CHECK(game.batteries == 1 && game.inventory.empty() && game.pickup_taken[0] == 1u);
+    game.player.yaw_degrees = 270.0f;  // face -X towards the bottle
+    sb::game_tick(game, use, config);
+    CHECK(game.throwables == 1);
+
+    const sb::PlayerInput idle;
+    for (int i = 0; i < 150; ++i) sb::game_tick(game, idle, config);
+    CHECK(!game.player.flashlight && near(game.player.battery, 0.0f));
+    sb::PlayerInput toggle;
+    toggle.flashlight = true;
+    sb::game_tick(game, toggle, config);
+    CHECK(!game.player.flashlight && game.message == sb::GameMessage::FlashlightDead);
+    sb::PlayerInput recharge;
+    recharge.use_battery = true;
+    sb::game_tick(game, recharge, config);
+    CHECK(game.batteries == 0 && near(game.player.battery, 1.0f));
+
+    sb::PlayerInput throwing;
+    throwing.throw_item = true;
+    throwing.crouch = true;
+    const uint32_t before = game.noise_log.written;
+    sb::game_tick(game, throwing, config);
+    CHECK(game.throwables == 0 && game.noise_log.written > before);
+    const sb::NoiseEvent* noise = sb::noise_log_at(game.noise_log, game.noise_log.written - 1u);
+    CHECK(noise != nullptr && noise->kind == sb::NoiseKind::Impact && noise->pos.x < game.player.pos.x);
+    CHECK(game.player.crouched);
+
+    std::string json;
+    CHECK(sb::game_save_to_json(game, json, error));
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(restored.batteries == 0 && restored.throwables == 0 && restored.player.crouched);
+    CHECK(near(restored.player.battery, game.player.battery));
+
+    // More carried items than were ever collected is rejected.
+    const std::size_t at = json.find("\"throwables\": 0");
+    CHECK(at != std::string::npos);
+    if (at != std::string::npos) json.replace(at, std::string("\"throwables\": 0").size(), "\"throwables\": 3");
+    CHECK(!sb::game_load_from_json(json, map, config, restored, error));
+}
+
+void test_inventory_menu_and_settings_pages() {
+    sb::Settings settings = sb::settings_defaults();
+    sb::MenuState menu;
+    sb::menu_open_inventory(menu, {{"KEY", "d", 1, sb::InventoryAction::None},
+                                   {"CELL", "d", 2, sb::InventoryAction::UseBattery}});
+    sb::MenuInput confirm;
+    confirm.confirm = true;
+    CHECK(sb::menu_handle(menu, confirm, settings).action == sb::InventoryAction::None);
+    CHECK(menu.page == sb::MenuPage::Inventory);
+    sb::MenuInput down;
+    down.down = true;
+    sb::menu_handle(menu, down, settings);
+    const sb::MenuResult used = sb::menu_handle(menu, confirm, settings);
+    CHECK(used.action == sb::InventoryAction::UseBattery && used.resumed);
+    CHECK(menu.page == sb::MenuPage::Closed);
+
+    sb::menu_select_setting(menu, sb::SettingsRow::RenderHeight);
+    sb::MenuInput right;
+    right.right = true;
+    CHECK(sb::menu_handle(menu, right, settings).changed && near(settings.render_height, 270.0f));
+    settings.gamma = 1.3f;
+    settings.master_volume = 0.2f;
+    sb::menu_select_setting(menu, sb::SettingsRow::Reset);
+    CHECK(menu.category == sb::SettingsCategory::Video);
+    CHECK(sb::menu_handle(menu, confirm, settings).changed);
+    CHECK(near(settings.gamma, 1.0f) && near(settings.render_height, 216.0f));
+    CHECK(near(settings.master_volume, 0.2f));  // other categories are untouched
+
+    // Version 2 files predate the new video and audio fields.
+    std::string text;
+    std::string error;
+    CHECK(sb::settings_to_json(sb::settings_defaults(), text, error));
+    const std::size_t added = text.find(",\n  \"effects_volume\"");
+    CHECK(added != std::string::npos);
+    std::string old = text.substr(0, added) + "\n}\n";
+    old.replace(old.find("\"version\": 3"), std::string("\"version\": 3").size(), "\"version\": 2");
+    sb::Settings parsed;
+    CHECK(sb::settings_from_json(old, parsed, error));
+    CHECK(near(parsed.gamma, 1.0f) && !parsed.show_fps);
+}
+
 void test_navigation_safety_limits() {
     sb::NavGrid nav;
     std::vector<sb::NavObstacle> oversized = {{0.0f, 0.0f, 1500.0f, 1500.0f}};
@@ -1277,7 +1429,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 3") != std::string::npos);
+    CHECK(json.find("\"version\": 4") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -1340,9 +1492,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 3");
+    const std::size_t version_pos = bad_version.find("\"version\": 4");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 3").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 4").size(), "\"version\": 9");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -1460,6 +1612,7 @@ void test_menu_model() {
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.click && menu.page == sb::MenuPage::Settings && menu.settings_index == 0);
+    sb::menu_select_setting(menu, sb::SettingsRow::Volume);
     input = sb::MenuInput{};
     input.right = true;
     result = sb::menu_handle(menu, input, settings);
@@ -1479,7 +1632,7 @@ void test_menu_model() {
 
     // Holding a direction repeats the setting adjustment after an initial
     // delay, without requiring fresh key presses, and clamps at the limit.
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Volume);
+    sb::menu_select_setting(menu, sb::SettingsRow::Volume);
     settings.master_volume = 0.50f;
     input = sb::MenuInput{};
     input.right = true;
@@ -1518,7 +1671,7 @@ void test_menu_model() {
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && result.click && near(settings.master_volume, after_hold - 0.05f));
 
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Crt);
+    sb::menu_select_setting(menu, sb::SettingsRow::Crt);
     settings.crt_amount = 0.10f;
     input = sb::MenuInput{};
     input.left = true;
@@ -1539,12 +1692,12 @@ void test_menu_model() {
     CHECK(!result.changed);
     settings.crt_amount = 0.30f;
 
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Mute);
+    sb::menu_select_setting(menu, sb::SettingsRow::Mute);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && settings.muted);
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Fov);
+    sb::menu_select_setting(menu, sb::SettingsRow::Fov);
     input = sb::MenuInput{};
     input.right = true;
     sb::menu_handle(menu, input, settings);
@@ -1555,7 +1708,7 @@ void test_menu_model() {
         sb::menu_handle(menu, input, settings);
     }
     CHECK(near(settings.fov_degrees, 40.0f));
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Crt);
+    sb::menu_select_setting(menu, sb::SettingsRow::Crt);
     input = sb::MenuInput{};
     input.left = true;
     result = sb::menu_handle(menu, input, settings);
@@ -1570,33 +1723,33 @@ void test_menu_model() {
     input.left = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(!result.changed);
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Sensitivity);
+    sb::menu_select_setting(menu, sb::SettingsRow::Sensitivity);
     input = sb::MenuInput{};
     input.left = true;
     sb::menu_handle(menu, input, settings);
     CHECK(near(settings.mouse_sensitivity, 0.11f));
-    menu.settings_index = static_cast<int>(sb::SettingsRow::InvertY);
+    sb::menu_select_setting(menu, sb::SettingsRow::InvertY);
     input = sb::MenuInput{};
     input.right = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && settings.invert_y);
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Fullscreen);
+    sb::menu_select_setting(menu, sb::SettingsRow::Fullscreen);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && !settings.fullscreen);
-    menu.settings_index = static_cast<int>(sb::SettingsRow::FourThree);
+    sb::menu_select_setting(menu, sb::SettingsRow::FourThree);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && settings.four_three_mode);
-    menu.settings_index = static_cast<int>(sb::SettingsRow::VertexSnap);
+    sb::menu_select_setting(menu, sb::SettingsRow::VertexSnap);
     input = sb::MenuInput{};
     input.left = true;
     sb::menu_handle(menu, input, settings);
     CHECK(near(settings.vertex_snap_amount, 0.9f));
 
-    menu.settings_index = static_cast<int>(sb::SettingsRow::Back);
+    sb::menu_select_setting(menu, sb::SettingsRow::Back);
     input = sb::MenuInput{};
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
@@ -1743,7 +1896,7 @@ void test_settings_file_round_trip_and_corrupt() {
 
     std::string text;
     CHECK(sb::settings_to_json(defaults, text, error));
-    CHECK(text.find("\"version\": 2") != std::string::npos);
+    CHECK(text.find("\"version\": 3") != std::string::npos);
     sb::Settings parsed;
     CHECK(sb::settings_from_json(text, parsed, error));
     CHECK(near(parsed.master_volume, defaults.master_volume));
@@ -1785,7 +1938,7 @@ void test_settings_file_round_trip_and_corrupt() {
 
     // Unknown version, malformed JSON, missing fields and out-of-range values fail.
     std::string bad = text;
-    bad.replace(bad.find("\"version\": 2"), std::string("\"version\": 2").size(), "\"version\": 3");
+    bad.replace(bad.find("\"version\": 3"), std::string("\"version\": 3").size(), "\"version\": 4");
     CHECK(!sb::settings_from_json(bad, parsed, error));
     CHECK(!error.empty());
     CHECK(!sb::settings_from_json("{not json", parsed, error));
@@ -1811,7 +1964,7 @@ void test_settings_file_round_trip_and_corrupt() {
     const std::size_t crt_offset = legacy.find(crt_line);
     CHECK(crt_offset != std::string::npos);
     legacy.erase(crt_offset, crt_line.size());
-    legacy.replace(legacy.find("\"version\": 2"), std::string("\"version\": 2").size(), "\"version\": 1");
+    legacy.replace(legacy.find("\"version\": 3"), std::string("\"version\": 3").size(), "\"version\": 1");
     CHECK(sb::settings_from_json(legacy, parsed, error));
     CHECK(near(parsed.crt_amount, defaults.crt_amount));
 
@@ -1924,11 +2077,9 @@ void test_cooked_enemy_integration() {
         if (i < 90) input.move_forward = 1.0f;
         else if (i < 150) input.move_right = 1.0f;
         sb::game_tick(chase, input, config);
-        if (i == 0) {
-            CHECK(chase.enemy.mode == sb::EnemyMode::Chase);
-            CHECK(chase.enemy.sight_memory_timer > 1.2f);
-        }
-        if (i == 119) CHECK(chase.enemy.pos.x > 6.0f);
+        // Detection takes a moment at this range, then becomes a chase.
+        if (i == 0) CHECK(chase.enemy.mode != sb::EnemyMode::Chase && chase.enemy.awareness > 0.0f);
+        if (i == 75) CHECK(chase.enemy.mode == sb::EnemyMode::Chase || chase.failed);
     }
     CHECK(chase.failed);
     CHECK(chase.enemy.mode == sb::EnemyMode::Chase);
@@ -2259,6 +2410,9 @@ int main() {
     test_world_raycast_and_movement();
     test_game_interaction_reload_and_random_walk();
     test_inventory_key_puzzle();
+    test_enemy_awareness_and_stealth();
+    test_items_battery_and_throwing();
+    test_inventory_menu_and_settings_pages();
     test_game_scare_director();
     test_game_sequenced_scares();
     test_game_save_load_round_trip_and_rejection();

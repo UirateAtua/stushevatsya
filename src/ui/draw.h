@@ -21,6 +21,14 @@ struct HudInfo {
     const char* prompt_key = nullptr;
     const char* prompt_item_label = nullptr;
     const char* message_key = nullptr;
+    const char* message_item_label = nullptr;
+    float battery = 1.0f;
+    int batteries = 0;
+    int throwables = 0;
+    bool crouched = false;
+    float awareness = 0.0f;  // how close the enemy is to spotting the player
+    bool hunted = false;
+    int fps = 0;  // 0 hides the counter
 };
 
 struct OverlayInfo {

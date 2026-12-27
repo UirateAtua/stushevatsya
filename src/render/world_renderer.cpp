@@ -293,7 +293,8 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
     return true;
 }
 
-bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool four_three_mode, std::string& error) {
+bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool four_three_mode, int target_height,
+                     std::string& error) {
     error.clear();
     if (window_w <= 0 || window_h <= 0) {
         error = "window size must be positive";
@@ -307,7 +308,7 @@ bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool f
         internal_h = 240;
         scale = std::max(1, std::min(window_w / internal_w, window_h / internal_h));
     } else {
-        scale = std::max(1, window_h / 216);
+        scale = std::max(1, window_h / std::max(1, target_height));
         internal_w = window_w / scale;
         internal_h = window_h / scale;
     }
@@ -325,6 +326,7 @@ bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool f
     renderer.offset_x = (window_w - internal_w * scale) / 2;
     renderer.offset_y = (window_h - internal_h * scale) / 2;
     renderer.four_three_mode = four_three_mode;
+    renderer.target_height = target_height;
     if (same_targets) return true;
     return create_targets(renderer, error);
 }

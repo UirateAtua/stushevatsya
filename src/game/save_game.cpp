@@ -142,6 +142,7 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_vec3(hash, pickup.pos);
         hash_vec3(hash, pickup.bounds_min);
         hash_vec3(hash, pickup.bounds_max);
+        hash_string(hash, pickup.kind);
     }
     hash_byte(hash, 0xfcu);
     for (const MapScare& scare : map.scares) {
@@ -272,7 +273,9 @@ bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& e
         !std::isfinite(enemy.pause_timer) || !std::isfinite(enemy.search_timer) ||
         !std::isfinite(enemy.lose_sight_timer) || !std::isfinite(enemy.sight_memory_timer) ||
         !std::isfinite(enemy.noise_memory_timer) || !std::isfinite(enemy.noise_confidence) ||
-        !std::isfinite(enemy.step_distance) || enemy.path.size() > kMaxSavedPathPoints ||
+        !std::isfinite(enemy.step_distance) || !std::isfinite(enemy.awareness) ||
+        !std::isfinite(enemy.alert_timer) || !finite_vec3(enemy.last_seen_velocity) ||
+        enemy.path.size() > kMaxSavedPathPoints ||
         enemy.search_visited.size() > kMaxSavedSearchPoints || enemy.path_index > enemy.path.size() ||
         std::any_of(enemy.path.begin(), enemy.path.end(), [](Vec3 p) { return !finite_vec3(p); }) ||
         std::any_of(enemy.search_visited.begin(), enemy.search_visited.end(),
@@ -303,6 +306,10 @@ bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& e
     out += "    \"noise_confidence\": " + float_text(enemy.noise_confidence) + ",\n";
     out += "    \"last_noise_kind\": " + std::to_string(static_cast<int>(enemy.last_noise_kind)) + ",\n";
     out += "    \"step_distance\": " + float_text(enemy.step_distance) + ",\n";
+    out += "    \"awareness\": " + float_text(enemy.awareness) + ",\n";
+    out += "    \"alert_timer\": " + float_text(enemy.alert_timer) + ",\n";
+    out += std::string("    \"was_seen\": ") + (enemy.was_seen ? "true" : "false") + ",\n";
+    out += "    \"last_seen_velocity\": "; append_vec3(out, enemy.last_seen_velocity); out += ",\n";
     out += "    \"last_known\": "; append_vec3(out, enemy.last_known); out += ",\n";
     out += "    \"search_visited\": [";
     for (std::size_t i = 0; i < enemy.search_visited.size(); ++i) {
@@ -336,9 +343,13 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
         !read_number(root, "sight_memory_timer", enemy.sight_memory_timer, error) ||
         !read_number(root, "noise_memory_timer", enemy.noise_memory_timer, error) ||
         !read_number(root, "noise_confidence", enemy.noise_confidence, error) ||
-        !read_integer(root, "last_noise_kind", 0, 5, last_noise_kind, error) ||
+        !read_integer(root, "last_noise_kind", 0, static_cast<int>(NoiseKind::Impact), last_noise_kind, error) ||
         !read_number(root, "step_distance", enemy.step_distance, error) ||
         !read_vec3(root, "last_known", enemy.last_known, error) ||
+        !read_number(root, "awareness", enemy.awareness, error) ||
+        !read_number(root, "alert_timer", enemy.alert_timer, error) ||
+        !read_bool(root, "was_seen", enemy.was_seen, error) ||
+        !read_vec3(root, "last_seen_velocity", enemy.last_seen_velocity, error) ||
         !read_vec3_array(root, "search_visited", enemy.search_visited, kMaxSavedSearchPoints, error)) {
         return false;
     }
@@ -351,7 +362,9 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
         enemy.sight_memory_timer < 0.0f || enemy.sight_memory_timer > 120.0f ||
         enemy.noise_memory_timer < 0.0f || enemy.noise_memory_timer > 120.0f ||
         enemy.noise_confidence < 0.0f || enemy.noise_confidence > 2.0f ||
-        enemy.step_distance < 0.0f || enemy.step_distance > 100.0f) {
+        enemy.step_distance < 0.0f || enemy.step_distance > 100.0f || enemy.awareness < 0.0f ||
+        enemy.awareness > 1.0f || enemy.alert_timer < 0.0f || enemy.alert_timer > 1000.0f ||
+        std::fabs(enemy.last_seen_velocity.x) > 100.0f || std::fabs(enemy.last_seen_velocity.z) > 100.0f) {
         return fail(error, "enemy state is incompatible with the current map or outside safe limits");
     }
     enemy.active = active;
@@ -362,6 +375,14 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
     enemy.prev_pos = enemy.pos;
     enemy.prev_yaw_degrees = enemy.yaw_degrees;
     return true;
+}
+
+int collected_count(const GameState& game, const char* kind) {
+    int count = 0;
+    for (std::size_t i = 0; i < game.map.pickups.size() && i < game.pickup_taken.size(); ++i) {
+        if (game.map.pickups[i].kind == kind && game.pickup_taken[i] != 0u) ++count;
+    }
+    return count;
 }
 
 }  // namespace
@@ -383,6 +404,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         game.player.yaw_degrees < -3600.0f || game.player.yaw_degrees > 3600.0f ||
         game.player.pitch_degrees < -89.0f || game.player.pitch_degrees > 89.0f ||
         game.player.bob_weight < 0.0f || game.player.bob_weight > 1.0f ||
+        !std::isfinite(game.player.battery) || game.player.battery < 0.0f || game.player.battery > 1.0f ||
         game.step_distance < 0.0f || game.step_distance > 100.0f ||
         game.tick_count < 0 || game.reload_count < 0 || game.fail_count < 0 ||
         game.noise_cursor > game.noise_log.written || game.enemy.active != game.map.has_enemy ||
@@ -414,7 +436,15 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
         const bool taken = game.pickup_taken[i] != 0u;
         const bool owned = owned_items.find(game.map.pickups[i].id) != owned_items.end();
-        if (taken != owned) return fail(error, "pickup visibility and inventory contents disagree");
+        if (owned && game.map.pickups[i].kind != "key") return fail(error, "only key items belong in the inventory");
+        if (game.map.pickups[i].kind == "key" && taken != owned) {
+            return fail(error, "pickup visibility and inventory contents disagree");
+        }
+    }
+
+    if (game.batteries < 0 || game.batteries > collected_count(game, "battery") || game.throwables < 0 ||
+        game.throwables > collected_count(game, "throwable")) {
+        return fail(error, "carried item counts exceed the collected pickups");
     }
 
     for (std::size_t i = 0; i < game.map.scares.size(); ++i) {
@@ -439,6 +469,10 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     out += "    \"yaw_degrees\": " + float_text(game.player.yaw_degrees) + ",\n";
     out += "    \"pitch_degrees\": " + float_text(game.player.pitch_degrees) + ",\n";
     out += std::string("    \"flashlight\": ") + (game.player.flashlight ? "true" : "false") + ",\n";
+    out += "    \"battery\": " + float_text(game.player.battery) + ",\n";
+    out += std::string("    \"crouched\": ") + (game.player.crouched ? "true" : "false") + ",\n";
+    out += "    \"batteries\": " + std::to_string(game.batteries) + ",\n";
+    out += "    \"throwables\": " + std::to_string(game.throwables) + ",\n";
     out += "    \"bob_phase\": " + float_text(game.player.bob_phase) + ",\n";
     out += "    \"bob_weight\": " + float_text(game.player.bob_weight) + "\n  },\n";
 
@@ -496,7 +530,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (i != 0u) out += ",";
         const NoiseEvent& event = game.noise_log.events[i];
         const int kind = static_cast<int>(event.kind);
-        if (kind < 0 || kind > 5 || !std::isfinite(event.pos.x) || !std::isfinite(event.pos.y) ||
+        if (kind < 0 || kind > static_cast<int>(NoiseKind::Impact) || !std::isfinite(event.pos.x) || !std::isfinite(event.pos.y) ||
             !std::isfinite(event.pos.z) || !std::isfinite(event.radius) || event.radius < 0.0f ||
             event.radius > 1000.0f) {
             return fail(error, "noise log contains an invalid event");
@@ -559,6 +593,8 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         !read_number(*player, "yaw_degrees", restored.player.yaw_degrees, error) ||
         !read_number(*player, "pitch_degrees", restored.player.pitch_degrees, error) ||
         !read_bool(*player, "flashlight", restored.player.flashlight, error) ||
+        !read_number(*player, "battery", restored.player.battery, error) ||
+        !read_bool(*player, "crouched", restored.player.crouched, error) ||
         !read_number(*player, "bob_phase", restored.player.bob_phase, error) ||
         !read_number(*player, "bob_weight", restored.player.bob_weight, error)) {
         return false;
@@ -659,7 +695,21 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         const bool taken = restored.pickup_taken[i] != 0u;
         const bool owned = std::find(restored.inventory.begin(), restored.inventory.end(), map.pickups[i].id) !=
                            restored.inventory.end();
-        if (taken != owned) return fail(error, "pickup visibility and inventory contents disagree");
+        if (owned && map.pickups[i].kind != "key") return fail(error, "only key items belong in the inventory");
+        if (map.pickups[i].kind == "key" && taken != owned) {
+            return fail(error, "pickup visibility and inventory contents disagree");
+        }
+    }
+    int64_t batteries = 0;
+    int64_t throwables = 0;
+    if (!read_integer(*player, "batteries", 0, collected_count(restored, "battery"), batteries, error) ||
+        !read_integer(*player, "throwables", 0, collected_count(restored, "throwable"), throwables, error)) {
+        return false;
+    }
+    restored.batteries = static_cast<int>(batteries);
+    restored.throwables = static_cast<int>(throwables);
+    if (restored.player.battery < 0.0f || restored.player.battery > 1.0f) {
+        return fail(error, "saved battery charge is outside 0..1");
     }
 
     for (std::size_t i = 0; i < map.doors.size(); ++i) {
@@ -717,7 +767,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         int64_t tick = 0;
         Vec3 pos{};
         float radius = 0.0f;
-        if (!item.is_object() || !read_integer(item, "kind", 0, 5, kind, error) ||
+        if (!item.is_object() || !read_integer(item, "kind", 0, static_cast<int>(NoiseKind::Impact), kind, error) ||
             !read_vec3(item, "pos", pos, error) || !read_number(item, "radius", radius, error) ||
             !read_integer(item, "tick", 0, std::numeric_limits<uint32_t>::max(), tick, error)) return false;
         if (radius < 0.0f || radius > 1000.0f) return fail(error, "saved noise radius is outside safe limits");
@@ -733,6 +783,8 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     restored.player.prev_pos = restored.player.pos;
     restored.player.prev_bob_phase = restored.player.bob_phase;
     restored.player.prev_bob_weight = restored.player.bob_weight;
+    restored.player.crouch_blend = restored.player.crouched ? 1.0f : 0.0f;
+    restored.player.prev_crouch_blend = restored.player.crouch_blend;
     restored.failed = false;
     restored.noclip = false;
     restored.message = GameMessage::None;

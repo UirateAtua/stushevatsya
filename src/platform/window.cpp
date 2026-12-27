@@ -62,6 +62,21 @@ void window_set_fullscreen(bool fullscreen) {
     if (IsWindowFullscreen() != fullscreen) ToggleFullscreen();
 }
 
+void window_set_frame_limit(int frames_per_second) {
+    if (!IsWindowReady()) return;
+    SetTargetFPS(frames_per_second);
+}
+
+void window_set_windowed_size(int width, int height) {
+    if (!IsWindowReady() || IsWindowFullscreen()) return;
+    if (GetScreenWidth() == width && GetScreenHeight() == height) return;
+    SetWindowSize(width, height);
+    const int monitor = GetCurrentMonitor();
+    const int x = (GetMonitorWidth(monitor) - width) / 2;
+    const int y = (GetMonitorHeight(monitor) - height) / 2;
+    if (x >= 0 && y >= 0) SetWindowPosition(x, y);
+}
+
 void window_get_size(int& width, int& height) {
     width = IsWindowReady() ? GetScreenWidth() : 0;
     height = IsWindowReady() ? GetScreenHeight() : 0;

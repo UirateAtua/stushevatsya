@@ -18,6 +18,9 @@ PlayerInput poll_player_input() {
     input.flashlight = IsKeyPressed(KEY_F) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
     input.move_up = IsKeyDown(KEY_SPACE);
     input.move_down = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) || IsKeyDown(KEY_C);
+    input.crouch = input.move_down;
+    input.use_battery = IsKeyPressed(KEY_R);
+    input.throw_item = IsKeyPressed(KEY_G);
     input.retry = IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     return input;
 }
@@ -28,6 +31,10 @@ void capture_mouse(bool capture) {
     } else {
         EnableCursor();
     }
+}
+
+bool inventory_key_pressed() {
+    return IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_I);
 }
 
 DebugKeys poll_debug_keys() {

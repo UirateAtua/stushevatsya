@@ -40,6 +40,7 @@ struct MapDoor {
 struct MapPickup {
     std::string id;       // also the inventory item id
     std::string label;    // display label for the inventory and interaction prompt
+    std::string kind = "key";  // "key", "battery" or "throwable"
     std::vector<MapPart> parts;
     float pos[3] = {0.0f, 0.0f, 0.0f};
     float bounds_min[3] = {0.0f, 0.0f, 0.0f};  // local interaction bounds
@@ -74,6 +75,7 @@ struct MapEnemy {
     float spawn_pos[3] = {0.0f, 0.0f, 0.0f};
     float spawn_yaw_degrees = 0.0f;
     std::vector<MapEnemyPoint> patrol;
+    std::map<std::string, float> tuning;  // optional enemy config overrides
 };
 
 struct MapScare {

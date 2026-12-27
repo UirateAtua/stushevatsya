@@ -76,6 +76,25 @@ bool settings_validate(const Settings& s, std::string& error) {
         s.vertex_snap_amount > 1.0f) {
         return fail(error, "vertex_snap_amount out of range");
     }
+    const struct {
+        const char* name;
+        float value;
+        float low;
+        float high;
+    } ranges[] = {
+        {"effects_volume", s.effects_volume, 0.0f, 1.0f},
+        {"interface_volume", s.interface_volume, 0.0f, 1.0f},
+        {"gamma", s.gamma, 0.7f, 1.5f},
+        {"vignette", s.vignette, 0.0f, 1.0f},
+        {"frame_limit", s.frame_limit, 0.0f, 240.0f},
+        {"render_height", s.render_height, 180.0f, 540.0f},
+        {"window_height", s.window_height, 540.0f, 2160.0f},
+    };
+    for (const auto& range : ranges) {
+        if (!std::isfinite(range.value) || range.value < range.low || range.value > range.high) {
+            return fail(error, std::string(range.name) + " out of range");
+        }
+    }
     return true;
 }
 
@@ -95,7 +114,16 @@ bool settings_to_json(const Settings& s, std::string& output, std::string& error
     out += "  \"vsync\": " + std::string(s.vsync ? "true" : "false") + ",\n";
     out += "  \"head_bob\": " + std::string(s.head_bob ? "true" : "false") + ",\n";
     out += "  \"vertex_snap_amount\": " + number_text(s.vertex_snap_amount) + ",\n";
-    out += "  \"four_three_mode\": " + std::string(s.four_three_mode ? "true" : "false") + "\n";
+    out += "  \"four_three_mode\": " + std::string(s.four_three_mode ? "true" : "false") + ",\n";
+    out += "  \"effects_volume\": " + number_text(s.effects_volume) + ",\n";
+    out += "  \"interface_volume\": " + number_text(s.interface_volume) + ",\n";
+    out += "  \"gamma\": " + number_text(s.gamma) + ",\n";
+    out += "  \"vignette\": " + number_text(s.vignette) + ",\n";
+    out += "  \"frame_limit\": " + number_text(s.frame_limit) + ",\n";
+    out += "  \"render_height\": " + number_text(s.render_height) + ",\n";
+    out += "  \"window_height\": " + number_text(s.window_height) + ",\n";
+    out += "  \"show_fps\": " + std::string(s.show_fps ? "true" : "false") + ",\n";
+    out += "  \"crouch_toggle\": " + std::string(s.crouch_toggle ? "true" : "false") + "\n";
     out += "}\n";
     output = out;
     return true;
@@ -108,7 +136,8 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
     if (!root.is_object()) return fail(error, "settings root must be an object");
     const JsonValue* version = root.member("version");
     if (version == nullptr || !version->is_number() || !std::isfinite(version->number) ||
-        (version->number != 1.0 && version->number != static_cast<double>(kSettingsVersion))) {
+        (version->number != 1.0 && version->number != 2.0 &&
+         version->number != static_cast<double>(kSettingsVersion))) {
         return fail(error, "unsupported settings version");
     }
     const int file_version = static_cast<int>(version->number);
@@ -126,6 +155,18 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
         !read_bool(root, "head_bob", parsed.head_bob, error) ||
         !read_number(root, "vertex_snap_amount", parsed.vertex_snap_amount, error) ||
         !read_bool(root, "four_three_mode", parsed.four_three_mode, error)) {
+        return false;
+    }
+    if (file_version >= 3 &&
+        (!read_number(root, "effects_volume", parsed.effects_volume, error) ||
+         !read_number(root, "interface_volume", parsed.interface_volume, error) ||
+         !read_number(root, "gamma", parsed.gamma, error) ||
+         !read_number(root, "vignette", parsed.vignette, error) ||
+         !read_number(root, "frame_limit", parsed.frame_limit, error) ||
+         !read_number(root, "render_height", parsed.render_height, error) ||
+         !read_number(root, "window_height", parsed.window_height, error) ||
+         !read_bool(root, "show_fps", parsed.show_fps, error) ||
+         !read_bool(root, "crouch_toggle", parsed.crouch_toggle, error))) {
         return false;
     }
     if (!settings_validate(parsed, error)) return false;

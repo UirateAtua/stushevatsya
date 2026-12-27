@@ -317,6 +317,11 @@ bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std
         if (error.empty()) error = context + ".label must not be empty";
         return false;
     }
+    if (!get_string(value, "kind", false, "key", out.kind, context, error)) return false;
+    if (out.kind != "key" && out.kind != "battery" && out.kind != "throwable") {
+        error = context + ".kind is not a supported item kind";
+        return false;
+    }
     const float zero[3] = {0.0f, 0.0f, 0.0f};
     if (!get_vec3(value, "pos", true, zero, out.pos, context, error) ||
         !get_vec3(value, "bounds_min", true, zero, out.bounds_min, context, error) ||
@@ -448,6 +453,24 @@ bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error) {
         }
         point.wait = static_cast<float>(wait);
         out.patrol.push_back(point);
+    }
+    const JsonValue* tuning = value.member("tuning");
+    out.tuning.clear();
+    if (tuning != nullptr) {
+        if (!tuning->is_object()) {
+            error = "map.enemy.tuning must be an object";
+            return false;
+        }
+        for (std::size_t i = 0; i < tuning->items.size(); ++i) {
+            const std::string& name = tuning->keys[i];
+            float number = 0.0f;
+            if (!read_float(tuning->items[i], ("enemy.tuning." + name).c_str(), number, error)) return false;
+            if (!(number > 0.0f) || number > 1000.0f) {
+                error = "map.enemy.tuning." + name + " is out of range";
+                return false;
+            }
+            out.tuning[name] = number;
+        }
     }
     return true;
 }

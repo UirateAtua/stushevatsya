@@ -41,6 +41,22 @@ PICKUP_SHAPES = {
         "bounds_min": [-0.22, -0.01, -0.09],
         "bounds_max": [0.23, 0.16, 0.09],
     },
+    "battery": {
+        "boxes": [
+            (-0.035, 0.0, -0.035, 0.035, 0.11, 0.035),
+            (-0.012, 0.11, -0.012, 0.012, 0.125, 0.012),
+        ],
+        "bounds_min": [-0.12, -0.02, -0.12],
+        "bounds_max": [0.12, 0.2, 0.12],
+    },
+    "bottle": {
+        "boxes": [
+            (-0.045, 0.0, -0.045, 0.045, 0.17, 0.045),
+            (-0.018, 0.17, -0.018, 0.018, 0.25, 0.018),
+        ],
+        "bounds_min": [-0.12, -0.02, -0.12],
+        "bounds_max": [0.12, 0.3, 0.12],
+    },
     "small_box": {
         "boxes": [
             (-0.09, 0.0, -0.075, 0.09, 0.11, 0.075),
@@ -1246,6 +1262,9 @@ def main():
             fail(f"duplicate pickup id: {pid}")
         seen_pickups.add(pid)
         label = need_str(raw.get("label"), f"pickups[{index}].label")
+        kind = raw.get("kind", "key")
+        if kind not in ("key", "battery", "throwable"):
+            fail(f"pickups[{index}].kind is not a supported item kind")
         pos = need_vec3(raw.get("pos"), f"pickups[{index}].pos")
         material = need_str(raw.get("material"), f"pickups[{index}].material")
         shape = raw.get("shape", "key")
@@ -1268,6 +1287,7 @@ def main():
         pickups_out.append({
             "id": pid,
             "label": label,
+            "kind": kind,
             "parts": [{"texture": f"textures/{material}.png", "mesh": mesh_rel}],
             "pos": [round_out(v) for v in pos],
             "bounds_min": shape_spec["bounds_min"],
@@ -1371,9 +1391,13 @@ def main():
 
     # ---- UI strings (text lives in data, not code) ----
     strings_out = {}
-    raw_strings = level.get("strings", {})
-    if not isinstance(raw_strings, dict):
+    shared_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ui_strings.json")
+    with open(shared_path, "r", encoding="utf-8") as handle:
+        shared_strings = json.load(handle)
+    level_strings = level.get("strings", {})
+    if not isinstance(shared_strings, dict) or not isinstance(level_strings, dict):
         fail("strings must be an object")
+    raw_strings = {**shared_strings, **level_strings}  # a level may override shared text
     for key, value in raw_strings.items():
         if not isinstance(key, str) or not key:
             fail("strings keys must be non-empty strings")
@@ -1407,8 +1431,12 @@ def main():
             if not is_num(wait) or wait < 0.0:
                 fail(f"enemy.patrol[{index}].wait must be a non-negative number")
             patrol_out.append({"pos": [round_out(v) for v in pos], "wait": round_out(wait)})
+        tuning = raw_enemy.get("tuning", {})
+        if not isinstance(tuning, dict) or not all(is_num(v) and 0 < v <= 1000 for v in tuning.values()):
+            fail("enemy.tuning must be an object of positive numbers up to 1000")
         enemy_out = {"spawn": {"pos": [round_out(v) for v in enemy_pos],
-                               "yaw_degrees": round_out(enemy_yaw)}, "patrol": patrol_out}
+                               "yaw_degrees": round_out(enemy_yaw)}, "patrol": patrol_out,
+                     **({"tuning": tuning} if tuning else {})}
 
     runtime_map = {
         "version": 1,

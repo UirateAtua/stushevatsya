@@ -38,12 +38,21 @@ float distance_to_box_xz(Vec3 pos, const Aabb& box) {
     return std::sqrt(dx * dx + dz * dz);
 }
 
-bool can_see_player(const World& world, const EnemyState& enemy, Vec3 player_pos, const EnemyConfig& config) {
+float current_sight_range(const EnemyState& enemy, const EnemyConfig& config,
+                          const PlayerVisibility& visibility) {
+    float range = config.sight_range;
+    if (enemy.alert_timer > 0.0f) range *= config.alert_sight_multiplier;
+    if (!visibility.light_on) range *= config.dark_visibility;
+    return range;
+}
+
+bool can_see_player(const World& world, const EnemyState& enemy, Vec3 player_pos, const EnemyConfig& config,
+                    const PlayerVisibility& visibility) {
     const Vec3 eye{enemy.pos.x, enemy.pos.y + 1.35f, enemy.pos.z};
-    const Vec3 target{player_pos.x, player_pos.y + 1.10f, player_pos.z};
+    const Vec3 target{player_pos.x, player_pos.y + (visibility.crouched ? 0.75f : 1.10f), player_pos.z};
     const Vec3 delta{target.x - eye.x, target.y - eye.y, target.z - eye.z};
     const float distance = vec3_length(delta);
-    if (!(distance > 1e-4f) || distance > config.sight_range) return false;
+    if (!(distance > 1e-4f) || distance > current_sight_range(enemy, config, visibility)) return false;
     const float flat = std::sqrt(delta.x * delta.x + delta.z * delta.z);
     const float yaw_rad = enemy.yaw_degrees * kDegToRad;
     const float forward_x = std::sin(yaw_rad);
@@ -111,6 +120,34 @@ void enter_chase(EnemyState& enemy, Vec3 player_pos) {
     clear_path(enemy);
 }
 
+// Resume the route at the waypoint closest to the last contact.
+void patrol_near_last_known(EnemyState& enemy) {
+    if (enemy.patrol.empty()) return;
+    const int count = static_cast<int>(enemy.patrol.size());
+    int best = 0;
+    float best_distance = std::numeric_limits<float>::infinity();
+    for (int i = 0; i < count; ++i) {
+        const MapEnemyPoint& point = enemy.patrol[static_cast<std::size_t>(i)];
+        const float d = distance_xz(Vec3{point.pos[0], 0.0f, point.pos[1]}, enemy.last_known);
+        if (d < best_distance) {
+            best_distance = d;
+            best = i;
+        }
+    }
+    enemy.patrol_index = (best + count - 1) % count;
+}
+
+// Extrapolate the player's escape, falling back to where they were last seen.
+Vec3 predict_escape(const EnemyState& enemy, const World& world, const EnemyConfig& config) {
+    const Vec3 guess{enemy.last_known.x + enemy.last_seen_velocity.x * config.prediction_seconds, 0.0f,
+                     enemy.last_known.z + enemy.last_seen_velocity.z * config.prediction_seconds};
+    std::vector<Vec3> path;
+    if (world_find_path(world, enemy.pos, guess, path) && !path.empty() && distance_xz(path.back(), guess) < 0.75f) {
+        return path.back();
+    }
+    return enemy.last_known;
+}
+
 void choose_next_patrol(EnemyState& enemy) {
     if (enemy.patrol.empty()) return;
     const int count = static_cast<int>(enemy.patrol.size());
@@ -131,6 +168,7 @@ float noise_weight(NoiseKind kind) {
         case NoiseKind::DoorClunk: return 1.18f;
         case NoiseKind::Flashlight: return 0.58f;
         case NoiseKind::Scare: return 1.42f;
+        case NoiseKind::Impact: return 1.3f;
     }
     return 0.75f;
 }
@@ -336,7 +374,7 @@ void enemy_hear_noise(EnemyState& enemy, const World& world, const NoiseEvent& n
 }
 
 void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, const EnemyConfig& config,
-                EnemyTickResult& result) {
+                EnemyTickResult& result, const PlayerVisibility& visibility) {
     result = EnemyTickResult{};
     if (!enemy.active) return;
     enemy.prev_pos = enemy.pos;
@@ -350,25 +388,59 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
         enemy.noise_confidence = std::max(0.0f, enemy.noise_confidence - 0.45f * dt);
     }
 
-    const bool sees = can_see_player(world, enemy, player_pos, config);
+    enemy.alert_timer = std::max(0.0f, enemy.alert_timer - dt);
+    const bool sees = can_see_player(world, enemy, player_pos, config, visibility);
     result.sees_player = sees;
     if (sees) {
-        enemy.last_known = Vec3{player_pos.x, 0.0f, player_pos.z};
-        enemy.lose_sight_timer = 0.0f;
-        if (enemy.mode != EnemyMode::Chase) {
-            enter_chase(enemy, player_pos);
-            result.entered_chase = true;
+        const Vec3 seen{player_pos.x, 0.0f, player_pos.z};
+        if (enemy.was_seen) {
+            // Smoothed so that one strafe does not swing the prediction.
+            const float vx = (seen.x - enemy.last_known.x) / dt;
+            const float vz = (seen.z - enemy.last_known.z) / dt;
+            enemy.last_seen_velocity.x += (vx - enemy.last_seen_velocity.x) * 0.15f;
+            enemy.last_seen_velocity.z += (vz - enemy.last_seen_velocity.z) * 0.15f;
+        } else {
+            enemy.last_seen_velocity = Vec3{};
         }
-        enemy.sight_memory_timer = config.sight_memory_duration;
+        enemy.last_known = seen;
+        enemy.lose_sight_timer = 0.0f;
+
+        const float distance = distance_xz(enemy.pos, player_pos);
+        if (enemy.mode == EnemyMode::Chase || distance <= config.instant_detect_distance) {
+            enemy.awareness = 1.0f;
+        } else {
+            const float t = clamp_unit(distance / current_sight_range(enemy, config, visibility));
+            const float seconds =
+                config.detect_seconds_near + (config.detect_seconds_far - config.detect_seconds_near) * t;
+            float rate = 1.0f / std::max(seconds, dt);
+            if (visibility.crouched) rate *= config.crouch_visibility;
+            if (!visibility.light_on) rate *= config.dark_visibility;
+            if (enemy.alert_timer > 0.0f) rate *= config.alert_sight_multiplier;
+            enemy.awareness = clamp_unit(enemy.awareness + rate * dt);
+        }
+
+        if (enemy.awareness >= 1.0f) {
+            if (enemy.mode != EnemyMode::Chase) {
+                enter_chase(enemy, player_pos);
+                result.entered_chase = true;
+            }
+            enemy.sight_memory_timer = config.sight_memory_duration;
+            enemy.alert_timer = config.alert_duration;
+        } else if (enemy.awareness >= config.suspicious_awareness &&
+                   (enemy.mode != EnemyMode::Investigate || distance_xz(enemy.target, seen) > 1.0f)) {
+            enter_investigate(enemy, seen);
+        }
     } else {
+        enemy.awareness = clamp_unit(enemy.awareness - config.awareness_decay * dt);
         enemy.sight_memory_timer = std::max(0.0f, enemy.sight_memory_timer - dt);
         if (enemy.mode == EnemyMode::Chase) {
             enemy.lose_sight_timer += dt;
             if (enemy.lose_sight_timer >= config.lose_sight_delay) {
-                enter_investigate(enemy, enemy.last_known);
+                enter_investigate(enemy, predict_escape(enemy, world, config));
             }
         }
     }
+    enemy.was_seen = sees;
 
     if (enemy.mode == EnemyMode::Chase) {
         // While line of sight is lost during the grace delay, keep running to
@@ -380,7 +452,10 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
     bool skip_move = false;
     if (enemy.mode == EnemyMode::Search) {
         enemy.search_timer -= dt;
-        if (enemy.search_timer <= 0.0f) enter_patrol(enemy);
+        if (enemy.search_timer <= 0.0f) {
+            enter_patrol(enemy);
+            if (enemy.alert_timer > 0.0f) patrol_near_last_known(enemy);
+        }
     }
 
     if (enemy.pause_timer > 0.0f) {
@@ -417,7 +492,10 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
             }
 
             const Vec3 move_start = enemy.pos;
-            float remaining = speed_for_mode(enemy.mode, config) * dt;
+            float speed = speed_for_mode(enemy.mode, config);
+            // Chase speed is left alone so that running away stays possible.
+            if (enemy.alert_timer > 0.0f && enemy.mode != EnemyMode::Chase) speed *= config.alert_speed_multiplier;
+            float remaining = speed * dt;
             float move_yaw = enemy.yaw_degrees;
             bool moved = false;
             int guard = 0;
@@ -506,6 +584,34 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
     }
 }
 
+bool enemy_set_tuning(EnemyConfig& config, const std::string& name, float value) {
+    struct Field {
+        const char* name;
+        float EnemyConfig::* member;
+    };
+    static const Field kFields[] = {
+        {"patrol_speed", &EnemyConfig::patrol_speed},
+        {"investigate_speed", &EnemyConfig::investigate_speed},
+        {"search_speed", &EnemyConfig::search_speed},
+        {"chase_speed", &EnemyConfig::chase_speed},
+        {"sight_range", &EnemyConfig::sight_range},
+        {"sight_half_angle_degrees", &EnemyConfig::sight_half_angle_degrees},
+        {"search_radius", &EnemyConfig::search_radius},
+        {"search_duration", &EnemyConfig::search_duration},
+        {"detect_seconds_near", &EnemyConfig::detect_seconds_near},
+        {"detect_seconds_far", &EnemyConfig::detect_seconds_far},
+        {"alert_duration", &EnemyConfig::alert_duration},
+        {"prediction_seconds", &EnemyConfig::prediction_seconds},
+    };
+    for (const Field& field : kFields) {
+        if (name == field.name) {
+            config.*(field.member) = value;
+            return true;
+        }
+    }
+    return false;
+}
+
 EnemyRenderState enemy_render_state(const EnemyState& enemy, float alpha) {
     EnemyRenderState state;
     state.active = enemy.active;
@@ -527,6 +633,7 @@ const char* noise_kind_name(NoiseKind kind) {
         case NoiseKind::DoorClunk: return "door_clunk";
         case NoiseKind::Flashlight: return "flashlight";
         case NoiseKind::Scare: return "scare";
+        case NoiseKind::Impact: return "impact";
     }
     return "noise";
 }

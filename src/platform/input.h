@@ -20,6 +20,7 @@ struct DebugKeys {
 };
 
 DebugKeys poll_debug_keys();
+bool inventory_key_pressed();
 
 // Keyboard navigation for the pause/settings menu. Esc is reported as `back`.
 // Held left/right state and delta time drive key-repeat on settings values.

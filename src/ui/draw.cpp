@@ -56,69 +56,83 @@ const char* toggle_text(const RuntimeMap& map, bool value) {
     return text(map, value ? "toggle_on" : "toggle_off");
 }
 
-struct SettingsLabel {
-    SettingsRow row;
-    const char* key;
-};
-
-const SettingsLabel kSettingsLabels[] = {
-    {SettingsRow::Volume, "settings_volume"},
-    {SettingsRow::Mute, "settings_mute"},
-    {SettingsRow::Sensitivity, "settings_sensitivity"},
-    {SettingsRow::InvertY, "settings_invert_y"},
-    {SettingsRow::Fov, "settings_fov"},
-    {SettingsRow::Brightness, "settings_brightness"},
-    {SettingsRow::Crt, "settings_crt"},
-    {SettingsRow::Fullscreen, "settings_fullscreen"},
-    {SettingsRow::Vsync, "settings_vsync"},
-    {SettingsRow::HeadBob, "settings_head_bob"},
-    {SettingsRow::VertexSnap, "settings_vertex_snap"},
-    {SettingsRow::FourThree, "settings_four_three"},
-    {SettingsRow::Back, "settings_back"},
-};
-
-void format_setting_value(const RuntimeMap& map, SettingsRow row, const Settings& settings, char* buffer,
-                          std::size_t size) {
-    buffer[0] = '\0';
+const char* settings_label_key(SettingsRow row) {
     switch (row) {
-        case SettingsRow::Volume:
-            std::snprintf(buffer, size, "%d%%", static_cast<int>(std::lround(settings.master_volume * 100.0f)));
+        case SettingsRow::Category: return "settings_category";
+        case SettingsRow::Fullscreen: return "settings_fullscreen";
+        case SettingsRow::WindowSize: return "settings_window_size";
+        case SettingsRow::RenderHeight: return "settings_render_height";
+        case SettingsRow::Vsync: return "settings_vsync";
+        case SettingsRow::FrameLimit: return "settings_frame_limit";
+        case SettingsRow::Fov: return "settings_fov";
+        case SettingsRow::Brightness: return "settings_brightness";
+        case SettingsRow::Gamma: return "settings_gamma";
+        case SettingsRow::Crt: return "settings_crt";
+        case SettingsRow::Vignette: return "settings_vignette";
+        case SettingsRow::VertexSnap: return "settings_vertex_snap";
+        case SettingsRow::FourThree: return "settings_four_three";
+        case SettingsRow::ShowFps: return "settings_show_fps";
+        case SettingsRow::Volume: return "settings_volume";
+        case SettingsRow::EffectsVolume: return "settings_effects_volume";
+        case SettingsRow::InterfaceVolume: return "settings_interface_volume";
+        case SettingsRow::Mute: return "settings_mute";
+        case SettingsRow::Sensitivity: return "settings_sensitivity";
+        case SettingsRow::InvertY: return "settings_invert_y";
+        case SettingsRow::HeadBob: return "settings_head_bob";
+        case SettingsRow::CrouchToggle: return "settings_crouch_toggle";
+        case SettingsRow::Reset: return "settings_reset";
+        case SettingsRow::Back: return "settings_back";
+    }
+    return "settings_back";
+}
+
+void format_setting_value(const RuntimeMap& map, SettingsCategory category, SettingsRow row,
+                          const Settings& settings, char* buffer, std::size_t size) {
+    buffer[0] = '\0';
+    const auto number = [&](const char* format, float value) {
+        std::snprintf(buffer, size, format, static_cast<double>(value));
+    };
+    const auto percent = [&](float value) {
+        std::snprintf(buffer, size, "%d%%", static_cast<int>(std::lround(value * 100.0f)));
+    };
+    const auto toggle = [&](bool value) { std::snprintf(buffer, size, "%s", toggle_text(map, value)); };
+    switch (row) {
+        case SettingsRow::Category: {
+            const char* key = category == SettingsCategory::Audio      ? "category_audio"
+                              : category == SettingsCategory::Controls ? "category_controls"
+                                                                       : "category_video";
+            std::snprintf(buffer, size, "< %s >", text(map, key));
             break;
-        case SettingsRow::Mute:
-            std::snprintf(buffer, size, "%s", toggle_text(map, settings.muted));
+        }
+        case SettingsRow::Fullscreen: toggle(settings.fullscreen); break;
+        case SettingsRow::WindowSize:
+            std::snprintf(buffer, size, "%dx%d", static_cast<int>(settings.window_height) * 16 / 9,
+                          static_cast<int>(settings.window_height));
             break;
-        case SettingsRow::Sensitivity:
-            std::snprintf(buffer, size, "%.2f", static_cast<double>(settings.mouse_sensitivity));
+        case SettingsRow::RenderHeight: number("%.0fp", settings.render_height); break;
+        case SettingsRow::Vsync: toggle(settings.vsync); break;
+        case SettingsRow::FrameLimit:
+            if (settings.frame_limit <= 0.0f) toggle(false);
+            else number("%.0f", settings.frame_limit);
             break;
-        case SettingsRow::InvertY:
-            std::snprintf(buffer, size, "%s", toggle_text(map, settings.invert_y));
-            break;
-        case SettingsRow::Fov:
-            std::snprintf(buffer, size, "%.0f", static_cast<double>(settings.fov_degrees));
-            break;
-        case SettingsRow::Brightness:
-            std::snprintf(buffer, size, "%.2f", static_cast<double>(settings.brightness));
-            break;
-        case SettingsRow::Crt:
-            std::snprintf(buffer, size, "%.2f", static_cast<double>(settings.crt_amount));
-            break;
-        case SettingsRow::Fullscreen:
-            std::snprintf(buffer, size, "%s", toggle_text(map, settings.fullscreen));
-            break;
-        case SettingsRow::Vsync:
-            std::snprintf(buffer, size, "%s", toggle_text(map, settings.vsync));
-            break;
-        case SettingsRow::HeadBob:
-            std::snprintf(buffer, size, "%s", toggle_text(map, settings.head_bob));
-            break;
-        case SettingsRow::VertexSnap:
-            std::snprintf(buffer, size, "%.2f", static_cast<double>(settings.vertex_snap_amount));
-            break;
-        case SettingsRow::FourThree:
-            std::snprintf(buffer, size, "%s", toggle_text(map, settings.four_three_mode));
-            break;
+        case SettingsRow::Fov: number("%.0f", settings.fov_degrees); break;
+        case SettingsRow::Brightness: number("%.2f", settings.brightness); break;
+        case SettingsRow::Gamma: number("%.2f", settings.gamma); break;
+        case SettingsRow::Crt: number("%.2f", settings.crt_amount); break;
+        case SettingsRow::Vignette: number("%.1f", settings.vignette); break;
+        case SettingsRow::VertexSnap: number("%.2f", settings.vertex_snap_amount); break;
+        case SettingsRow::FourThree: toggle(settings.four_three_mode); break;
+        case SettingsRow::ShowFps: toggle(settings.show_fps); break;
+        case SettingsRow::Volume: percent(settings.master_volume); break;
+        case SettingsRow::EffectsVolume: percent(settings.effects_volume); break;
+        case SettingsRow::InterfaceVolume: percent(settings.interface_volume); break;
+        case SettingsRow::Mute: toggle(settings.muted); break;
+        case SettingsRow::Sensitivity: number("%.2f", settings.mouse_sensitivity); break;
+        case SettingsRow::InvertY: toggle(settings.invert_y); break;
+        case SettingsRow::HeadBob: toggle(settings.head_bob); break;
+        case SettingsRow::CrouchToggle: toggle(settings.crouch_toggle); break;
+        case SettingsRow::Reset:
         case SettingsRow::Back:
-        case SettingsRow::Count:
             break;
     }
 }
@@ -220,13 +234,14 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
         static const char* const kControlKeys[] = {
             "controls_move", "controls_look", "controls_speed",
             "controls_interact", "controls_flashlight", "controls_pause",
+            "controls_crouch", "controls_inventory", "controls_items",
         };
         const float top = 40.0f;
         const float bottom = hint_y - 8.0f;
-        constexpr int kRows = 6;
+        constexpr int kRows = 9;
         int step = 20;
         const int fit = static_cast<int>((bottom - top - kBodyText) / static_cast<float>(kRows - 1));
-        step = std::max(14, std::min(20, fit));
+        step = std::max(12, std::min(20, fit));
         const float total_h = static_cast<float>(step * (kRows - 1)) + kBodyText;
         const float start_y = std::round(top + std::max(0.0f, (bottom - top - total_h) * 0.5f));
         for (int i = 0; i < kRows; ++i) {
@@ -237,39 +252,65 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
         return;
     }
 
+    if (menu.page == MenuPage::Inventory) {
+        draw_page_heading(font, map, "inventory_title", w * 0.5f, 4.0f);
+        DrawRectangle(static_cast<int>(margin), 29, static_cast<int>(w - margin * 2.0f), 1, kBorder);
+        if (menu.inventory.empty()) {
+            draw_centered(font, text(map, "hud_empty"), w * 0.5f, 48.0f, kBodyText, kDimText, 1.0f);
+        }
+        const int count = static_cast<int>(menu.inventory.size());
+        const int visible = std::max(1, static_cast<int>((hint_y - 70.0f) / 14.0f));
+        const int first = std::max(0, std::min(menu.inventory_index - visible + 1, count - visible));
+        for (int i = first; i < count && i < first + visible; ++i) {
+            const InventoryEntry& entry = menu.inventory[static_cast<std::size_t>(i)];
+            const float y = 40.0f + 14.0f * static_cast<float>(i - first);
+            const bool selected = i == menu.inventory_index;
+            if (selected) {
+                DrawRectangle(static_cast<int>(margin - 8.0f), static_cast<int>(y - 2.0f),
+                              static_cast<int>(w - margin * 2.0f + 16.0f), 14, kSelect);
+            }
+            draw_text(font, entry.name.c_str(), margin, y, kBodyText, selected ? kText : kDimText, 1.0f);
+            char amount[16];
+            std::snprintf(amount, sizeof(amount), "x%d", entry.count);
+            const Vector2 size = text_size(font, amount, kBodyText, 1.0f);
+            draw_text(font, amount, w - margin - size.x, y, kBodyText, selected ? kAccent : kDimText, 1.0f);
+        }
+        if (menu.inventory_index < count) {
+            draw_centered(font, menu.inventory[static_cast<std::size_t>(menu.inventory_index)].detail.c_str(),
+                          w * 0.5f, hint_y - 16.0f, kBodyText, kAccent, 1.0f);
+        }
+        draw_centered(font, text(map, "inventory_hint"), w * 0.5f, hint_y, kBodyText, kDimText, 1.0f);
+        return;
+    }
+
     draw_page_heading(font, map, "settings_title", w * 0.5f, 4.0f);
     DrawRectangle(static_cast<int>(margin), 29, static_cast<int>(w - margin * 2.0f), 1, kBorder);
 
-    const int row_count = settings_row_count();
-    const float top = 38.0f;
-    const float bottom = hint_y - 8.0f;
-    int row_step = 14;
-    if (row_count > 1) {
-        const int fit = static_cast<int>((bottom - top - kBodyText) / static_cast<float>(row_count - 1));
-        row_step = std::max(12, std::min(14, fit));
-    }
-    const float total_h = static_cast<float>(row_step * (row_count - 1)) + kBodyText;
-    const float start_y = std::round(top + std::max(0.0f, (bottom - top - total_h) * 0.5f));
+    const std::vector<SettingsRow>& rows = settings_rows(menu.category);
+    const int row_count = static_cast<int>(rows.size());
+    const float top = 34.0f;
+    const float bottom = hint_y - 4.0f;
+    // Long pages scroll so the selected row is always on screen.
+    constexpr int kRowStep = 12;
+    const int visible = std::max(1, static_cast<int>((bottom - top) / static_cast<float>(kRowStep)));
+    const int first = std::max(0, std::min(menu.settings_index - visible / 2, row_count - visible));
     const float bar_x = std::max(8.0f, margin - 8.0f);
     const float bar_w = w - bar_x * 2.0f;
-    for (int i = 0; i < row_count; ++i) {
-        const SettingsRow row = static_cast<SettingsRow>(i);
-        const char* label = text(map, kSettingsLabels[i].key);
-        const float y = start_y + static_cast<float>(row_step * i);
+    for (int i = first; i < row_count && i < first + visible; ++i) {
+        const SettingsRow row = rows[static_cast<std::size_t>(i)];
+        const float y = top + static_cast<float>(kRowStep * (i - first));
         if (i == menu.settings_index) {
-            DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 2.0f), static_cast<int>(bar_w), 14,
+            DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 1.0f), static_cast<int>(bar_w), 12,
                           kSelect);
-            DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 2.0f), 2, 14, kAccent);
+            DrawRectangle(static_cast<int>(bar_x), static_cast<int>(y - 1.0f), 2, 12, kAccent);
         }
         const Color color = i == menu.settings_index ? kText : kDimText;
-        draw_text(font, label, margin, y, kBodyText, color, 1.0f);
-        if (row != SettingsRow::Back) {
-            char value[32];
-            format_setting_value(map, row, settings, value, sizeof(value));
-            const Vector2 size = text_size(font, value, kBodyText, 1.0f);
-            draw_text(font, value, w - margin - size.x, y, kBodyText,
-                      i == menu.settings_index ? kAccent : kDimText, 1.0f);
-        }
+        draw_text(font, text(map, settings_label_key(row)), margin, y, kBodyText, color, 1.0f);
+        char value[32];
+        format_setting_value(map, menu.category, row, settings, value, sizeof(value));
+        const Vector2 size = text_size(font, value, kBodyText, 1.0f);
+        draw_text(font, value, w - margin - size.x, y, kBodyText, i == menu.settings_index ? kAccent : kDimText,
+                  1.0f);
     }
     draw_centered(font, text(map, "settings_hint"), w * 0.5f, hint_y, kBodyText, kDimText, 1.0f);
 }
@@ -301,6 +342,7 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
     if (!info.visible || width <= 0 || height <= 0) return;
     const Font font = GetFontDefault();
     const float h = static_cast<float>(height);
+    const float w = static_cast<float>(width);
     const float panel_y = std::max(5.0f, h - 30.0f);
     const char* inventory_label = text(map, "hud_inventory");
     const Vector2 label_size = text_size(font, inventory_label, kBodyText, 1.0f);
@@ -315,8 +357,45 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
     draw_text(font, inventory_label, 12.0f, panel_y + 6.0f, kBodyText, kDimText, 1.0f);
     draw_text(font, item, item_x, panel_y + 6.0f, kBodyText, info.has_item ? kAccent : kDimText, 1.0f);
 
+    // Flashlight charge and carried consumables, bottom right.
+    char counts[96];
+    std::snprintf(counts, sizeof(counts), "%s %d   %s %d", text(map, "hud_batteries"), info.batteries,
+                  text(map, "hud_throwables"), info.throwables);
+    const Vector2 counts_size = text_size(font, counts, kBodyText, 1.0f);
+    const float right = w - 8.0f;
+    draw_text(font, counts, right - counts_size.x, panel_y + 12.0f, kBodyText, kDimText, 1.0f);
+    const int bar_w = 60;
+    const int bar_x = static_cast<int>(right) - bar_w;
+    DrawRectangleLines(bar_x, static_cast<int>(panel_y), bar_w, 7, kBorder);
+    DrawRectangle(bar_x + 1, static_cast<int>(panel_y) + 1,
+                  static_cast<int>(static_cast<float>(bar_w - 2) * info.battery), 5,
+                  info.battery < 0.2f ? Color{222, 108, 96, 255} : kAccent);
+    if (info.crouched) {
+        draw_text(font, text(map, "hud_crouched"), 12.0f, panel_y - 14.0f, kBodyText, kDimText, 1.0f);
+    }
+    // Detection meter: fills while the enemy is noticing the player.
+    if (info.hunted || info.awareness > 0.02f) {
+        const float fill = info.hunted ? 1.0f : info.awareness;
+        const int meter_w = 40;
+        const int meter_x = static_cast<int>(w * 0.5f) - meter_w / 2;
+        DrawRectangle(meter_x, 8, meter_w, 4, kPanelSolid);
+        DrawRectangle(meter_x, 8, static_cast<int>(static_cast<float>(meter_w) * fill), 4,
+                      info.hunted ? Color{222, 108, 96, 255} : Color{230, 196, 96, 255});
+    }
+    if (info.fps > 0) {
+        char fps[16];
+        std::snprintf(fps, sizeof(fps), "%d", info.fps);
+        draw_text(font, fps, 6.0f, 6.0f, kBodyText, kDimText, 1.0f);
+    }
+
     if (info.message_key != nullptr) {
-        draw_centered_boxed(font, text(map, info.message_key), static_cast<float>(width) * 0.5f,
+        char message[128];
+        if (info.message_item_label != nullptr) {
+            std::snprintf(message, sizeof(message), "%s  %s", info.message_item_label, text(map, info.message_key));
+        } else {
+            std::snprintf(message, sizeof(message), "%s", text(map, info.message_key));
+        }
+        draw_centered_boxed(font, message, static_cast<float>(width) * 0.5f,
                             h - 62.0f, kBodyText, kAccent, 1.0f, kPanelSolid, 6.0f, 3.0f);
     }
     if (info.prompt_key != nullptr) {

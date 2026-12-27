@@ -21,6 +21,7 @@ enum class NoiseKind : uint8_t {
     DoorClunk,
     Flashlight,
     Scare,
+    Impact,  // a thrown object landing
 };
 
 struct NoiseEvent {
@@ -70,6 +71,26 @@ struct EnemyConfig {
     float repath_interval = 0.35f;
     float chase_repath_interval = 0.15f;
     float step_length = 0.7f;
+    // Awareness: how long continuous sight takes to become a chase.
+    float instant_detect_distance = 2.0f;
+    float detect_seconds_near = 0.25f;
+    float detect_seconds_far = 1.4f;
+    float suspicious_awareness = 0.35f;
+    float awareness_decay = 0.35f;  // per second while unseen
+    float crouch_visibility = 0.55f;
+    float dark_visibility = 0.65f;  // player's flashlight is off
+    // After contact the enemy stays wary for a while.
+    float alert_duration = 30.0f;
+    float alert_sight_multiplier = 1.25f;
+    float alert_speed_multiplier = 1.12f;
+    // Where the player is assumed to have gone after sight is lost.
+    float prediction_seconds = 1.0f;
+};
+
+// What the enemy can perceive about the player besides position.
+struct PlayerVisibility {
+    bool crouched = false;
+    bool light_on = true;
 };
 
 struct EnemyState {
@@ -96,6 +117,10 @@ struct EnemyState {
     float step_distance = 0.0f;
     Vec3 last_known{};
     std::vector<Vec3> search_visited;
+    float awareness = 0.0f;  // 0..1; a chase starts at 1
+    float alert_timer = 0.0f;
+    bool was_seen = false;  // seen on the previous tick
+    Vec3 last_seen_velocity{};
 };
 
 struct EnemyTickResult {
@@ -120,7 +145,9 @@ bool enemy_init(const RuntimeMap& map, const World& world, const EnemyConfig& co
 void enemy_reset_from_map(const MapEnemy& data, const EnemyConfig& config, EnemyState& out);
 void enemy_hear_noise(EnemyState& enemy, const World& world, const NoiseEvent& noise, const EnemyConfig& config);
 void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, const EnemyConfig& config,
-                EnemyTickResult& result);
+                EnemyTickResult& result, const PlayerVisibility& visibility = PlayerVisibility{});
+// Applies per-map overrides by field name; unknown names return false.
+bool enemy_set_tuning(EnemyConfig& config, const std::string& name, float value);
 EnemyRenderState enemy_render_state(const EnemyState& enemy, float alpha);
 
 const char* noise_kind_name(NoiseKind kind);

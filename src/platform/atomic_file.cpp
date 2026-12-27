@@ -61,11 +61,19 @@ bool atomic_replace_file(const std::string& temp_path, const std::string& target
         error = "could not convert file path to UTF-16";
         return false;
     }
-    if (!MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        error = "could not atomically replace " + target_path;
-        return false;
+    // Windows refuses to replace a file while anyone has it open (another writer, a
+    // virus scanner, the search indexer), so retry briefly before giving up.
+    constexpr int kAttempts = 100;
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+        if (MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            return true;
+        }
+        const DWORD code = GetLastError();
+        if (code != ERROR_ACCESS_DENIED && code != ERROR_SHARING_VIOLATION && code != ERROR_LOCK_VIOLATION) break;
+        Sleep(static_cast<DWORD>(std::min(attempt + 1, 16)));
     }
-    return true;
+    error = "could not atomically replace " + target_path;
+    return false;
 #else
     std::error_code ec;
     std::filesystem::rename(std::filesystem::u8path(temp_path), std::filesystem::u8path(target_path), ec);

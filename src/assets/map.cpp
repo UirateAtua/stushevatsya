@@ -1111,6 +1111,14 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             zone.walk_radius = static_cast<float>(walk);
             zone.sprint_radius = static_cast<float>(sprint);
             zone.crouch_radius = static_cast<float>(crouch);
+            for (const MapFootstepZone& prior : out.footstep_zones) {
+                const bool overlap_x = zone.min[0] < prior.max[0] && zone.max[0] > prior.min[0];
+                const bool overlap_z = zone.min[1] < prior.max[1] && zone.max[1] > prior.min[1];
+                if (overlap_x && overlap_z) {
+                    error = context + " overlaps footstep zone " + prior.id;
+                    return false;
+                }
+            }
             out.footstep_zones.push_back(std::move(zone));
         }
     }

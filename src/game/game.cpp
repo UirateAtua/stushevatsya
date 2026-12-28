@@ -555,20 +555,57 @@ void emit_hide_noise(GameState& game, const GameConfig& config, Vec3 pos) {
     noise_log_push(game.noise_log, noise);
 }
 
+float hide_camera_ease(float value) {
+    const float t = std::clamp(value, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+Vec3 hide_camera_position(const GameState& game) {
+    if (!game.hide_transition_valid) return game.player.pos;
+    const float t = hide_camera_ease(game.player.hide_blend);
+    return Vec3{
+        game.hide_transition_from_pos.x +
+            (game.hide_transition_to_pos.x - game.hide_transition_from_pos.x) * t,
+        game.hide_transition_from_pos.y +
+            (game.hide_transition_to_pos.y - game.hide_transition_from_pos.y) * t,
+        game.hide_transition_from_pos.z +
+            (game.hide_transition_to_pos.z - game.hide_transition_from_pos.z) * t,
+    };
+}
+
+float hide_camera_yaw(const GameState& game) {
+    if (!game.hide_transition_valid) return game.player.yaw_degrees;
+    const float t = hide_camera_ease(game.player.hide_blend);
+    const float delta = std::remainder(game.hide_transition_to_yaw - game.hide_transition_from_yaw, 360.0f);
+    return game.hide_transition_from_yaw + delta * t;
+}
+
+float hide_camera_pitch(const GameState& game) {
+    if (!game.hide_transition_valid) return game.player.pitch_degrees;
+    const float t = hide_camera_ease(game.player.hide_blend);
+    return game.hide_transition_from_pitch +
+           (game.hide_transition_to_pitch - game.hide_transition_from_pitch) * t;
+}
+
 // Entering a nook eases the first-person camera into its authored hide
 // position instead of teleporting the view. No visible player body is drawn.
 void enter_hiding_spot(GameState& game, const GameConfig& config, int spot_index) {
     PlayerState& player = game.player;
     const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(spot_index)];
-    game.hide_transition_from_pos = player.pos;
+    const Vec3 current_camera_pos = hide_camera_position(game);
+    const float current_camera_yaw = hide_camera_yaw(game);
+    const float current_camera_pitch = hide_camera_pitch(game);
+    game.hide_transition_from_pos = current_camera_pos;
     game.hide_transition_to_pos = Vec3{spot.hide_pos[0], spot.hide_pos[1], spot.hide_pos[2]};
-    game.hide_transition_from_yaw = player.yaw_degrees;
+    game.hide_transition_from_yaw = current_camera_yaw;
     game.hide_transition_to_yaw = spot.hide_yaw_degrees;
-    game.hide_transition_from_pitch = player.pitch_degrees;
+    game.hide_transition_from_pitch = current_camera_pitch;
     game.hide_transition_to_pitch = 0.0f;
     game.hide_transition_valid = true;
     game.hide_eye_height = spot.eye_height;
     game.hiding_spot = spot_index;
+    player.hide_blend = 0.0f;
+    player.prev_hide_blend = 0.0f;
     player.pos = game.hide_transition_to_pos;
     player.prev_pos = player.pos;
     player.yaw_degrees = spot.hide_yaw_degrees;
@@ -594,15 +631,22 @@ void leave_hiding_spot(GameState& game, const GameConfig& config) {
     PlayerState& player = game.player;
     const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)];
     game.hide_eye_height = spot.eye_height;
-    game.hide_transition_from_pos = player.pos;
-    game.hide_transition_to_pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
+    const Vec3 current_camera_pos = hide_camera_position(game);
+    const float current_camera_yaw = hide_camera_yaw(game);
+    const float current_camera_pitch = hide_camera_pitch(game);
+    // hide_blend is always 1 while leaving: it interpolates the saved hidden
+    // camera position (to_pos) back to the stand position (from_pos).
+    game.hide_transition_from_pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
+    game.hide_transition_to_pos = current_camera_pos;
     game.hide_transition_from_yaw = player.yaw_degrees;
-    game.hide_transition_to_yaw = player.yaw_degrees;
+    game.hide_transition_to_yaw = current_camera_yaw;
     game.hide_transition_from_pitch = player.pitch_degrees;
-    game.hide_transition_to_pitch = player.pitch_degrees;
+    game.hide_transition_to_pitch = current_camera_pitch;
     game.hide_transition_valid = true;
     game.hiding_spot = -1;
-    player.pos = game.hide_transition_to_pos;
+    player.hide_blend = 1.0f;
+    player.prev_hide_blend = 1.0f;
+    player.pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
     player.prev_pos = player.pos;
     player.crouched = false;
     game.step_distance = 0.0f;
@@ -1286,18 +1330,14 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
         eye += (nook_eye - eye) * hide_eased;
         // A small centre-of-motion dip sells the duck-under/stand-up action.
         eye -= 0.035f * 4.0f * hide_eased * (1.0f - hide_eased);
-        if (game.hide_transition_valid) {
-            camera.pos.x = game.hide_transition_from_pos.x +
-                           (game.hide_transition_to_pos.x - game.hide_transition_from_pos.x) * hide_eased;
-            camera.pos.y = game.hide_transition_from_pos.y +
-                           (game.hide_transition_to_pos.y - game.hide_transition_from_pos.y) * hide_eased;
-            camera.pos.z = game.hide_transition_from_pos.z +
-                           (game.hide_transition_to_pos.z - game.hide_transition_from_pos.z) * hide_eased;
-            const float yaw_delta = std::remainder(game.hide_transition_to_yaw - game.hide_transition_from_yaw, 360.0f);
-            camera.yaw_degrees = game.hide_transition_from_yaw + yaw_delta * hide_eased;
-            camera.pitch_degrees = game.hide_transition_from_pitch +
-                                   (game.hide_transition_to_pitch - game.hide_transition_from_pitch) * hide_eased;
-        }
+    }
+    if (game.hide_transition_valid) {
+        const Vec3 transition_pos = hide_camera_position(game);
+        camera.pos.x = transition_pos.x;
+        camera.pos.y = transition_pos.y;
+        camera.pos.z = transition_pos.z;
+        camera.yaw_degrees = hide_camera_yaw(game);
+        camera.pitch_degrees = hide_camera_pitch(game);
     }
     camera.pos.y += eye;
     camera.flashlight = player.flashlight;

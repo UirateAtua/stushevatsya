@@ -1,5 +1,7 @@
 #include "game/smoke.h"
 
+#include "game/save_game.h"
+
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

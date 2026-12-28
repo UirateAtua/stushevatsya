@@ -1,4 +1,5 @@
 // Minimal self-contained test harness.
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <chrono>

@@ -2148,6 +2148,19 @@ void test_cooked_enemy_integration() {
     // to the start-cell center forever.
     sb::GameState chase;
     CHECK(sb::game_start(chase, map, 7u, config, error));
+    // Keep this test about a lit player's chase response now that new runs
+    // correctly start without a flashlight.
+    bool chase_flashlight_seeded = false;
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        if (map.pickups[i].kind != "flashlight") continue;
+        chase.pickup_taken[i] = 1u;
+        chase.inventory.push_back(map.pickups[i].id);
+        chase.player.flashlight = true;
+        chase.player.battery = 1.0f;
+        chase_flashlight_seeded = true;
+        break;
+    }
+    CHECK(chase_flashlight_seeded);
     chase.player.pos = sb::Vec3{6.0f, 0.0f, 9.0f};
     chase.player.prev_pos = chase.player.pos;
     chase.player.yaw_degrees = 90.0f;

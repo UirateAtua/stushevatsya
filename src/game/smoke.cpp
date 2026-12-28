@@ -468,6 +468,8 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         game.pickup_taken[i] = 1u;
         game.inventory.push_back(map.pickups[i].id);
         game.player.battery = 1.0f;
+        // The script's Flashlight phase verifies an on -> off -> on toggle.
+        game.player.flashlight = true;
         break;
     }
 

@@ -238,6 +238,28 @@ uint32_t map_signature(const RuntimeMap& map) {
             hash_float(hash, tuning.second);
         }
     }
+    hash_byte(hash, 0xf3u);
+    for (const MapFootstepZone& zone : map.footstep_zones) {
+        hash_string(hash, zone.id);
+        hash_string(hash, zone.surface);
+        hash_byte(hash, 0xfeu);
+        const float zone_min[3] = {zone.min[0], 0.0f, zone.min[1]};
+        const float zone_max[3] = {zone.max[0], 0.0f, zone.max[1]};
+        hash_vec3(hash, zone_min);
+        hash_vec3(hash, zone_max);
+        hash_float(hash, zone.walk_radius);
+        hash_float(hash, zone.sprint_radius);
+        hash_float(hash, zone.crouch_radius);
+    }
+    hash_byte(hash, 0xf2u);
+    for (const MapAmbientZone& zone : map.ambient_zones) {
+        hash_string(hash, zone.id);
+        hash_string(hash, zone.loop);
+        hash_vec3(hash, zone.min);
+        hash_vec3(hash, zone.max);
+        hash_float(hash, zone.volume);
+        hash_float(hash, zone.fade_distance);
+    }
     hash_byte(hash, 0xf4u);
     const std::size_t enemy_count = map.enemies.empty() ? (map.has_enemy ? 1u : 0u) : map.enemies.size();
     hash_byte(hash, static_cast<uint8_t>(enemy_count));

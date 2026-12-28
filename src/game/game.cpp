@@ -874,6 +874,9 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     const float hide_target = game.hiding_spot >= 0 ? 1.0f : 0.0f;
     player.hide_blend += std::clamp(hide_target - player.hide_blend, -3.5f * dt, 3.5f * dt);
     if (player.hide_blend < 1e-4f) player.hide_blend = 0.0f;
+    if (game.hide_transition_valid && game.hiding_spot < 0 && player.hide_blend == 0.0f) {
+        game.hide_transition_valid = false;
+    }
 
     player.crouched = tick_input.crouch && !game.noclip && game.hiding_spot < 0 && game.reading_note < 0;
     const float crouch_target = player.crouched ? 1.0f : 0.0f;

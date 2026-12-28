@@ -160,6 +160,15 @@ struct GameState {
     // Eye height of the nook being entered/left; keeps the camera blend
     // well-defined while hide_blend decays after stepping out.
     float hide_eye_height = 0.0f;
+    // Camera-only endpoints for the short hide/leave transition. These are
+    // presentation state and are re-derived (or bypassed) after loading.
+    Vec3 hide_transition_from_pos{};
+    Vec3 hide_transition_to_pos{};
+    float hide_transition_from_yaw = 0.0f;
+    float hide_transition_to_yaw = 0.0f;
+    float hide_transition_from_pitch = 0.0f;
+    float hide_transition_to_pitch = 0.0f;
+    bool hide_transition_valid = false;
     std::vector<uint8_t> scare_triggered;
     std::vector<uint8_t> scare_pending;  // Triggered spatially while another presentation pulse was active.
     int active_scare = -1;

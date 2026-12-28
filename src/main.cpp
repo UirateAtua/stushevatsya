@@ -217,7 +217,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     if (!sb::find_data_root(data_root, error)) return report_error(stats, error);
     const std::string assets_root = data_root + "assets/";
     const std::string shaders_root = data_root + "shaders/gl330/";
-    const std::string map_path =
+    std::string map_path =
         options.map_path.empty() ? assets_root + "maps/relay/map.json" : options.map_path;
 
     // Settings persist in the per-user data directory. A missing file uses
@@ -255,13 +255,18 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     if (!sb::game_start(game, loaded_map, options.seed, config, error)) return report_error(stats, error);
     stats.collider_count = static_cast<int>(game.map.colliders.size());
 
-    // Only expose Continue/Load when the slot is parseable and compatible with
-    // the currently loaded map. A stale or corrupt file is left untouched.
+    // Continue may point to a different floor than the default start map.
+    // Read the safe map identifier first, then validate the full save there.
     bool save_available = false;
     if (have_save_path && sb::game_save_file_exists(save_path)) {
-        sb::GameState save_preview;
+        std::string saved_map_name;
         std::string validation_error;
-        save_available = sb::game_load_file(save_path, game.map, config, save_preview, validation_error);
+        sb::RuntimeMap saved_map;
+        sb::GameState save_preview;
+        if (sb::game_save_file_map_name(save_path, saved_map_name, validation_error) &&
+            sb::load_runtime_map(assets_root + "maps/" + saved_map_name + "/map.json", saved_map, validation_error)) {
+            save_available = sb::game_load_file(save_path, saved_map, config, save_preview, validation_error);
+        }
         if (!save_available) warn_message("save slot ignored: " + validation_error);
     }
 
@@ -271,7 +276,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         if (view == nullptr) return report_error(stats, "unknown view: " + options.view_name);
     }
 
-    const std::string title = game.map.title.empty() ? game.map.name : game.map.title;
+    std::string title = game.map.title.empty() ? game.map.name : game.map.title;
     if (!sb::window_open(kWindowWidth, kWindowHeight, title.c_str(), user_settings.fullscreen)) {
         return report_error(stats, "could not open a window with an OpenGL 3.3 context");
     }
@@ -397,7 +402,47 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         latch = sb::ButtonLatch{};
     };
 
-    int exit_code = 0;
+    const auto transition_level = [&](const std::string& destination, std::string& transition_error) {
+        const std::string destination_path = assets_root + "maps/" + destination + "/map.json";
+        sb::RuntimeMap destination_map;
+        if (!sb::load_runtime_map(destination_path, destination_map, transition_error)) {
+            transition_error = destination_path + ": " + transition_error;
+            return false;
+        }
+        sb::GpuScene destination_scene;
+        if (!sb::gpu_scene_load(destination_map, assets_root, destination_scene, transition_error)) return false;
+        sb::GameState destination_game;
+        if (!sb::game_enter_level(game, destination_map, config, destination_game, transition_error)) {
+            sb::gpu_scene_unload(destination_scene);
+            return false;
+        }
+        if (!sb::audio_refresh(audio, assets_root, destination_map, transition_error)) {
+            sb::gpu_scene_unload(destination_scene);
+            std::string ignored;
+            sb::audio_refresh(audio, assets_root, game.map, ignored);
+            return false;
+        }
+
+        sb::gpu_scene_unload(scene);
+        scene = std::move(destination_scene);
+        game = std::move(destination_game);
+        map_path = destination_path;
+        title = game.map.title.empty() ? game.map.name : game.map.title;
+        sb::window_set_title(title.c_str());
+        door_positions.assign(scene.doors.size(), sb::Vec3{});
+        stats.collider_count = static_cast<int>(game.map.colliders.size());
+        audio.next_game_sequence = game.sounds.written;
+        sb::fixed_clock_reset(clock);
+        latch = sb::ButtonLatch{};
+        crouch_latched = false;
+        crouch_was_down = false;
+        pending_action = sb::InventoryAction::None;
+        pending_close_note = false;
+        suppress_look = true;
+        return true;
+    };
+
+    int exit_code = 0;    int exit_code = 0;
     bool screenshot_taken = false;
     bool first_frame = true;
     bool quit_requested = false;
@@ -469,16 +514,36 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 bool loaded_game = false;
                 if (result.load_game) {
                     std::string load_error;
+                    std::string saved_map_name;
+                    sb::RuntimeMap saved_map;
+                    sb::GpuScene saved_scene;
                     sb::GameState restored;
-                    if (!have_save_path || !sb::game_load_file(save_path, game.map, config, restored, load_error)) {
+                    bool loaded = have_save_path &&
+                        sb::game_save_file_map_name(save_path, saved_map_name, load_error) &&
+                        sb::load_runtime_map(assets_root + "maps/" + saved_map_name + "/map.json",
+                                             saved_map, load_error) &&
+                        sb::gpu_scene_load(saved_map, assets_root, saved_scene, load_error) &&
+                        sb::game_load_file(save_path, saved_map, config, restored, load_error);
+                    if (loaded && !sb::audio_refresh(audio, assets_root, saved_map, load_error)) loaded = false;
+                    if (!loaded) {
+                        sb::gpu_scene_unload(saved_scene);
                         if (load_error.empty()) load_error = save_path_error;
                         warn_message("could not load game: " + load_error);
                         save_available = false;
                         sb::menu_set_save_available(menu, false);
                         const std::string* text = sb::map_string(game.map, "menu_load_failed");
                         menu.status_text = text != nullptr ? *text : "LOAD FAILED";
+                        std::string ignored;
+                        sb::audio_refresh(audio, assets_root, game.map, ignored);
                     } else {
+                        sb::gpu_scene_unload(scene);
+                        scene = std::move(saved_scene);
                         game = std::move(restored);
+                        map_path = assets_root + "maps/" + saved_map_name + "/map.json";
+                        title = game.map.title.empty() ? game.map.name : game.map.title;
+                        sb::window_set_title(title.c_str());
+                        door_positions.assign(scene.doors.size(), sb::Vec3{});
+                        stats.collider_count = static_cast<int>(game.map.colliders.size());
                         audio.next_game_sequence = game.sounds.written;
                         sb::menu_set_save_available(menu, true);
                         sb::menu_close(menu);
@@ -526,6 +591,17 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     sb::PlayerInput tick_input = frame_input;
                     sb::consume_buttons(latch, tick_input);
                     sb::game_tick(game, tick_input, config);
+                    if (!game.requested_level.empty()) break;
+                }
+                if (!game.requested_level.empty()) {
+                    const std::string destination = game.requested_level;
+                    std::string transition_error;
+                    if (!transition_level(destination, transition_error)) {
+                        game.player.pos = game.player.prev_pos;
+                        game.player.prev_pos = game.player.pos;
+                        game.requested_level.clear();
+                        warn_message("could not transition to " + destination + ": " + transition_error);
+                    }
                 }
             }
         }

@@ -2280,6 +2280,9 @@ void test_sound_queue_and_spatialization() {
     const sb::SoundSpatial muffled = sb::sound_spatialize(listener, 0.0f, ahead, 0.45f);
     CHECK(muffled.muffle > 0.5f);
     CHECK(muffled.gain < s_ahead.gain);
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepTile)) == "caption_footstep");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepMetal)) == "caption_footstep");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepWood)) == "caption_footstep");
 }
 
 void test_menu_model() {
@@ -2892,6 +2895,8 @@ void test_cooked_enemy_integration() {
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
     CHECK(map.has_enemy);
+    CHECK(!map.footstep_zones.empty());
+    CHECK(!map.ambient_zones.empty());
     sb::GameState game;
     sb::GameConfig config;
     CHECK(sb::game_start(game, map, 991u, config, error));
@@ -3535,6 +3540,43 @@ void test_game_noclip_sounds_and_events() {
         if (event != nullptr && event->cue == sb::SoundCue::Footstep) ++footsteps;
     }
     CHECK(footsteps >= 1);
+
+    sb::RuntimeMap metal_map = map;
+    sb::MapFootstepZone metal_zone;
+    metal_zone.id = "test_metal_floor";
+    metal_zone.min[0] = -10.0f; metal_zone.min[1] = -10.0f;
+    metal_zone.max[0] = 10.0f; metal_zone.max[1] = 10.0f;
+    metal_zone.surface = "metal";
+    metal_zone.walk_radius = 9.0f;
+    metal_zone.sprint_radius = 15.0f;
+    metal_zone.crouch_radius = 3.5f;
+    metal_map.footstep_zones.push_back(metal_zone);
+    sb::GameState metal_walk;
+    CHECK(sb::game_start(metal_walk, metal_map, 31u, config, error));
+    metal_walk.player.pos = sb::Vec3{2.0f, 0.0f, 2.0f};
+    metal_walk.player.prev_pos = metal_walk.player.pos;
+    metal_walk.player.yaw_degrees = 0.0f;
+    for (int i = 0; i < 45; ++i) {
+        sb::PlayerInput move;
+        move.move_forward = 1.0f;
+        move.faster = true;
+        sb::game_tick(metal_walk, move, config);
+    }
+    int metal_footsteps = 0;
+    for (uint32_t seq = sb::sound_oldest_sequence(metal_walk.sounds); seq < metal_walk.sounds.written; ++seq) {
+        const sb::SoundEvent* event = sb::sound_event_at(metal_walk.sounds, seq);
+        if (event != nullptr && event->cue == sb::SoundCue::FootstepMetal) ++metal_footsteps;
+    }
+    CHECK(metal_footsteps >= 1);
+    bool heard_metal_sprint = false;
+    for (uint32_t seq = sb::noise_log_oldest_sequence(metal_walk.noise_log);
+         seq < metal_walk.noise_log.written; ++seq) {
+        const sb::NoiseEvent* noise = sb::noise_log_at(metal_walk.noise_log, seq);
+        if (noise != nullptr && noise->kind == sb::NoiseKind::Sprint && near(noise->radius, 15.0f)) {
+            heard_metal_sprint = true;
+        }
+    }
+    CHECK(heard_metal_sprint);
 
     sb::GameState door_game;
     CHECK(sb::game_start(door_game, map, 5u, config, error));

@@ -30,6 +30,14 @@ constexpr float kMaxSavedProjectileExtent = 1000.0f;
 constexpr float kMaxSavedProjectileHeight = 100.0f;
 constexpr float kMaxSavedProjectileSpeed = 100.0f;
 
+bool safe_identifier(const std::string& value) {
+    if (value.empty() || value.size() > 64u) return false;
+    return std::all_of(value.begin(), value.end(), [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '_' || c == '-';
+    });
+}
+
 bool finite_vec3(Vec3 value) {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 }
@@ -192,6 +200,13 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_string(hash, objective.done_flag);
     }
     hash_byte(hash, 0xf7u);
+    for (const MapExit& exit : map.exits) {
+        hash_string(hash, exit.id);
+        hash_string(hash, exit.destination);
+        hash_vec3(hash, exit.min);
+        hash_vec3(hash, exit.max);
+    }
+    hash_byte(hash, 0xf5u);
     for (const MapHidingSpot& spot : map.hiding_spots) {
         hash_string(hash, spot.id);
         hash_vec3(hash, spot.pos);
@@ -454,7 +469,67 @@ int collected_count(const GameState& game, const char* kind) {
     for (std::size_t i = 0; i < game.map.pickups.size() && i < game.pickup_taken.size(); ++i) {
         if (game.map.pickups[i].kind == kind && game.pickup_taken[i] != 0u) ++count;
     }
+    for (const CampaignMapState& state : game.level_states) {
+        for (std::size_t i = 0; i < state.pickup_kinds.size() && i < state.pickup_taken.size(); ++i) {
+            if (state.pickup_kinds[i] == kind && state.pickup_taken[i] != 0u) ++count;
+        }
+    }
     return count;
+}
+
+bool campaign_item_collected(const GameState& game, const std::string& id) {
+    for (std::size_t i = 0; i < game.map.pickups.size() && i < game.pickup_taken.size(); ++i) {
+        if (game.map.pickups[i].id == id && game.pickup_taken[i] != 0u &&
+            (game.map.pickups[i].kind == "key" || game.map.pickups[i].kind == "flashlight")) return true;
+    }
+    for (const CampaignMapState& state : game.level_states) {
+        for (std::size_t i = 0; i < state.pickup_ids.size() && i < state.pickup_taken.size() &&
+                                i < state.pickup_kinds.size(); ++i) {
+            if (state.pickup_ids[i] == id && state.pickup_taken[i] != 0u &&
+                (state.pickup_kinds[i] == "key" || state.pickup_kinds[i] == "flashlight")) return true;
+        }
+    }
+    return false;
+}
+
+bool valid_campaign_state(const CampaignMapState& state) {
+    if (!safe_identifier(state.map_name) ||
+        state.door_ids.size() != state.door_open_target.size() ||
+        state.door_ids.size() != state.door_progress.size() ||
+        state.pickup_ids.size() != state.pickup_kinds.size() ||
+        state.pickup_ids.size() != state.pickup_taken.size() ||
+        state.pickup_ids.size() != state.note_read.size() ||
+        state.trigger_ids.size() != state.trigger_fired.size() ||
+        state.scare_ids.size() != state.scare_triggered.size() ||
+        state.scare_ids.size() != state.scare_pending.size() ||
+        state.door_ids.size() > 256u || state.pickup_ids.size() > 512u ||
+        state.trigger_ids.size() > 512u || state.scare_ids.size() > 256u) return false;
+    const auto unique_safe = [](const std::vector<std::string>& values) {
+        std::set<std::string> seen;
+        for (const std::string& value : values) {
+            if (!safe_identifier(value) || !seen.insert(value).second) return false;
+        }
+        return true;
+    };
+    if (!unique_safe(state.door_ids) || !unique_safe(state.pickup_ids) ||
+        !unique_safe(state.trigger_ids) || !unique_safe(state.scare_ids)) return false;
+    for (std::size_t i = 0; i < state.door_ids.size(); ++i) {
+        if (state.door_open_target[i] > 1u || !std::isfinite(state.door_progress[i]) ||
+            state.door_progress[i] < 0.0f || state.door_progress[i] > 1.0f) return false;
+    }
+    for (std::size_t i = 0; i < state.pickup_ids.size(); ++i) {
+        const std::string& kind = state.pickup_kinds[i];
+        if (kind != "key" && kind != "battery" && kind != "throwable" &&
+            kind != "flashlight" && kind != "note" && kind != "switch") return false;
+        if (state.pickup_taken[i] > 1u || state.note_read[i] > 1u ||
+            (state.note_read[i] != 0u && kind != "note")) return false;
+    }
+    for (uint8_t fired : state.trigger_fired) if (fired > 1u) return false;
+    for (std::size_t i = 0; i < state.scare_ids.size(); ++i) {
+        if (state.scare_triggered[i] > 1u || state.scare_pending[i] > 1u ||
+            (state.scare_triggered[i] != 0u && state.scare_pending[i] != 0u)) return false;
+    }
+    return true;
 }
 
 }  // namespace
@@ -464,10 +539,29 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     if (game.failed) return fail(error, "cannot save after the player has been caught");
     if (game.noclip) return fail(error, "disable noclip before saving");
     if (game.pickup_taken.size() != game.map.pickups.size() ||
+        game.note_read.size() != game.map.pickups.size() ||
+        game.trigger_fired.size() != game.map.triggers.size() ||
         game.scare_triggered.size() != game.map.scares.size() ||
         game.scare_pending.size() != game.map.scares.size() ||
         game.world.doors.size() != game.map.doors.size()) {
         return fail(error, "game state does not match its map");
+    }
+    if (!game.requested_level.empty()) return fail(error, "cannot save while a level transition is pending");
+    if (game.level_states.size() > 32u || game.campaign_flags.size() > 1024u) {
+        return fail(error, "campaign contains too many saved levels or progress flags");
+    }
+    std::set<std::string> saved_level_names;
+    for (const CampaignMapState& state : game.level_states) {
+        if (!valid_campaign_state(state) || state.map_name == game.map.name ||
+            !saved_level_names.insert(state.map_name).second) {
+            return fail(error, "campaign map state is invalid or duplicated");
+        }
+    }
+    std::set<std::string> progress_flags;
+    for (const std::string& flag : game.campaign_flags) {
+        if (!safe_identifier(flag) || !progress_flags.insert(flag).second) {
+            return fail(error, "campaign flags contain an invalid or duplicate identifier");
+        }
     }
     if (!finite_vec3(game.player.pos) || !std::isfinite(game.player.yaw_degrees) ||
         !std::isfinite(game.player.pitch_degrees) || !std::isfinite(game.player.bob_phase) ||
@@ -522,11 +616,9 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (item.empty() || !owned_items.insert(item).second) {
             return fail(error, "inventory contains an invalid or duplicate item");
         }
-        bool known = false;
-        for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
-            if (game.map.pickups[i].id == item && game.pickup_taken[i] != 0u) known = true;
+        if (!campaign_item_collected(game, item)) {
+            return fail(error, "inventory references an unknown or uncollected campaign item");
         }
-        if (!known) return fail(error, "inventory references an unknown or uncollected item");
     }
     for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
         const bool taken = game.pickup_taken[i] != 0u;
@@ -537,6 +629,22 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if ((game.map.pickups[i].kind == "key" || game.map.pickups[i].kind == "flashlight") && taken != owned) {
             return fail(error, "pickup visibility and inventory contents disagree");
         }
+    }
+    bool flashlight_in_campaign = false;
+    for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
+        flashlight_in_campaign = flashlight_in_campaign ||
+            (game.map.pickups[i].kind == "flashlight" && game.pickup_taken[i] != 0u &&
+             owned_items.find(game.map.pickups[i].id) != owned_items.end());
+    }
+    for (const CampaignMapState& state : game.level_states) {
+        for (std::size_t i = 0; i < state.pickup_ids.size(); ++i) {
+            flashlight_in_campaign = flashlight_in_campaign ||
+                (state.pickup_kinds[i] == "flashlight" && state.pickup_taken[i] != 0u &&
+                 owned_items.find(state.pickup_ids[i]) != owned_items.end());
+        }
+    }
+    if (game.flashlight_owned != flashlight_in_campaign) {
+        return fail(error, "flashlight ownership does not match the collected campaign item");
     }
 
     if (game.batteries < 0 || game.batteries > collected_count(game, "battery") || game.throwables < 0 ||
@@ -559,6 +667,47 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     out += "{\n  \"version\": " + std::to_string(kSaveGameVersion) + ",\n";
     out += "  \"map_name\": " + json_string(game.map.name) + ",\n";
     out += "  \"map_signature\": " + std::to_string(map_signature(game.map)) + ",\n";
+    out += std::string("  \"flashlight_owned\": ") + (game.flashlight_owned ? "true" : "false") + ",\n";
+    out += "  \"campaign_flags\": [";
+    for (std::size_t i = 0; i < game.campaign_flags.size(); ++i) {
+        if (i != 0u) out += ",";
+        out += json_string(game.campaign_flags[i]);
+    }
+    out += "],\n  \"level_states\": [";
+    for (std::size_t i = 0; i < game.level_states.size(); ++i) {
+        if (i != 0u) out += ",";
+        const CampaignMapState& state = game.level_states[i];
+        out += "{\"map_name\":" + json_string(state.map_name) + ",\"doors\":[";
+        for (std::size_t j = 0; j < state.door_ids.size(); ++j) {
+            if (j != 0u) out += ",";
+            out += "{\"id\":" + json_string(state.door_ids[j]) +
+                   ",\"open_target\":" + std::string(state.door_open_target[j] != 0u ? "true" : "false") +
+                   ",\"progress\":" + float_text(state.door_progress[j]) + "}";
+        }
+        out += "],\"pickups\":[";
+        for (std::size_t j = 0; j < state.pickup_ids.size(); ++j) {
+            if (j != 0u) out += ",";
+            out += "{\"id\":" + json_string(state.pickup_ids[j]) +
+                   ",\"kind\":" + json_string(state.pickup_kinds[j]) +
+                   ",\"taken\":" + std::string(state.pickup_taken[j] != 0u ? "true" : "false") +
+                   ",\"read\":" + std::string(state.note_read[j] != 0u ? "true" : "false") + "}";
+        }
+        out += "],\"triggers\":[";
+        for (std::size_t j = 0; j < state.trigger_ids.size(); ++j) {
+            if (j != 0u) out += ",";
+            out += "{\"id\":" + json_string(state.trigger_ids[j]) +
+                   ",\"fired\":" + std::string(state.trigger_fired[j] != 0u ? "true" : "false") + "}";
+        }
+        out += "],\"scares\":[";
+        for (std::size_t j = 0; j < state.scare_ids.size(); ++j) {
+            if (j != 0u) out += ",";
+            out += "{\"id\":" + json_string(state.scare_ids[j]) +
+                   ",\"triggered\":" + std::string(state.scare_triggered[j] != 0u ? "true" : "false") +
+                   ",\"pending\":" + std::string(state.scare_pending[j] != 0u ? "true" : "false") + "}";
+        }
+        out += "]}";
+    }
+    out += "],\n";
     out += "  \"seed\": " + json_string(std::to_string(game.seed)) + ",\n";
     out += "  \"rng_state\": " + json_string(std::to_string(game.rng.state)) + ",\n";
     out += "  \"tick_count\": " + std::to_string(game.tick_count) + ",\n";
@@ -725,6 +874,98 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     restored.reload_count = static_cast<int>(reload_count);
     restored.fail_count = static_cast<int>(fail_count);
     restored.step_distance = step_distance;
+
+    if (!read_bool(root, "flashlight_owned", restored.flashlight_owned, error)) return false;
+    const JsonValue* campaign_flags = member(root, "campaign_flags", error);
+    if (campaign_flags == nullptr || !campaign_flags->is_array() || campaign_flags->items.size() > 1024u) {
+        return fail(error, "campaign_flags must be an array of at most 1024 entries");
+    }
+    std::set<std::string> loaded_flags;
+    for (const JsonValue& item : campaign_flags->items) {
+        if (!item.is_string() || !safe_identifier(item.text) || !loaded_flags.insert(item.text).second) {
+            return fail(error, "campaign_flags contains an invalid or duplicate identifier");
+        }
+        restored.campaign_flags.push_back(item.text);
+    }
+
+    const JsonValue* level_states = member(root, "level_states", error);
+    if (level_states == nullptr || !level_states->is_array() || level_states->items.size() > 32u) {
+        return fail(error, "level_states must be an array of at most 32 entries");
+    }
+    std::set<std::string> loaded_level_names;
+    for (const JsonValue& item : level_states->items) {
+        if (!item.is_object()) return fail(error, "campaign level state must be an object");
+        CampaignMapState state;
+        if (!read_string(item, "map_name", state.map_name, error) ||
+            !safe_identifier(state.map_name) || state.map_name == map.name ||
+            !loaded_level_names.insert(state.map_name).second) {
+            return fail(error, "campaign level name is invalid, duplicated or matches the current map");
+        }
+        const JsonValue* state_doors = member(item, "doors", error);
+        const JsonValue* state_pickups = member(item, "pickups", error);
+        const JsonValue* state_triggers = member(item, "triggers", error);
+        const JsonValue* state_scares = member(item, "scares", error);
+        if (state_doors == nullptr || !state_doors->is_array() || state_doors->items.size() > 256u ||
+            state_pickups == nullptr || !state_pickups->is_array() || state_pickups->items.size() > 512u ||
+            state_triggers == nullptr || !state_triggers->is_array() || state_triggers->items.size() > 512u ||
+            state_scares == nullptr || !state_scares->is_array() || state_scares->items.size() > 256u) {
+            return fail(error, "campaign level state contains an invalid collection size");
+        }
+        for (const JsonValue& entry : state_doors->items) {
+            std::string id;
+            bool open = false;
+            float progress = 0.0f;
+            if (!entry.is_object() || !read_string(entry, "id", id, error) ||
+                !read_bool(entry, "open_target", open, error) || !read_number(entry, "progress", progress, error)) {
+                return false;
+            }
+            state.door_ids.push_back(id);
+            state.door_open_target.push_back(open ? 1u : 0u);
+            state.door_progress.push_back(progress);
+        }
+        for (const JsonValue& entry : state_pickups->items) {
+            std::string id;
+            std::string kind;
+            bool taken = false;
+            bool read = false;
+            if (!entry.is_object() || !read_string(entry, "id", id, error) ||
+                !read_string(entry, "kind", kind, error) || !read_bool(entry, "taken", taken, error) ||
+                !read_bool(entry, "read", read, error)) {
+                return false;
+            }
+            state.pickup_ids.push_back(id);
+            state.pickup_kinds.push_back(kind);
+            state.pickup_taken.push_back(taken ? 1u : 0u);
+            state.note_read.push_back(read ? 1u : 0u);
+        }
+        for (const JsonValue& entry : state_triggers->items) {
+            std::string id;
+            bool fired = false;
+            if (!entry.is_object() || !read_string(entry, "id", id, error) ||
+                !read_bool(entry, "fired", fired, error)) {
+                return false;
+            }
+            state.trigger_ids.push_back(id);
+            state.trigger_fired.push_back(fired ? 1u : 0u);
+        }
+        for (const JsonValue& entry : state_scares->items) {
+            std::string id;
+            bool triggered = false;
+            bool pending = false;
+            if (!entry.is_object() || !read_string(entry, "id", id, error) ||
+                !read_bool(entry, "triggered", triggered, error) ||
+                !read_bool(entry, "pending", pending, error)) {
+                return false;
+            }
+            state.scare_ids.push_back(id);
+            state.scare_triggered.push_back(triggered ? 1u : 0u);
+            state.scare_pending.push_back(pending ? 1u : 0u);
+        }
+        if (!valid_campaign_state(state)) {
+            return fail(error, "campaign level state contains invalid or incompatible values");
+        }
+        restored.level_states.push_back(std::move(state));
+    }
 
     const JsonValue* player = member(root, "player", error);
     if (player == nullptr || !player->is_object()) return fail(error, "player must be an object");
@@ -906,11 +1147,9 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         if (!item.is_string() || item.text.empty() || !items.insert(item.text).second) {
             return fail(error, "inventory contains an invalid or duplicate item");
         }
-        bool known = false;
-        for (std::size_t i = 0; i < map.pickups.size(); ++i) {
-            if (map.pickups[i].id == item.text && restored.pickup_taken[i] != 0u) known = true;
+        if (!campaign_item_collected(restored, item.text)) {
+            return fail(error, "inventory references an unknown or uncollected campaign item");
         }
-        if (!known) return fail(error, "inventory references an unknown or uncollected item");
         restored.inventory.push_back(item.text);
     }
     for (std::size_t i = 0; i < map.pickups.size(); ++i) {
@@ -923,6 +1162,22 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         if ((map.pickups[i].kind == "key" || map.pickups[i].kind == "flashlight") && taken != owned) {
             return fail(error, "pickup visibility and inventory contents disagree");
         }
+    }
+    bool flashlight_in_campaign = false;
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        flashlight_in_campaign = flashlight_in_campaign ||
+            (map.pickups[i].kind == "flashlight" && restored.pickup_taken[i] != 0u &&
+             game_has_item(restored, map.pickups[i].id));
+    }
+    for (const CampaignMapState& state : restored.level_states) {
+        for (std::size_t i = 0; i < state.pickup_ids.size(); ++i) {
+            flashlight_in_campaign = flashlight_in_campaign ||
+                (state.pickup_kinds[i] == "flashlight" && state.pickup_taken[i] != 0u &&
+                 game_has_item(restored, state.pickup_ids[i]));
+        }
+    }
+    if (restored.flashlight_owned != flashlight_in_campaign) {
+        return fail(error, "flashlight ownership does not match the collected campaign item");
     }
 
     std::set<std::string> reachable_flags;

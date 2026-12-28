@@ -391,6 +391,131 @@ def make_note_rustle():
     return normalize(samples, 0.6)
 
 
+def make_footstep_tile():
+    """Short ceramic-tile step: crisp heel tick with a small hollow room body."""
+    duration = 0.17
+    count = int(RATE * duration)
+    samples = []
+    rng = random.Random(7311)
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.11 * (noise - low)
+        env = math.exp(-t * 27.0)
+        heel = math.exp(-((t - 0.018) / 0.012) ** 2)
+        toe = 0.42 * math.exp(-((t - 0.075) / 0.022) ** 2)
+        body = 0.30 * math.sin(TAU * 205.0 * t) + 0.12 * math.sin(TAU * 410.0 * t)
+        samples.append(env * ((heel + toe) * (0.50 * noise + 0.20 * low) + body))
+    fade_edges(samples, int(0.001 * RATE), int(0.035 * RATE))
+    return normalize(samples, 0.48)
+
+
+def make_footstep_metal():
+    """Hollow metal tread with two bright clacks and a short resonant ring."""
+    duration = 0.24
+    count = int(RATE * duration)
+    samples = []
+    rng = random.Random(7312)
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.045 * (noise - low)
+        strike = math.exp(-((t - 0.018) / 0.009) ** 2) + 0.48 * math.exp(-((t - 0.085) / 0.014) ** 2)
+        ring = math.exp(-t * 15.0) * (0.45 * math.sin(TAU * 510.0 * t) +
+                                      0.24 * math.sin(TAU * 785.0 * t + 0.2) +
+                                      0.10 * math.sin(TAU * 1260.0 * t))
+        samples.append(strike * (0.38 * noise + 0.15 * low) + ring)
+    fade_edges(samples, int(0.001 * RATE), int(0.065 * RATE))
+    return normalize(samples, 0.42)
+
+
+def make_footstep_wood():
+    """Muted wooden footfall: rounded low thump and a quick dry creak."""
+    duration = 0.19
+    count = int(RATE * duration)
+    samples = []
+    rng = random.Random(7313)
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.18 * (noise - low)
+        thud = math.exp(-((t - 0.028) / 0.024) ** 2)
+        creak = math.exp(-((t - 0.06) / 0.045) ** 2) * math.sin(TAU * (170.0 * t + 24.0 * t * t))
+        samples.append(thud * (0.46 * low + 0.12 * noise) + 0.25 * creak)
+    fade_edges(samples, int(0.002 * RATE), int(0.045 * RATE))
+    return normalize(samples, 0.50)
+
+
+def make_pipe_hum():
+    """Six-second seamless low pipe resonance with slow beating harmonics."""
+    duration = 6.0
+    count = int(RATE * duration)
+    rng = random.Random(7421)
+    partials = []
+    for frequency, amplitude in ((42.0, 0.42), (63.0, 0.27), (84.0, 0.18),
+                                 (126.0, 0.12), (168.0, 0.07), (252.0, 0.04)):
+        partials.append((int(round(frequency * duration)), amplitude, rng.uniform(0.0, TAU)))
+    samples = []
+    for i in range(count):
+        angle = TAU * i / count
+        env = 0.78 + 0.13 * math.sin(angle) + 0.06 * math.sin(angle * 2.0 + 0.4)
+        value = sum(amp * math.sin(angle * cycles + phase) for cycles, amp, phase in partials)
+        samples.append(value * env)
+    return normalize(samples, 0.42)
+
+
+def make_water_drip():
+    """Six-second seamless damp drip loop, with three soft periodic impacts."""
+    duration = 6.0
+    count = int(RATE * duration)
+    samples = []
+    rng = random.Random(7422)
+    positions = (0.55, 2.35, 4.65)
+    phases = (0.1, 1.7, 2.4)
+    for i in range(count):
+        t = i / RATE
+        value = 0.035 * math.sin(TAU * 37.0 * t) + 0.018 * math.sin(TAU * 61.0 * t + 0.3)
+        for index, position in enumerate(positions):
+            delta = (t - position) % duration
+            if delta < 0.34:
+                value += math.exp(-delta * 17.0) * (
+                    0.22 * math.sin(TAU * (720.0 + index * 95.0) * delta + phases[index]) +
+                    0.11 * math.sin(TAU * (1320.0 + index * 120.0) * delta)
+                )
+        noise = rng.uniform(-1.0, 1.0)
+        value += 0.006 * noise
+        samples.append(value)
+    # Blend a tiny loop seam to hide deterministic noise's discontinuity.
+    fade = int(0.035 * RATE)
+    for i in range(fade):
+        t = (i + 1) / fade
+        blended = samples[i] * (1.0 - t) + samples[-fade + i] * t
+        samples[i] = blended
+        samples[-fade + i] = blended
+    return normalize(samples, 0.32)
+
+
+def make_air_vent():
+    """Four-second seamless ventilation bed with fan blade harmonics and air."""
+    duration = 4.0
+    count = int(RATE * duration)
+    rng = random.Random(7423)
+    partials = []
+    for frequency, amplitude in ((48.0, 0.36), (96.0, 0.24), (144.0, 0.13),
+                                 (192.0, 0.08), (288.0, 0.05), (384.0, 0.03)):
+        partials.append((int(round(frequency * duration)), amplitude, rng.uniform(0.0, TAU)))
+    samples = []
+    for i in range(count):
+        angle = TAU * i / count
+        hum = sum(amp * math.sin(angle * cycles + phase) for cycles, amp, phase in partials)
+        air = 0.045 * math.sin(angle * 18.0 + 0.6) + 0.025 * math.sin(angle * 43.0 + 2.1)
+        samples.append(hum * (0.82 + 0.08 * math.sin(angle * 2.0)) + air)
+    return normalize(samples, 0.34)
+
+
 # Generator names mirror catalog basenames (`make_<basename>`). The shared
 # catalog decides which of these functions are emitted as runtime WAV assets.
 GENERATORS = {

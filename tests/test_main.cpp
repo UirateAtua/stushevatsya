@@ -3273,6 +3273,9 @@ void test_hiding_spots_and_notes() {
     sb::enemy_tick(enemy, world, game.player.pos, rng, config.enemy, result, hidden_visibility);
     CHECK(!result.caught_player);
 
+    // Let the entry camera reach the authored hidden endpoint before reversing it.
+    for (int tick = 0; tick < 12; ++tick) sb::game_tick(game, idle_transition, config);
+
     // Step back out to the authored stand position.
     sb::PlayerInput leave;
     leave.interact = true;
@@ -3333,6 +3336,7 @@ void test_hiding_spots_and_notes() {
     game.player.pitch_degrees = -40.6f;
     sb::game_tick(game, hide, config);
     CHECK(game.hiding_spot == 0);
+    for (int tick = 0; tick < 24; ++tick) sb::game_tick(game, idle_transition, config);
     std::string json;
     CHECK(sb::game_save_to_json(game, json, error));
     sb::GameState restored;
@@ -3344,6 +3348,7 @@ void test_hiding_spots_and_notes() {
 
     // A save with a reading note round-trips the open sheet.
     sb::game_tick(game, leave, config);
+    for (int tick = 0; tick < 24; ++tick) sb::game_tick(game, idle_transition, config);
     game.player.pos = sb::Vec3{1.5f, 0.0f, 2.9f};
     game.player.prev_pos = game.player.pos;
     game.player.yaw_degrees = 0.0f;

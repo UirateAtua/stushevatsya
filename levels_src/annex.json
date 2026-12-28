@@ -96,5 +96,27 @@
    ]
   }
  ],
+ "enemies": [
+  {
+   "id": "annex_stalker",
+   "archetype": "stalker",
+   "spawn": {"pos": [1.5, 0, 5.5], "yaw_degrees": 0},
+   "patrol": [
+    {"pos": [1.5, 5.5], "wait": 0.8},
+    {"pos": [1.5, 2.0], "wait": 0.5},
+    {"pos": [3.0, 2.0], "wait": 0.8}
+   ]
+  },
+  {
+   "id": "annex_crawler",
+   "archetype": "crawler",
+   "spawn": {"pos": [5.5, 0, 5.5], "yaw_degrees": 180},
+   "patrol": [
+    {"pos": [5.5, 5.5], "wait": 0.8},
+    {"pos": [5.5, 2.0], "wait": 0.5},
+    {"pos": [3.5, 2.0], "wait": 0.8}
+   ]
+  }
+ ],
  "strings": {}
 }

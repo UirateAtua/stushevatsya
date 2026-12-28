@@ -22,6 +22,28 @@ bool finite_position(Vec3 pos) {
     return std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z);
 }
 
+void disable_enemies(GameState& game) {
+    game.enemy.active = false;
+    for (EnemyState& enemy : game.additional_enemies) enemy.active = false;
+}
+
+bool reset_enemies(GameState& game, const GameConfig& config, std::string& error) {
+    if (!enemy_init(game.map, game.world, config.enemy, game.enemy, error)) return false;
+    if (game.additional_enemies.size() != (game.map.enemies.empty() ? 0u : game.map.enemies.size() - 1u)) {
+        error = "smoke enemy group size does not match the authored map";
+        return false;
+    }
+    for (std::size_t i = 0; i < game.additional_enemies.size(); ++i) {
+        EnemyConfig enemy_config = config.enemy;
+        const MapEnemy& authored = game.map.enemies[i + 1u];
+        for (const auto& entry : authored.tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
+        if (!enemy_init(game.map, authored, game.world, enemy_config, game.additional_enemies[i], error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 const MapExit* find_exit_to(const RuntimeMap& map, const std::string& destination) {
     for (const MapExit& exit : map.exits) {
         if (exit.destination == destination) return &exit;
@@ -102,7 +124,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
 
     // Maps without exits still get a deterministic fixed-tick simulation.
     if (source.map.exits.empty()) {
-        if (source.enemy.active) source.enemy.active = false;
+        disable_enemies(source);
         for (int tick = 0; tick < ticks; ++tick) {
             PlayerInput idle;
             game_tick(source, idle, config);
@@ -169,7 +191,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         }
     }
 
-    if (destination.enemy.active) destination.enemy.active = false;
+    disable_enemies(destination);
     for (int tick = 0; tick < ticks; ++tick) {
         PlayerInput tick_input;
         game_tick(destination, tick_input, config);
@@ -179,8 +201,9 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
             return false;
         }
     }
-    if (destination.map.has_enemy) {
-        if (!enemy_init(destination.map, destination.world, config.enemy, destination.enemy, error)) return false;
+    if (!reset_enemies(destination, config, error)) {
+        error = "could not restore destination enemy state for saving: " + error;
+        return false;
     }
 
     std::string saved_text;
@@ -201,7 +224,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         return false;
     }
 
-    loaded_destination.enemy.active = false;
+    disable_enemies(loaded_destination);
     loaded_destination.player.pos = exit_center(return_exit_copy);
     loaded_destination.player.prev_pos = loaded_destination.player.pos;
     game_tick(loaded_destination, idle, config);

@@ -2473,6 +2473,30 @@
       ],
       "yaw_degrees": 0,
       "collide": false
+    },
+    {
+      "id": "treatment_patient_figure",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_character_patient",
+      "origin": [
+        12.35,
+        0,
+        4.85
+      ],
+      "yaw_degrees": 180,
+      "collide": false
+    },
+    {
+      "id": "storage_maintenance_figure",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_character_maintenance",
+      "origin": [
+        7.55,
+        0,
+        15.2
+      ],
+      "yaw_degrees": 270,
+      "collide": false
     }
   ],
   "hiding_spots": [

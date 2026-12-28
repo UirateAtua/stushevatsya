@@ -40,7 +40,7 @@ struct MapDoor {
 struct MapPickup {
     std::string id;       // also the inventory item id
     std::string label;    // display label for the inventory and interaction prompt
-    std::string kind = "key";  // "key", "battery" or "throwable"
+    std::string kind = "key";  // "key", "battery", "throwable" or "flashlight"
     std::vector<MapPart> parts;
     float pos[3] = {0.0f, 0.0f, 0.0f};
     float bounds_min[3] = {0.0f, 0.0f, 0.0f};  // local interaction bounds

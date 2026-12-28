@@ -49,6 +49,17 @@ float move_to(GameState& game, const GameConfig& config, PlayerInput& input, flo
     return dist;
 }
 
+// Aims the view ray at a 3D point using one look frame; the smoke loop calls
+// game_apply_look with these deltas before the tick.
+void aim_at_point(GameState& game, const GameConfig& config, PlayerInput& input, float x, float y, float z) {
+    aim_at(game, config, input, x, z);
+    const float dx = x - game.player.pos.x;
+    const float dz = z - game.player.pos.z;
+    const float dy = y - (game.player.pos.y + config.player.eye_height);
+    const float desired = std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * (180.0f / kPi);
+    input.look_dy = (game.player.pitch_degrees - desired) / config.look_degrees_per_pixel;
+}
+
 enum class Phase {
     WallWalk,
     NavApproach,
@@ -58,6 +69,14 @@ enum class Phase {
     Back,
     CloseDoorway,
     Flashlight,
+    NookApproach,
+    NookAim,
+    NookEnter,
+    NookHidden,
+    NoteAim,
+    NoteOpen,
+    NoteReading,
+    NoteClose,
     ReloadMove,
     Reloading,
     Done,
@@ -66,6 +85,14 @@ enum class Phase {
 
 constexpr int kDoorIndex = 0;  // intake_door in the relay sandbox
 
+// Returns the index of a pickup by id, or map.pickups.size() when missing.
+std::size_t pickup_index_by_id(const RuntimeMap& map, const char* id) {
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        if (map.pickups[i].id == id) return i;
+    }
+    return map.pickups.size();
+}
+
 struct SmokeScript {
     std::string map_path;
     std::string error;
@@ -73,6 +100,15 @@ struct SmokeScript {
     int phase_ticks = 0;
     bool saw_door_closing = false;
     bool reload_checked = false;
+    std::size_t nook_index = 0;
+    std::size_t note_index = 0;
+
+    void bind_fixtures(const RuntimeMap& map) {
+        for (std::size_t i = 0; i < map.hiding_spots.size(); ++i) {
+            if (map.hiding_spots[i].id == "intake_table_nook") nook_index = i;
+        }
+        note_index = pickup_index_by_id(map, "intake_note");
+    }
 
     void fail(const std::string& message) {
         if (error.empty()) error = message;
@@ -200,14 +236,146 @@ struct SmokeScript {
                 if (pt == 1 && game.player.flashlight) fail("flashlight did not toggle off");
                 if (pt == 2) input.flashlight = true;
                 if (pt == 3 && !game.player.flashlight) fail("flashlight did not toggle back on");
-                if (pt >= 4 && phase == Phase::Flashlight) go(Phase::ReloadMove);
+                if (pt >= 4 && phase == Phase::Flashlight) go(Phase::NookApproach);
+                break;
+            }
+            case Phase::NookApproach: {
+                // Walk to the stand position in front of the intake table nook.
+                const float dist = move_to(game, config, input, 9.0f, 4.0f);
+                if (dist <= 0.03f) {
+                    if (game.map.hiding_spots.size() <= nook_index || note_index >= game.map.pickups.size() ||
+                        game.map.pickups[note_index].kind != "note") {
+                        fail("relay nook or note fixtures are missing");
+                    } else {
+                        go(Phase::NookAim);
+                    }
+                } else if (pt >= 220) {
+                    fail("timed out walking to the intake table nook");
+                }
+                break;
+            }
+            case Phase::NookAim: {
+                aim_at_point(game, config, input, 9.0f, 0.35f, 4.75f);
+                if (pt > 0) {
+                    const InteractionTarget target = game_interaction_target(game, config);
+                    if (target.kind != InteractionKind::HidingSpot ||
+                        target.index != static_cast<int>(nook_index)) {
+                        fail("could not target the intake table nook");
+                    } else {
+                        go(Phase::NookEnter);
+                    }
+                }
+                break;
+            }
+            case Phase::NookEnter: {
+                aim_at_point(game, config, input, 9.0f, 0.35f, 4.75f);
+                input.interact = pt == 0;
+                if (pt == 1) {
+                    const MapHidingSpot& spot = game.map.hiding_spots[nook_index];
+                    if (game.hiding_spot != static_cast<int>(nook_index)) {
+                        fail("interact did not enter the nook");
+                    } else if (game.player.pos.x != spot.hide_pos[0] ||
+                               game.player.pos.z != spot.hide_pos[2] ||
+                               game.player.yaw_degrees != spot.hide_yaw_degrees) {
+                        fail("entering the nook did not snap position and facing");
+                    } else if (game.player.flashlight) {
+                        fail("the flashlight stayed on while hiding");
+                    } else {
+                        go(Phase::NookHidden);
+                    }
+                }
+                break;
+            }
+            case Phase::NookHidden: {
+                // Look is clamped to the nook cone and movement is locked;
+                // stepping out returns to the authored stand position.
+                const MapHidingSpot& spot = game.map.hiding_spots[nook_index];
+                if (pt == 0) {
+                    input.look_dx = 5000.0f;  // a huge turn that must be clamped
+                    input.move_forward = 1.0f;
+                } else if (pt == 1) {
+                    if (game.player.yaw_degrees > spot.hide_yaw_degrees + spot.yaw_limit_degrees + 0.01f ||
+                        game.player.yaw_degrees < spot.hide_yaw_degrees - spot.yaw_limit_degrees - 0.01f) {
+                        fail("look was not clamped to the nook cone");
+                    } else if (distance_xz(game.player.pos, Vec3{spot.hide_pos[0], 0.0f, spot.hide_pos[2]}) >
+                               0.001f) {
+                        fail("the hidden player moved out of the nook");
+                    }
+                } else if (pt == 2) {
+                    aim_at_point(game, config, input, 9.0f, 0.35f, 4.75f);
+                    input.interact = true;
+                } else if (pt == 3) {
+                    if (game.hiding_spot != -1) fail("interact did not leave the nook");
+                    if (distance_xz(game.player.pos, Vec3{spot.pos[0], 0.0f, spot.pos[2]}) > 0.001f) {
+                        fail("leaving the nook did not return to the stand position");
+                    } else {
+                        go(Phase::NoteAim);
+                    }
+                }
+                break;
+            }
+            case Phase::NoteAim: {
+                const MapPickup& note = game.map.pickups[note_index];
+                const float note_y = note.pos[1] + 0.5f * (note.bounds_min[1] + note.bounds_max[1]);
+                aim_at_point(game, config, input, note.pos[0], note_y, note.pos[2]);
+                if (pt > 0) {
+                    const InteractionTarget target = game_interaction_target(game, config);
+                    if (target.kind != InteractionKind::Pickup ||
+                        target.index != static_cast<int>(note_index)) {
+                        fail("could not target the intake note on the table");
+                    } else {
+                        go(Phase::NoteOpen);
+                    }
+                }
+                break;
+            }
+            case Phase::NoteOpen: {
+                const MapPickup& note = game.map.pickups[note_index];
+                const float note_y = note.pos[1] + 0.5f * (note.bounds_min[1] + note.bounds_max[1]);
+                aim_at_point(game, config, input, note.pos[0], note_y, note.pos[2]);
+                input.interact = pt == 0;
+                if (pt == 1) {
+                    if (game.reading_note != static_cast<int>(note_index)) {
+                        fail("interact did not open the note");
+                    } else if (note_index < game.note_read.size() && game.note_read[note_index] == 0u) {
+                        fail("reading the note did not latch its read state");
+                    } else if (game.pickup_taken[note_index] != 0u) {
+                        fail("the note was collected instead of left in the world");
+                    } else {
+                        go(Phase::NoteReading);
+                    }
+                }
+                break;
+            }
+            case Phase::NoteReading: {
+                // Movement is locked while the sheet is open.
+                const Vec3 before = game.player.pos;
+                if (pt == 0) {
+                    input.move_forward = 1.0f;
+                } else if (pt == 1) {
+                    if (distance_xz(game.player.pos, before) > 0.001f) {
+                        fail("the player moved while reading the note");
+                    }
+                    go(Phase::NoteClose);
+                }
+                break;
+            }
+            case Phase::NoteClose: {
+                input.interact = pt == 0;
+                if (pt == 1) {
+                    if (game.reading_note != -1) {
+                        fail("interact did not close the note");
+                    } else {
+                        go(Phase::ReloadMove);
+                    }
+                }
                 break;
             }
             case Phase::ReloadMove: {
                 const float dist = move_to(game, config, input, 2.5f, 3.0f);
                 if (dist <= 0.03f) {
                     go(Phase::Reloading);
-                } else if (pt >= 90) {
+                } else if (pt >= 300) {
                     fail("timed out moving clear of the doorway for reload");
                 }
                 break;
@@ -538,6 +706,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
 
     SmokeScript script;
     script.map_path = map_path;
+    script.bind_fixtures(map);
     ButtonLatch latch;
 
     for (int tick = 0; tick < ticks; ++tick) {
@@ -553,9 +722,26 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
             script.phase = Phase::Failed;
         }
         if (script.error.empty() &&
-            world_player_overlaps(game.world, game.player.pos, config.player.half_extent)) {
+            world_player_overlaps(game.world, game.player.pos, config.player.half_extent) &&
+            game.hiding_spot < 0) {
+            // A hidden player sits inside a nook under furniture on purpose;
+            // their position is checked against the authored spot instead.
             script.error = "player overlaps a collider after tick " + std::to_string(tick);
             script.phase = Phase::Failed;
+        }
+        if (script.error.empty() && game.hiding_spot >= 0) {
+            const std::size_t spot_index = static_cast<std::size_t>(game.hiding_spot);
+            if (spot_index >= game.map.hiding_spots.size()) {
+                script.error = "hiding spot index is out of range after tick " + std::to_string(tick);
+                script.phase = Phase::Failed;
+            } else {
+                const MapHidingSpot& spot = game.map.hiding_spots[spot_index];
+                if (game.player.pos.x != spot.hide_pos[0] || game.player.pos.y != spot.hide_pos[1] ||
+                    game.player.pos.z != spot.hide_pos[2]) {
+                    script.error = "hidden player drifted from its nook after tick " + std::to_string(tick);
+                    script.phase = Phase::Failed;
+                }
+            }
         }
         if (script.error.empty()) {
             for (const DoorState& door : game.world.doors) {

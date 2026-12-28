@@ -532,3 +532,62 @@ were intentional: `test_items_battery_and_throwing` now expects a silent
 release and a delayed wall impact, its low-blocker fixture checks the standing
 release clearing the blocker versus the crouched release striking it, and the
 crouched-state save assertion follows the now-standing post-flight player.
+
+## M8: hiding nooks, readable notes, actor batching
+
+Nooks are authored as `hiding_spots` in the level JSON rather than as lockers:
+under-table and behind-crate positions use the room's existing geometry for
+occlusion, so no door panel or transparency trick is needed. Each nook carries
+a stand position, the hidden position, a facing yaw, an eye height, look-cone
+limits and a fixed interaction box that tops out at 0.8 m - below the 0.85 m
+tabletops - so aiming at a note on the table always targets the note. Both the
+cooker and the runtime parser reject a nook whose hidden body volume (floor to
+eye height plus headroom) intersects any collider or door box, a nook outside a
+room, or a non-floor position; the runtime check is volume-aware so
+under-table-top nooks are legal while the same footprint at body height is not.
+
+Entering is modal in `game_core`: the player snaps to the hidden position and
+authored facing, the flashlight is doused with its ordinary click noise,
+movement/throw/crouch lock, and the look is clamped to the authored cone by
+`game_apply_look` (which runs per rendered frame). Entering and leaving each
+emit the new `hide_rustle` cloth scuffle plus a small 1.6 m footstep noise.
+The enemy sight check returns false for a hidden player before any cone or
+line test; the only exception is a chasing enemy within `hide_find_distance`
+(0.9 m, in `EnemyConfig` and tunable per level through `enemy.tuning`), which
+keeps hiding honest after the enemy has seen you dive in. Touch-catch for a
+non-chasing enemy is skipped while hidden so a patrolling pass beside the
+nook never snags a hidden player.
+
+Notes reuse the pickup pipeline as kind `note` with a `text` field; they are
+never collected, `note_read` latches per note, and reading opens a modal
+overlay rendered at internal resolution (paper sheet, wrapped bitmap text, close
+hint) that keeps the world simulating - reading in the open is deliberately
+risky. Esc routes through the same latched interact path as E so the tick stays
+the single authority for closing. Notes carry level-authored fixture text only;
+the story ban in AGENTS.md still applies.
+
+Saves moved to version 6 without migration. The JSON carries the hidden nook
+index, a hide blend quantized to the settled hidden/standing state (the brief
+entry/exit animation is presentation-only and is not preserved), the open note
+index, and per-note read latches. Load re-derives the hidden position, blend
+and eye height from the nook, and rejects a hide blend that disagrees with the
+hiding state, a reading note that is not a note pickup, or reading while
+hiding.
+
+Two new cues (`HideRustle`, `NoteRustle`) bring the runtime WAV count to
+fourteen, and a new `paper` material (aged sheet, faint rules, no words) backs
+both the note mesh and the new `SB_notice_board` library prop. The relay also
+gains a wide low crate prop and three authored nooks.
+
+As a performance pass the three enemy rigs and in-flight bottles are appended
+into one dynamic triangle-soup mesh (positions, normals, colors) streamed with
+`UpdateMeshBuffer` and drawn with a single world-shader `DrawMesh`. This
+replaces about forty immediate-mode draw calls per creature with one, keeps
+the world-shader look (fog, flashlight, PSX vertex snap) because the soup
+feeds the same vertex attributes, and keeps the worst-case frame inside the
+150-draw-call SPEC budget with the creature on screen. Software-GL captures
+before/after classify identically under `check_views.py`; the new `enemy` view
+(captured at frame 150, when the patrol reaches the lit lamp) keeps the rig
+under render regression coverage. The smoke route was extended to walk to the
+intake nook, hide, prove the clamp/movement lock, step out, and read/close the
+intake note; its tick budget moved from 600 to 900 and ctest/CI/README follow.

@@ -17,7 +17,6 @@
 namespace sb {
 
 struct World;
-
 // Tunables for the PSX look and the optional CRT post pass.
 struct RenderSettings {
     float fov_y_degrees = 70.0f;
@@ -94,6 +93,8 @@ struct WorldRenderer {
     RenderTexture2D post_target{};
     Mesh quad{};
     bool quad_uploaded = false;
+    Mesh soup_mesh{};   // one dynamic draw call for the creature and bottles
+    bool soup_uploaded = false;
 };
 
 // `shaders_root` is the directory holding world.vert, world.frag, etc.
@@ -128,6 +129,7 @@ struct UiFrame {
     HudInfo hud{};
     OverlayInfo overlay{};
     FailedInfo failed{};
+    NoteInfo note{};
 };
 
 // Draws one complete frame. If `screenshot_path` is not null the finished

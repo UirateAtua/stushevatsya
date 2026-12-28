@@ -168,21 +168,196 @@ Vector3 actor_point(const Vec3& root, float yaw_degrees, float x, float y, float
     return Vector3{root.x + x * c - z * s, root.y + y + bob, root.z + x * s + z * c};
 }
 
+// ---- Actor triangle soup ----
+// The creature rigs and thrown bottles used to issue one raylib Draw* call per
+// body part (about 40 draw calls for the stalker). All parts are now appended
+// into one dynamic mesh and drawn with a single world-shader DrawMesh, which
+// keeps the PSX look (fog, flashlight, vertex snap) and the draw-call budget.
+constexpr std::size_t kSoupVertices = 24000;
+
+struct ActorSoup {
+    std::vector<float> positions;         // 3 floats per vertex
+    std::vector<float> normals;           // 3 floats per vertex
+    std::vector<unsigned char> colors;    // 4 bytes per vertex
+    std::size_t used = 0;                 // vertices in use this frame
+
+    void clear() { used = 0; }
+
+    void reserve_storage() {
+        positions.resize(kSoupVertices * 3);
+        normals.resize(kSoupVertices * 3);
+        colors.resize(kSoupVertices * 4);
+    }
+
+    void triangle(Vector3 a, Vector3 an, Vector3 b, Vector3 bn, Vector3 c, Vector3 cn, Color color) {
+        if (used + 3 > kSoupVertices) return;  // hard capacity guard, never reallocates
+        const float* pts[3] = {&a.x, &c.x, &b.x};
+        const float* nrm[3] = {&an.x, &cn.x, &bn.x};
+        for (int v = 0; v < 3; ++v) {
+            const std::size_t p = used * 3;
+            positions[p] = pts[v][0];
+            positions[p + 1] = pts[v][1];
+            positions[p + 2] = pts[v][2];
+            normals[p] = nrm[v][0];
+            normals[p + 1] = nrm[v][1];
+            normals[p + 2] = nrm[v][2];
+            const std::size_t q = used * 4;
+            colors[q] = color.r;
+            colors[q + 1] = color.g;
+            colors[q + 2] = color.b;
+            colors[q + 3] = color.a;
+            ++used;
+        }
+    }
+};
+
+ActorSoup actor_soup{};
+
+Vector3 v3_sub(Vector3 a, Vector3 b) { return Vector3{a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vector3 v3_scale(Vector3 a, float s) { return Vector3{a.x * s, a.y * s, a.z * s}; }
+float v3_len(Vector3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+Vector3 v3_norm(Vector3 a) {
+    const float length = v3_len(a);
+    return length > 1e-9f ? v3_scale(a, 1.0f / length) : Vector3{0.0f, 1.0f, 0.0f};
+}
+Vector3 v3_cross(Vector3 a, Vector3 b) {
+    return Vector3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+// A cheap stable perpendicular for building a frame around an axis.
+Vector3 v3_perpendicular(Vector3 axis) {
+    Vector3 candidate = std::fabs(axis.y) < 0.9f ? Vector3{0.0f, 1.0f, 0.0f} : Vector3{1.0f, 0.0f, 0.0f};
+    return v3_norm(v3_cross(candidate, axis));
+}
+
+// Port of raylib's DrawCapsule triangle layout, appending smooth normals.
+void soup_capsule(Vector3 start, Vector3 end, float radius, int rings, int slices, Color color) {
+    if (slices < 3) slices = 3;
+    if (rings < 1) rings = 1;
+    Vector3 direction = v3_sub(end, start);
+    const bool sphere_case = direction.x == 0.0f && direction.y == 0.0f && direction.z == 0.0f;
+    if (sphere_case) direction = Vector3{0.0f, 1.0f, 0.0f};
+    Vector3 b0 = v3_norm(direction);
+    Vector3 b1 = v3_perpendicular(b0);
+    Vector3 b2 = v3_norm(v3_cross(b1, b0));
+    Vector3 cap_center = end;
+    const float slice_angle = 6.28318530717958647692f / static_cast<float>(slices);
+    const float ring_angle = 1.57079632679489655800f / static_cast<float>(rings);
+
+    for (int cap = 0; cap < 2; ++cap) {
+        for (int i = 0; i < rings; ++i) {
+            for (int j = 0; j < slices; ++j) {
+                const float ring_sin[2] = {std::sin(slice_angle * static_cast<float>(j)),
+                                           std::sin(slice_angle * static_cast<float>(j + 1))};
+                const float ring_cos[2] = {std::cos(slice_angle * static_cast<float>(j)),
+                                           std::cos(slice_angle * static_cast<float>(j + 1))};
+                const float tilt_sin[2] = {std::sin(ring_angle * static_cast<float>(i)),
+                                           std::sin(ring_angle * static_cast<float>(i + 1))};
+                const float tilt_cos[2] = {std::cos(ring_angle * static_cast<float>(i)),
+                                           std::cos(ring_angle * static_cast<float>(i + 1))};
+                const auto vertex = [&](int ring, int slice) {
+                    const float offset_x = tilt_sin[ring] * b0.x + ring_sin[slice] * tilt_cos[ring] * b1.x +
+                                           ring_cos[slice] * tilt_cos[ring] * b2.x;
+                    const float offset_y = tilt_sin[ring] * b0.y + ring_sin[slice] * tilt_cos[ring] * b1.y +
+                                           ring_cos[slice] * tilt_cos[ring] * b2.y;
+                    const float offset_z = tilt_sin[ring] * b0.z + ring_sin[slice] * tilt_cos[ring] * b1.z +
+                                           ring_cos[slice] * tilt_cos[ring] * b2.z;
+                    return std::make_pair(
+                        Vector3{cap_center.x + offset_x * radius, cap_center.y + offset_y * radius,
+                                cap_center.z + offset_z * radius},
+                        v3_norm(Vector3{offset_x, offset_y, offset_z}));
+                };
+                auto [v1, n1] = vertex(0, 0);
+                auto [v2, n2] = vertex(0, 1);
+                auto [v3, n3] = vertex(1, 0);
+                auto [v4, n4] = vertex(1, 1);
+                if (cap == 0) {
+                    actor_soup.triangle(v1, n1, v2, n2, v3, n3, color);
+                    actor_soup.triangle(v2, n2, v4, n4, v3, n3, color);
+                } else {
+                    actor_soup.triangle(v1, n1, v3, n3, v2, n2, color);
+                    actor_soup.triangle(v2, n2, v3, n3, v4, n4, color);
+                }
+            }
+        }
+        cap_center = start;
+        b0 = v3_scale(b0, -1.0f);
+    }
+    if (sphere_case) return;
+    for (int j = 0; j < slices; ++j) {
+        const float sin_a = std::sin(slice_angle * static_cast<float>(j));
+        const float cos_a = std::cos(slice_angle * static_cast<float>(j));
+        const float sin_b = std::sin(slice_angle * static_cast<float>(j + 1));
+        const float cos_b = std::cos(slice_angle * static_cast<float>(j + 1));
+        const auto side = [&](float s, float c, Vector3 base) {
+            return std::make_pair(Vector3{base.x + (s * b1.x + c * b2.x) * radius,
+                                          base.y + (s * b1.y + c * b2.y) * radius,
+                                          base.z + (s * b1.z + c * b2.z) * radius},
+                                  v3_norm(Vector3{s * b1.x + c * b2.x, s * b1.y + c * b2.y, s * b1.z + c * b2.z}));
+        };
+        auto [v1, n1] = side(sin_a, cos_a, start);
+        auto [v2, n2] = side(sin_b, cos_b, start);
+        auto [v3, n3] = side(sin_a, cos_a, end);
+        auto [v4, n4] = side(sin_b, cos_b, end);
+        actor_soup.triangle(v1, n1, v3, n3, v2, n2, color);
+        actor_soup.triangle(v2, n2, v3, n3, v4, n4, color);
+    }
+}
+
+void soup_sphere(Vector3 center, float radius, int rings, int slices, Color color) {
+    soup_capsule(center, center, radius, rings, slices, color);
+}
+
+// Tapered claw spikes: side quads plus small end caps, matching the old
+// DrawCylinderEx calls at 3-27 mm radii.
+void soup_claw(Vector3 start, Vector3 end, float start_radius, float end_radius, int slices, Color color) {
+    if (slices < 3) slices = 3;
+    Vector3 direction = v3_sub(end, start);
+    if (direction.x == 0.0f && direction.y == 0.0f && direction.z == 0.0f) return;
+    Vector3 b0 = v3_norm(direction);
+    Vector3 b1 = v3_perpendicular(b0);
+    Vector3 b2 = v3_norm(v3_cross(b1, b0));
+    const float slice_angle = 6.28318530717958647692f / static_cast<float>(slices);
+    for (int j = 0; j < slices; ++j) {
+        const float sin_a = std::sin(slice_angle * static_cast<float>(j));
+        const float cos_a = std::cos(slice_angle * static_cast<float>(j));
+        const float sin_b = std::sin(slice_angle * static_cast<float>(j + 1));
+        const float cos_b = std::cos(slice_angle * static_cast<float>(j + 1));
+        const auto point = [&](float s, float c, Vector3 base, float r) {
+            return Vector3{base.x + (s * b1.x + c * b2.x) * r, base.y + (s * b1.y + c * b2.y) * r,
+                           base.z + (s * b1.z + c * b2.z) * r};
+        };
+        const auto normal = [&](float s, float c) {
+            return v3_norm(Vector3{s * b1.x + c * b2.x, s * b1.y + c * b2.y, s * b1.z + c * b2.z});
+        };
+        const Vector3 v1 = point(sin_a, cos_a, start, start_radius);
+        const Vector3 v2 = point(sin_b, cos_b, start, start_radius);
+        const Vector3 v3 = point(sin_a, cos_a, end, end_radius);
+        const Vector3 v4 = point(sin_b, cos_b, end, end_radius);
+        const Vector3 n1 = normal(sin_a, cos_a);
+        const Vector3 n2 = normal(sin_b, cos_b);
+        actor_soup.triangle(v1, n1, v3, n1, v2, n2, color);
+        actor_soup.triangle(v2, n2, v3, n1, v4, n2, color);
+        // End cap fans so the spike tips are closed.
+        actor_soup.triangle(v3, b0, v4, b0, end, b0, color);
+    }
+}
+
 void draw_actor_capsule(const Vec3& root, float yaw, float bob, float x0, float y0, float z0,
                         float x1, float y1, float z1, float radius, Color color) {
-    DrawCapsule(actor_point(root, yaw, x0, y0, z0, bob),
-                actor_point(root, yaw, x1, y1, z1, bob), radius, 3, 5, color);
+    soup_capsule(actor_point(root, yaw, x0, y0, z0, bob),
+                 actor_point(root, yaw, x1, y1, z1, bob), radius, 3, 5, color);
 }
 
 void draw_actor_sphere(const Vec3& root, float yaw, float bob, float x, float y, float z,
                        float radius, Color color) {
-    DrawSphereEx(actor_point(root, yaw, x, y, z, bob), radius, 3, 5, color);
+    soup_sphere(actor_point(root, yaw, x, y, z, bob), radius, 3, 5, color);
 }
 
 void draw_actor_claw(const Vec3& root, float yaw, float bob, float x0, float y0, float z0,
                      float x1, float y1, float z1, Color color) {
-    DrawCylinderEx(actor_point(root, yaw, x0, y0, z0, bob),
-                   actor_point(root, yaw, x1, y1, z1, bob), 0.027f, 0.003f, 5, color);
+    soup_claw(actor_point(root, yaw, x0, y0, z0, bob),
+             actor_point(root, yaw, x1, y1, z1, bob), 0.027f, 0.003f, 5, color);
 }
 
 // A compact, faceless creature assembled from low-sided capsules and spheres.
@@ -472,8 +647,8 @@ void draw_enemy_creature(const EnemyRenderState& enemy, float animation_time, bo
     }
 }
 
-// A small low-poly thrown bottle, oriented along its flight direction. Drawn
-// with the world shader bound so fog, the flashlight and PSX snapping apply.
+// A small low-poly thrown bottle, oriented along its flight direction. Appended
+// to the actor soup so fog, the flashlight and PSX snapping apply with one draw.
 void draw_thrown_bottle(const ProjectileRenderState& projectile) {
     Vec3 dir = projectile.velocity;
     const float speed = vec3_length(dir);
@@ -491,10 +666,32 @@ void draw_thrown_bottle(const ProjectileRenderState& projectile) {
     const Vector3 body_b{p.x + dir.x * 0.02f, p.y + dir.y * 0.02f, p.z + dir.z * 0.02f};
     const Vector3 neck_a{p.x + dir.x * 0.05f, p.y + dir.y * 0.05f, p.z + dir.z * 0.05f};
     const Vector3 neck_b{p.x + dir.x * 0.13f, p.y + dir.y * 0.13f, p.z + dir.z * 0.13f};
-    DrawCapsule(body_a, body_b, 0.045f, 3, 5, glass);
-    DrawCapsule(neck_a, neck_b, 0.022f, 3, 5, glass_dark);
+    soup_capsule(body_a, body_b, 0.045f, 3, 5, glass);
+    soup_capsule(neck_a, neck_b, 0.022f, 3, 5, glass_dark);
     const Vector3 cap_pos{p.x + dir.x * 0.14f, p.y + dir.y * 0.14f, p.z + dir.z * 0.14f};
-    DrawSphereEx(cap_pos, 0.026f, 3, 5, cap);
+    soup_sphere(cap_pos, 0.026f, 3, 5, cap);
+}
+
+// Uploads the frame's actor soup as one world-shader draw call. Returns the
+// number of triangles drawn.
+int draw_actor_soup_mesh(WorldRenderer& renderer) {
+    if (actor_soup.used == 0) return 0;
+    Mesh& mesh = renderer.soup_mesh;
+    const int count = static_cast<int>(actor_soup.used);
+    const int bytes_pos = count * 3 * static_cast<int>(sizeof(float));
+    const int bytes_col = count * 4;
+    UpdateMeshBuffer(mesh, 0, actor_soup.positions.data(), bytes_pos, 0);
+    UpdateMeshBuffer(mesh, 2, actor_soup.normals.data(), bytes_pos, 0);
+    UpdateMeshBuffer(mesh, 3, actor_soup.colors.data(), bytes_col, 0);
+    mesh.vertexCount = count;
+    mesh.triangleCount = count / 3;
+    MaterialMap maps[kMaterialMapCount] = {};
+    maps[MATERIAL_MAP_DIFFUSE].color = WHITE;
+    Material material{};
+    material.shader = renderer.world_shader;
+    material.maps = maps;
+    DrawMesh(mesh, material, matrix_identity());
+    return mesh.triangleCount;
 }
 
 // Conservative bounding-sphere test against the camera frustum and fog end.
@@ -628,6 +825,25 @@ bool renderer_init(WorldRenderer& renderer, int window_w, int window_h, const st
         return false;
     }
     renderer.quad_uploaded = true;
+
+    // The actor soup: one dynamic mesh that replaces per-part Draw* calls.
+    actor_soup.reserve_storage();
+    renderer.soup_mesh = Mesh{};
+    renderer.soup_mesh.vertexCount = static_cast<int>(kSoupVertices);
+    renderer.soup_mesh.triangleCount = static_cast<int>(kSoupVertices) / 3;
+    renderer.soup_mesh.vertices = actor_soup.positions.data();
+    renderer.soup_mesh.normals = actor_soup.normals.data();
+    renderer.soup_mesh.colors = actor_soup.colors.data();
+    UploadMesh(&renderer.soup_mesh, true);
+    if (renderer.soup_mesh.vaoId == 0 || renderer.soup_mesh.vboId == nullptr) {
+        renderer.soup_mesh.vertices = nullptr;
+        renderer.soup_mesh.normals = nullptr;
+        renderer.soup_mesh.colors = nullptr;
+        error = "GPU upload of the actor soup mesh failed";
+        renderer_shutdown(renderer);
+        return false;
+    }
+    renderer.soup_uploaded = true;
     return true;
 }
 
@@ -675,6 +891,16 @@ void renderer_shutdown(WorldRenderer& renderer) {
     }
     renderer.quad = Mesh{};
     renderer.quad_uploaded = false;
+    if (renderer.soup_uploaded) {
+        // The mesh's CPU arrays are owned by the actor soup storage, so detach
+        // them before UnloadMesh frees its GPU buffers.
+        renderer.soup_mesh.vertices = nullptr;
+        renderer.soup_mesh.normals = nullptr;
+        renderer.soup_mesh.colors = nullptr;
+        UnloadMesh(renderer.soup_mesh);
+    }
+    renderer.soup_mesh = Mesh{};
+    renderer.soup_uploaded = false;
 
     unload_targets(renderer);
     unload_shader_safe(renderer.world_shader);
@@ -791,21 +1017,24 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         }
     }
 
+    // The creature and any in-flight bottles are appended into the actor soup
+    // and drawn with a single world-shader DrawMesh instead of ~40 immediate
+    // Draw* calls: fog, flashlight and vertex snapping still apply.
+    actor_soup.clear();
     if (debug.enemy.active) {
-        const float creature_tint[3] = {1.0f, 1.0f, 1.0f};
-        SetShaderValue(renderer.world_shader, renderer.loc_tint,
-                       creature_tint, SHADER_UNIFORM_VEC3);
-        rlSetShader(renderer.world_shader.id, renderer.world_shader.locs);
-        rlSetTexture(0);
         draw_enemy_creature(debug.enemy, debug.animation_time, debug.enemy_lunge);
     }
-
     if (!debug.projectiles.empty()) {
-        // Same untextured world-shader treatment as the enemy: fog, flashlight
-        // and vertex snapping still apply to a bottle in flight.
         for (const ProjectileRenderState& projectile : debug.projectiles) {
             draw_thrown_bottle(projectile);
         }
+    }
+    if (actor_soup.used > 0 && renderer.soup_uploaded) {
+        const float creature_tint[3] = {1.0f, 1.0f, 1.0f};
+        SetShaderValue(renderer.world_shader, renderer.loc_tint, creature_tint, SHADER_UNIFORM_VEC3);
+        const int soup_triangles = draw_actor_soup_mesh(renderer);
+        ++stats.draw_calls;
+        stats.triangles += soup_triangles;
     }
 
     if (debug.show_colliders && debug.world != nullptr) {
@@ -881,6 +1110,14 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
         BeginBlendMode(BLEND_ALPHA);
         ui_draw_failed(map, ui.failed, renderer.internal_w, renderer.internal_h);
+        EndBlendMode();
+    }
+    if (ui.note.visible) {
+        rlDisableDepthTest();
+        rlSetTexture(0);
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        BeginBlendMode(BLEND_ALPHA);
+        ui_draw_note(map, ui.note, renderer.internal_w, renderer.internal_h);
         EndBlendMode();
     }
     if (ui.menu != nullptr && ui.settings != nullptr && ui.menu->page != MenuPage::Closed) {

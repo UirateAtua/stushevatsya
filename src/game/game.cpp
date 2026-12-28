@@ -183,6 +183,12 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.player.crouched = false;
     game.player.crouch_blend = 0.0f;
     game.player.prev_crouch_blend = 0.0f;
+    game.player.hide_blend = 0.0f;
+    game.player.prev_hide_blend = 0.0f;
+    game.hide_eye_height = 0.0f;
+    game.hiding_spot = -1;
+    game.reading_note = -1;
+    game.note_read.assign(game.map.pickups.size(), 0u);
     game.batteries = 0;
     game.throwables = 0;
     game.projectiles.clear();
@@ -229,15 +235,19 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     EnemyState new_enemy;
     if (!enemy_init(new_map, new_world, config.enemy, new_enemy, error)) return false;
 
-    const Vec3 old_pos = game.player.pos;
     const float old_yaw = game.player.yaw_degrees;
     const float old_pitch = game.player.pitch_degrees;
-    const bool keep_pos = !world_player_overlaps(new_world, old_pos, config.player.half_extent);
-
-    Vec3 new_pos = old_pos;
-    if (!keep_pos) {
-        new_pos = Vec3{new_map.spawn_pos[0], new_map.spawn_pos[1], new_map.spawn_pos[2]};
+    // If the player was hiding, step out of the nook first so the kept
+    // position is a legal standing spot in the reloaded world.
+    Vec3 stand_pos = game.player.pos;
+    if (game.hiding_spot >= 0 &&
+        static_cast<std::size_t>(game.hiding_spot) < game.map.hiding_spots.size()) {
+        const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)];
+        stand_pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
     }
+    const bool keep_pos = !world_player_overlaps(new_world, stand_pos, config.player.half_extent);
+
+    Vec3 new_pos = keep_pos ? stand_pos : Vec3{new_map.spawn_pos[0], new_map.spawn_pos[1], new_map.spawn_pos[2]};
     game.map = std::move(new_map);
     game.world = std::move(new_world);
     game.enemy = std::move(new_enemy);
@@ -249,6 +259,12 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.player.battery = 0.0f;
     game.player.prev_bob_phase = game.player.bob_phase;
     game.player.prev_bob_weight = game.player.bob_weight;
+    game.player.hide_blend = 0.0f;
+    game.player.prev_hide_blend = 0.0f;
+    game.hide_eye_height = 0.0f;
+    game.hiding_spot = -1;
+    game.reading_note = -1;
+    game.note_read.assign(game.map.pickups.size(), 0u);
     game.step_distance = 0.0f;
     noise_log_clear(game.noise_log);
     game.noise_cursor = 0;
@@ -295,6 +311,20 @@ void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const Game
     player.pitch_degrees += pitch_delta;
     if (player.pitch_degrees > kMaxPitch) player.pitch_degrees = kMaxPitch;
     if (player.pitch_degrees < -kMaxPitch) player.pitch_degrees = -kMaxPitch;
+    // While hidden the view stays inside the nook's authored cone.
+    if (game.hiding_spot >= 0 &&
+        static_cast<std::size_t>(game.hiding_spot) < game.map.hiding_spots.size()) {
+        const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)];
+        float delta = std::fmod(spot.hide_yaw_degrees - player.yaw_degrees + 540.0f, 360.0f) - 180.0f;
+        if (delta < -180.0f) delta += 360.0f;
+        if (delta > spot.yaw_limit_degrees) {
+            player.yaw_degrees = wrap_yaw(spot.hide_yaw_degrees - spot.yaw_limit_degrees);
+        } else if (delta < -spot.yaw_limit_degrees) {
+            player.yaw_degrees = wrap_yaw(spot.hide_yaw_degrees + spot.yaw_limit_degrees);
+        }
+        if (player.pitch_degrees > spot.pitch_limit_degrees) player.pitch_degrees = spot.pitch_limit_degrees;
+        if (player.pitch_degrees < -spot.pitch_limit_degrees) player.pitch_degrees = -spot.pitch_limit_degrees;
+    }
 }
 
 bool game_has_item(const GameState& game, const std::string& item_id) {
@@ -306,6 +336,67 @@ bool game_has_flashlight(const GameState& game) {
         if (pickup.kind == "flashlight" && game_has_item(game, pickup.id)) return true;
     }
     return false;
+}
+
+bool game_is_hidden(const GameState& game) {
+    return game.hiding_spot >= 0;
+}
+
+void emit_hide_noise(GameState& game, const GameConfig& config, Vec3 pos) {
+    SoundEvent rustle;
+    rustle.cue = SoundCue::HideRustle;
+    rustle.spatial = true;
+    rustle.pos[0] = pos.x;
+    rustle.pos[1] = pos.y + 0.3f;
+    rustle.pos[2] = pos.z;
+    rustle.volume = 0.7f;
+    sound_push(game.sounds, rustle);
+
+    NoiseEvent noise;
+    noise.kind = NoiseKind::Footstep;
+    noise.pos = pos;
+    noise.radius = config.items.hide_noise_radius;
+    noise.tick = static_cast<uint32_t>(game.tick_count);
+    noise_log_push(game.noise_log, noise);
+}
+
+// Entering a nook: snap into it, look along its facing, douse the light and
+// make the small settling noise both the enemy and the player can hear.
+void enter_hiding_spot(GameState& game, const GameConfig& config, int spot_index) {
+    PlayerState& player = game.player;
+    const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(spot_index)];
+    game.hiding_spot = spot_index;
+    player.pos = Vec3{spot.hide_pos[0], spot.hide_pos[1], spot.hide_pos[2]};
+    player.prev_pos = player.pos;
+    player.yaw_degrees = spot.hide_yaw_degrees;
+    player.pitch_degrees = 0.0f;
+    player.crouched = false;
+    player.bob_weight = 0.0f;
+    player.prev_bob_weight = 0.0f;
+    game.step_distance = 0.0f;
+    if (player.flashlight) {
+        player.flashlight = false;
+        NoiseEvent noise;
+        noise.kind = NoiseKind::Flashlight;
+        noise.pos = player.pos;
+        noise.radius = 1.2f;
+        noise.tick = static_cast<uint32_t>(game.tick_count);
+        noise_log_push(game.noise_log, noise);
+    }
+    emit_hide_noise(game, config, player.pos);
+}
+
+// Stepping back out to the nook's stand position.
+void leave_hiding_spot(GameState& game, const GameConfig& config) {
+    PlayerState& player = game.player;
+    const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)];
+    game.hide_eye_height = spot.eye_height;  // keeps the blend-out well-defined
+    game.hiding_spot = -1;
+    player.pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
+    player.prev_pos = player.pos;
+    player.crouched = false;
+    game.step_distance = 0.0f;
+    emit_hide_noise(game, config, player.pos);
 }
 
 const char* game_item_label(const GameState& game, const std::string& item_id) {
@@ -334,6 +425,12 @@ const char* game_message_key(GameMessage message) {
 InteractionTarget game_interaction_target(const GameState& game, const GameConfig& config) {
     InteractionTarget target;
     if (game.failed) return target;
+    if (game.hiding_spot >= 0) {
+        target.kind = InteractionKind::LeaveHiding;
+        target.index = game.hiding_spot;
+        return target;
+    }
+    if (game.reading_note >= 0) return target;
 
     const PlayerState& player = game.player;
     const float eye_height =
@@ -364,7 +461,30 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
         }
     }
 
-    if (target.kind == InteractionKind::Pickup || !world_hit.hit || world_hit.door_index < 0) return target;
+    // Hiding nooks compete with pickups and doors for the same crosshair.
+    for (std::size_t i = 0; i < game.map.hiding_spots.size(); ++i) {
+        const MapHidingSpot& spot = game.map.hiding_spots[i];
+        Aabb bounds;
+        for (int axis = 0; axis < 3; ++axis) {
+            bounds.min[axis] = spot.pos[axis] + spot.bounds_min[axis];
+            bounds.max[axis] = spot.pos[axis] + spot.bounds_max[axis];
+        }
+        float distance = 0.0f;
+        Vec3 point{};
+        Vec3 normal{};
+        if (ray_aabb(bounds, eye, basis.forward, config.interact_reach, distance, point, normal) &&
+            distance < nearest - 1e-4f) {
+            nearest = distance;
+            target.kind = InteractionKind::HidingSpot;
+            target.index = static_cast<int>(i);
+            target.distance = distance;
+        }
+    }
+
+    if (target.kind == InteractionKind::Pickup || target.kind == InteractionKind::HidingSpot ||
+        !world_hit.hit || world_hit.door_index < 0) {
+        return target;
+    }
     const std::size_t door_index = static_cast<std::size_t>(world_hit.door_index);
     if (door_index >= game.map.doors.size() || door_index >= game.world.doors.size()) return target;
     const MapDoor& map_door = game.map.doors[door_index];
@@ -405,11 +525,58 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     player.prev_bob_phase = player.bob_phase;
     player.prev_bob_weight = player.bob_weight;
     player.prev_crouch_blend = player.crouch_blend;
-    player.crouched = input.crouch && !game.noclip;
+    player.prev_hide_blend = player.hide_blend;
+
+    // Reading a note and hiding are modal: they consume E and lock the body,
+    // while doors, bottles and the enemy keep simulating around the player.
+    PlayerInput tick_input = input;
+    if (game.reading_note >= 0) {
+        if (input.interact) {
+            game.reading_note = -1;
+            SoundEvent rustle;
+            rustle.cue = SoundCue::NoteRustle;
+            rustle.spatial = true;
+            rustle.pos[0] = player.pos.x;
+            rustle.pos[1] = player.pos.y + 1.0f;
+            rustle.pos[2] = player.pos.z;
+            rustle.volume = 0.6f;
+            sound_push(game.sounds, rustle);
+        }
+        tick_input.move_forward = 0.0f;
+        tick_input.move_right = 0.0f;
+        tick_input.move_up = false;
+        tick_input.move_down = false;
+        tick_input.faster = false;
+        tick_input.crouch = false;
+        tick_input.interact = false;
+        tick_input.flashlight = false;
+        tick_input.throw_item = false;
+        tick_input.use_battery = false;
+    }
+    if (game.hiding_spot >= 0) {
+        if (input.interact &&
+            static_cast<std::size_t>(game.hiding_spot) < game.map.hiding_spots.size()) {
+            leave_hiding_spot(game, config);
+        }
+        tick_input.move_forward = 0.0f;
+        tick_input.move_right = 0.0f;
+        tick_input.move_up = false;
+        tick_input.move_down = false;
+        tick_input.faster = false;
+        tick_input.crouch = false;
+        tick_input.interact = false;
+        tick_input.flashlight = false;
+        tick_input.throw_item = false;
+    }
+    const float hide_target = game.hiding_spot >= 0 ? 1.0f : 0.0f;
+    player.hide_blend += std::clamp(hide_target - player.hide_blend, -4.0f * dt, 4.0f * dt);
+    if (player.hide_blend < 1e-4f) player.hide_blend = 0.0f;
+
+    player.crouched = tick_input.crouch && !game.noclip && game.hiding_spot < 0 && game.reading_note < 0;
     const float crouch_target = player.crouched ? 1.0f : 0.0f;
     player.crouch_blend += std::clamp(crouch_target - player.crouch_blend, -6.0f * dt, 6.0f * dt);
 
-    if (input.use_battery) {
+    if (tick_input.use_battery) {
         if (!game_has_flashlight(game)) {
             set_message(game, GameMessage::NoFlashlight, 120);
         } else if (game.batteries > 0 && player.battery < 0.999f) {
@@ -422,7 +589,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
-    if (input.flashlight) {
+    if (tick_input.flashlight) {
         if (!game_has_flashlight(game)) {
             set_message(game, GameMessage::NoFlashlight, 120);
         } else if (player.battery <= 0.0f) {
@@ -445,7 +612,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
-    if (input.throw_item) {
+    if (tick_input.throw_item) {
         if (game.throwables > 0) {
             --game.throwables;
             throw_object(game, config);
@@ -457,22 +624,22 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     bool walking = false;
     if (game.noclip) {
         const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
-        const float vertical = (input.move_up ? 1.0f : 0.0f) - (input.move_down ? 1.0f : 0.0f);
-        Vec3 wish = vec3_add(vec3_add(vec3_scale(basis.forward, input.move_forward),
-                                      vec3_scale(basis.right, input.move_right)),
+        const float vertical = (tick_input.move_up ? 1.0f : 0.0f) - (tick_input.move_down ? 1.0f : 0.0f);
+        Vec3 wish = vec3_add(vec3_add(vec3_scale(basis.forward, tick_input.move_forward),
+                                      vec3_scale(basis.right, tick_input.move_right)),
                              Vec3{0.0f, vertical, 0.0f});
         const float wish_len = vec3_length(wish);
         if (wish_len > 1.0f) wish = vec3_scale(wish, 1.0f / wish_len);
-        const float speed = input.faster ? config.player.fast_speed : config.player.walk_speed;
+        const float speed = tick_input.faster ? config.player.fast_speed : config.player.walk_speed;
         player.pos = vec3_add(player.pos, vec3_scale(wish, speed * dt));
         if (player.pos.y < 0.0f) player.pos.y = 0.0f;
     } else {
         const CameraBasis flat = camera_basis(player.yaw_degrees, 0.0f);
-        Vec3 wish = vec3_add(vec3_scale(flat.forward, input.move_forward),
-                             vec3_scale(flat.right, input.move_right));
+        Vec3 wish = vec3_add(vec3_scale(flat.forward, tick_input.move_forward),
+                             vec3_scale(flat.right, tick_input.move_right));
         const float wish_len = vec3_length(wish);
         if (wish_len > 1.0f) wish = vec3_scale(wish, 1.0f / wish_len);
-        const bool running = input.faster && !player.crouched;
+        const bool running = tick_input.faster && !player.crouched;
         const float speed = player.crouched ? config.player.crouch_speed
                             : running       ? config.player.fast_speed
                                             : config.player.walk_speed;
@@ -514,39 +681,56 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         game.door_progress_before[i] = game.world.doors[i].progress;
     }
 
-    if (input.interact) {
+    if (tick_input.interact) {
         const InteractionTarget target = game_interaction_target(game, config);
-        if (target.kind == InteractionKind::Pickup && target.index >= 0 &&
-            static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
+        if (target.kind == InteractionKind::HidingSpot && target.index >= 0 &&
+            static_cast<std::size_t>(target.index) < game.map.hiding_spots.size()) {
+            enter_hiding_spot(game, config, target.index);
+        } else if (target.kind == InteractionKind::Pickup && target.index >= 0 &&
+                   static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
             const std::size_t pickup_index = static_cast<std::size_t>(target.index);
             const MapPickup& pickup = game.map.pickups[pickup_index];
-            int* count = nullptr;
-            int limit = 0;
-            if (pickup.kind == "battery") {
-                count = &game.batteries;
-                limit = config.items.max_batteries;
-            } else if (pickup.kind == "throwable") {
-                count = &game.throwables;
-                limit = config.items.max_throwables;
-            }
-            game.message_item = static_cast<int>(pickup_index);
-            const bool flashlight_already_owned = pickup.kind == "flashlight" && game_has_flashlight(game);
-            if ((count != nullptr && *count >= limit) || flashlight_already_owned) {
-                set_message(game, GameMessage::ItemFull, 120);
+            if (pickup.kind == "note") {
+                // Notes stay in the world; reading opens the overlay and latches.
+                game.reading_note = static_cast<int>(pickup_index);
+                if (pickup_index < game.note_read.size()) game.note_read[pickup_index] = 1u;
+                SoundEvent rustle;
+                rustle.cue = SoundCue::NoteRustle;
+                rustle.spatial = true;
+                rustle.pos[0] = pickup.pos[0];
+                rustle.pos[1] = pickup.pos[1] + 0.1f;
+                rustle.pos[2] = pickup.pos[2];
+                rustle.volume = 0.75f;
+                sound_push(game.sounds, rustle);
             } else {
-                if (count != nullptr) {
-                    ++*count;
-                } else if (!game_has_item(game, pickup.id)) {
-                    game.inventory.push_back(pickup.id);
+                int* count = nullptr;
+                int limit = 0;
+                if (pickup.kind == "battery") {
+                    count = &game.batteries;
+                    limit = config.items.max_batteries;
+                } else if (pickup.kind == "throwable") {
+                    count = &game.throwables;
+                    limit = config.items.max_throwables;
                 }
-                if (pickup.kind == "flashlight") {
-                    player.flashlight = false;
-                    player.battery = 1.0f;
+                game.message_item = static_cast<int>(pickup_index);
+                const bool flashlight_already_owned = pickup.kind == "flashlight" && game_has_flashlight(game);
+                if ((count != nullptr && *count >= limit) || flashlight_already_owned) {
+                    set_message(game, GameMessage::ItemFull, 120);
+                } else {
+                    if (count != nullptr) {
+                        ++*count;
+                    } else if (!game_has_item(game, pickup.id)) {
+                        game.inventory.push_back(pickup.id);
+                    }
+                    if (pickup.kind == "flashlight") {
+                        player.flashlight = false;
+                        player.battery = 1.0f;
+                    }
+                    if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
+                    set_message(game, GameMessage::KeyAcquired, 180);
                 }
-                if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
-                set_message(game, GameMessage::KeyAcquired, 180);
+                push_ui_click(game);
             }
-            push_ui_click(game);
         } else if (target.kind == InteractionKind::DoorLocked) {
             game.message_item = required_pickup(game, target.index);
             set_message(game, GameMessage::DoorLocked, 150);
@@ -669,6 +853,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     PlayerVisibility visibility;
     visibility.crouched = player.crouched;
     visibility.light_on = player.flashlight;
+    visibility.hidden = game.hiding_spot >= 0;
     enemy_tick(game.enemy, game.world, player.pos, game.rng, enemy_config, enemy_result, visibility);
     if (enemy_result.emit_step) {
         SoundEvent step;
@@ -730,7 +915,17 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
     FrameCamera camera;
     camera.pos = game_player_render_position(game, alpha);
     const float crouch = player.prev_crouch_blend + (player.crouch_blend - player.prev_crouch_blend) * a;
-    camera.pos.y += config.player.eye_height + (config.player.crouch_eye_height - config.player.eye_height) * crouch;
+    float eye = config.player.eye_height + (config.player.crouch_eye_height - config.player.eye_height) * crouch;
+    // Settling into or leaving a nook dips the camera to its authored eye.
+    const float hide = player.prev_hide_blend + (player.hide_blend - player.prev_hide_blend) * a;
+    if (hide > 0.0f) {
+        const float nook_eye = game.hiding_spot >= 0 &&
+                                      static_cast<std::size_t>(game.hiding_spot) < game.map.hiding_spots.size()
+                                  ? game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)].eye_height
+                                  : game.hide_eye_height;
+        eye = eye + (nook_eye - eye) * std::min(1.0f, hide);
+    }
+    camera.pos.y += eye;
     camera.yaw_degrees = player.yaw_degrees;
     camera.pitch_degrees = player.pitch_degrees;
     camera.flashlight = player.flashlight;

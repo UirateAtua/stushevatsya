@@ -318,8 +318,23 @@ bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std
         return false;
     }
     if (!get_string(value, "kind", false, "key", out.kind, context, error)) return false;
-    if (out.kind != "key" && out.kind != "battery" && out.kind != "throwable" && out.kind != "flashlight") {
+    if (out.kind != "key" && out.kind != "battery" && out.kind != "throwable" && out.kind != "flashlight" &&
+        out.kind != "note") {
         error = context + ".kind is not a supported item kind";
+        return false;
+    }
+    if (!get_string(value, "text", false, "", out.text, context, error)) return false;
+    if (out.kind == "note") {
+        if (out.text.empty()) {
+            error = context + ".text is required for a note pickup";
+            return false;
+        }
+        if (out.text.size() > 600u) {
+            error = context + ".text must be at most 600 bytes";
+            return false;
+        }
+    } else if (!out.text.empty()) {
+        error = context + ".text is only allowed on note pickups";
         return false;
     }
     const float zero[3] = {0.0f, 0.0f, 0.0f};
@@ -351,6 +366,60 @@ bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std
             error = context + ".tint components must be in 0..8";
             return false;
         }
+    }
+    return true;
+}
+
+bool parse_hiding_spot(const JsonValue& value, std::size_t index, MapHidingSpot& out, std::string& error) {
+    const std::string context = "hiding_spots[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) || out.id.empty()) {
+        if (error.empty()) error = context + ".id must not be empty";
+        return false;
+    }
+    if (!get_string(value, "label", true, "", out.label, context, error) || out.label.empty()) {
+        if (error.empty()) error = context + ".label must not be empty";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "pos", true, zero, out.pos, context, error) ||
+        !get_vec3(value, "hide_pos", true, zero, out.hide_pos, context, error) ||
+        !get_vec3(value, "bounds_min", true, zero, out.bounds_min, context, error) ||
+        !get_vec3(value, "bounds_max", true, zero, out.bounds_max, context, error)) {
+        return false;
+    }
+    if (!check_bounds(out.bounds_min, out.bounds_max, context, error)) return false;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (out.bounds_min[axis] >= out.bounds_max[axis]) {
+            error = context + " interaction bounds must have positive volume";
+            return false;
+        }
+    }
+    struct Field {
+        const char* name;
+        float* target;
+        float min_value;
+        float max_value;
+    };
+    Field fields[] = {
+        {"hide_yaw_degrees", &out.hide_yaw_degrees, -360.0f, 360.0f},
+        {"eye_height", &out.eye_height, 0.2f, 1.8f},
+        {"yaw_limit_degrees", &out.yaw_limit_degrees, 1.0f, 89.0f},
+        {"pitch_limit_degrees", &out.pitch_limit_degrees, 1.0f, 89.0f},
+    };
+    for (const Field& field : fields) {
+        double number = 0.0;
+        if (!get_number(value, field.name, false, static_cast<double>(*field.target), number, context, error)) {
+            return false;
+        }
+        if (!(number >= static_cast<double>(field.min_value) && number <= static_cast<double>(field.max_value))) {
+            error = context + "." + field.name + " is out of range";
+            return false;
+        }
+        *field.target = static_cast<float>(number);
     }
     return true;
 }
@@ -576,8 +645,10 @@ bool parse_view(const JsonValue& value, std::size_t index, MapView& out, std::st
         out.ui = ViewUi::Overlay;
     } else if (ui == "failed") {
         out.ui = ViewUi::Failed;
+    } else if (ui == "note") {
+        out.ui = ViewUi::Note;
     } else {
-        error = context + ".ui must be none, menu, overlay or failed";
+        error = context + ".ui must be none, menu, overlay, failed or note";
         return false;
     }
     return true;
@@ -612,6 +683,7 @@ const char* view_ui_name(ViewUi ui) {
         case ViewUi::Menu: return "menu";
         case ViewUi::Overlay: return "overlay";
         case ViewUi::Failed: return "failed";
+        case ViewUi::Note: return "note";
     }
     return "none";
 }
@@ -696,6 +768,19 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             MapPickup pickup;
             if (!parse_pickup(pickups->items[i], i, pickup, error)) return false;
             out.pickups.push_back(std::move(pickup));
+        }
+    }
+    const JsonValue* hiding_spots = root.member("hiding_spots");
+    if (hiding_spots != nullptr) {
+        if (!hiding_spots->is_array()) {
+            error = "map.hiding_spots must be an array";
+            return false;
+        }
+        out.hiding_spots.clear();
+        for (std::size_t i = 0; i < hiding_spots->items.size(); ++i) {
+            MapHidingSpot spot;
+            if (!parse_hiding_spot(hiding_spots->items[i], i, spot, error)) return false;
+            out.hiding_spots.push_back(std::move(spot));
         }
     }
     const JsonValue* scares = root.member("scares");
@@ -784,6 +869,26 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
         if (!found) {
             error = "scare " + scare.id + " requires missing pickup " + scare.required_item;
             return false;
+        }
+    }
+    seen.clear();
+    for (const MapHidingSpot& spot : out.hiding_spots) {
+        if (!check_duplicate(spot.id, seen, "hiding spot", error)) return false;
+        seen.push_back(spot.id);
+        // The hidden body volume must not intersect any static collider; the
+        // eye height plus headroom bounds the body from above (under-table nooks).
+        const float body_top = spot.hide_pos[1] + spot.eye_height + 0.25f;
+        const float margin = 0.05f;
+        for (const MapCollider& collider : out.colliders) {
+            const bool xz_inside = spot.hide_pos[0] > collider.min[0] - margin &&
+                                   spot.hide_pos[0] < collider.max[0] + margin &&
+                                   spot.hide_pos[2] > collider.min[2] - margin &&
+                                   spot.hide_pos[2] < collider.max[2] + margin;
+            const bool y_overlap = collider.min[1] < body_top && collider.max[1] > spot.hide_pos[1];
+            if (xz_inside && y_overlap) {
+                error = "hiding spot " + spot.id + " hide_pos overlaps collider " + collider.id;
+                return false;
+            }
         }
     }
     for (const MapDoor& door : out.doors) {

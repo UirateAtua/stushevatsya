@@ -174,6 +174,18 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_byte(hash, static_cast<uint8_t>((scare.duration_ticks >> 8) & 0xff));
         hash_float(hash, scare.flicker_strength);
     }
+    hash_byte(hash, 0xf9u);
+    for (const MapHidingSpot& spot : map.hiding_spots) {
+        hash_string(hash, spot.id);
+        hash_vec3(hash, spot.pos);
+        hash_vec3(hash, spot.hide_pos);
+        hash_float(hash, spot.hide_yaw_degrees);
+        hash_float(hash, spot.eye_height);
+        hash_float(hash, spot.yaw_limit_degrees);
+        hash_float(hash, spot.pitch_limit_degrees);
+        hash_vec3(hash, spot.bounds_min);
+        hash_vec3(hash, spot.bounds_max);
+    }
     hash_byte(hash, 0xfbu);
     if (map.has_enemy) {
         // Preserve the historic signature for the default stalker; alternate rigs also change pace.
@@ -437,8 +449,30 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
           game.scare_triggered[static_cast<std::size_t>(game.active_scare)] == 0u))) {
         return fail(error, "player state is not safe to save");
     }
-    if (world_player_overlaps(game.world, game.player.pos, 0.3f)) {
+    if (world_player_overlaps(game.world, game.player.pos, 0.3f) && game.hiding_spot < 0) {
         return fail(error, "cannot save while the player overlaps a collider");
+    }
+    // Hiding and note-reading state is gameplay, so it is saved and restored.
+    if (game.hiding_spot < -1 || game.hiding_spot >= static_cast<int>(game.map.hiding_spots.size())) {
+        return fail(error, "hiding spot index is outside the current map");
+    }
+    if (game.hiding_spot >= 0) {
+        const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)];
+        const Vec3 hide_pos{spot.hide_pos[0], spot.hide_pos[1], spot.hide_pos[2]};
+        if (game.player.pos.x != hide_pos.x || game.player.pos.y != hide_pos.y ||
+            game.player.pos.z != hide_pos.z) {
+            return fail(error, "hiding player position does not match the nook");
+        }
+        if (game.player.flashlight) {
+            return fail(error, "the flashlight must be off while hiding");
+        }
+    }
+    if (game.reading_note < -1 || game.reading_note >= static_cast<int>(game.map.pickups.size()) ||
+        (game.reading_note >= 0 && game.map.pickups[static_cast<std::size_t>(game.reading_note)].kind != "note")) {
+        return fail(error, "reading note index is not a note pickup of this map");
+    }
+    if (game.note_read.size() != game.map.pickups.size()) {
+        return fail(error, "note reading state does not match the map pickups");
     }
     if (game.enemy.active && world_player_overlaps(game.world, game.enemy.pos, 0.25f)) {
         return fail(error, "enemy position overlaps a collider");
@@ -502,6 +536,10 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     out += "    \"throwables\": " + std::to_string(game.throwables) + ",\n";
     out += "    \"bob_phase\": " + float_text(game.player.bob_phase) + ",\n";
     out += "    \"bob_weight\": " + float_text(game.player.bob_weight) + "\n  },\n";
+    out += "  \"hiding_spot\": " + std::to_string(game.hiding_spot) + ",\n";
+    // Quantized on save: only the settled hidden state survives a round trip.
+    out += "  \"hide_blend\": " + float_text(game.hiding_spot >= 0 ? 1.0f : 0.0f) + ",\n";
+    out += "  \"reading_note\": " + std::to_string(game.reading_note) + ",\n";
 
     out += "  \"doors\": [";
     for (std::size_t i = 0; i < game.map.doors.size(); ++i) {
@@ -526,6 +564,18 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (i != 0u) out += ",";
         out += "{\"id\":" + json_string(game.map.pickups[i].id) + ",\"taken\":";
         out += game.pickup_taken[i] != 0u ? "true" : "false";
+        out += "}";
+    }
+    out += "],\n";
+
+    out += "  \"notes\": [";
+    bool first_note = true;
+    for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
+        if (game.map.pickups[i].kind != "note") continue;
+        if (!first_note) out += ",";
+        first_note = false;
+        out += "{\"id\":" + json_string(game.map.pickups[i].id) + ",\"read\":";
+        out += game.note_read[i] != 0u ? "true" : "false";
         out += "}";
     }
     out += "],\n";
@@ -676,7 +726,81 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
             !read_bool(pickups->items[i], "taken", taken, error)) return false;
         if (id != map.pickups[i].id) return fail(error, "saved pickup ids do not match the current map");
         restored.pickup_taken[i] = taken ? 1u : 0u;
+        if (map.pickups[i].kind == "note" && taken) {
+            return fail(error, "notes stay in the world and can never be collected");
+        }
     }
+
+    // Note reading state: every note pickup appears exactly once.
+    const JsonValue* notes = member(root, "notes", error);
+    if (notes == nullptr || !notes->is_array()) return fail(error, "notes must be an array");
+    {
+        std::size_t note_count = 0;
+        for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+            if (map.pickups[i].kind == "note") ++note_count;
+        }
+        if (notes->items.size() != note_count) {
+            return fail(error, "saved note list does not match the current map");
+        }
+        std::size_t note_index = 0;
+        for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+            if (map.pickups[i].kind != "note") continue;
+            const JsonValue& item = notes->items[note_index++];
+            std::string id;
+            bool read = false;
+            if (!item.is_object() || !read_string(item, "id", id, error) ||
+                !read_bool(item, "read", read, error)) {
+                return false;
+            }
+            if (id != map.pickups[i].id) {
+                return fail(error, "saved note ids do not match the current map");
+            }
+            restored.note_read[i] = read ? 1u : 0u;
+        }
+    }
+
+    int64_t hiding_spot = -1;
+    float hide_blend = 0.0f;
+    int64_t reading_note = -1;
+    if (!read_integer(root, "hiding_spot", -1, static_cast<int64_t>(map.hiding_spots.size()) - 1,
+                      hiding_spot, error) ||
+        !read_number(root, "hide_blend", hide_blend, error) ||
+        !read_integer(root, "reading_note", -1, static_cast<int64_t>(map.pickups.size()) - 1,
+                      reading_note, error)) {
+        return false;
+    }
+    if (hide_blend < 0.0f || hide_blend > 1.0f) {
+        return fail(error, "saved hide blend is outside 0..1");
+    }
+    const float expected_blend = hiding_spot >= 0 ? 1.0f : 0.0f;
+    if (std::fabs(hide_blend - expected_blend) > 1e-6f) {
+        return fail(error, "saved hide blend does not match the hiding state");
+    }
+    if (hiding_spot >= 0) {
+        // The hidden position, blend and eye height are derived from the nook.
+        const MapHidingSpot& spot = map.hiding_spots[static_cast<std::size_t>(hiding_spot)];
+        restored.player.pos = Vec3{spot.hide_pos[0], spot.hide_pos[1], spot.hide_pos[2]};
+        restored.player.prev_pos = restored.player.pos;
+        restored.player.crouched = false;
+        restored.player.crouch_blend = 0.0f;
+        restored.player.hide_blend = 1.0f;
+        restored.player.prev_hide_blend = 1.0f;
+        restored.hide_eye_height = spot.eye_height;
+    } else {
+        restored.player.hide_blend = 0.0f;
+        restored.player.prev_hide_blend = 0.0f;
+        restored.hide_eye_height = 0.0f;
+    }
+    restored.hiding_spot = static_cast<int>(hiding_spot);
+    if (reading_note >= 0) {
+        if (map.pickups[static_cast<std::size_t>(reading_note)].kind != "note") {
+            return fail(error, "saved reading note is not a note pickup");
+        }
+        if (hiding_spot >= 0) {
+            return fail(error, "cannot read a note while hiding");
+        }
+    }
+    restored.reading_note = static_cast<int>(reading_note);
 
     const JsonValue* scares = member(root, "scares", error);
     if (scares == nullptr || !scares->is_array() || scares->items.size() != map.scares.size()) {
@@ -853,6 +977,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     restored.player.prev_bob_weight = restored.player.bob_weight;
     restored.player.crouch_blend = restored.player.crouched ? 1.0f : 0.0f;
     restored.player.prev_crouch_blend = restored.player.crouch_blend;
+    restored.player.prev_hide_blend = restored.player.hide_blend;
     restored.failed = false;
     restored.noclip = false;
     restored.message = GameMessage::None;
@@ -864,7 +989,8 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         restored.door_target_before[i] = restored.world.doors[i].open_target ? 1u : 0u;
         restored.door_progress_before[i] = restored.world.doors[i].progress;
     }
-    if (world_player_overlaps(restored.world, restored.player.pos, config.player.half_extent)) {
+    if (restored.hiding_spot < 0 &&
+        world_player_overlaps(restored.world, restored.player.pos, config.player.half_extent)) {
         return fail(error, "saved player position is blocked by the current world or door state");
     }
     if (restored.enemy.active && world_player_overlaps(restored.world, restored.enemy.pos, config.enemy.half_extent)) {

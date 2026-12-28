@@ -65,6 +65,13 @@ PICKUP_SHAPES = {
         "bounds_min": [-0.10, -0.01, -0.085],
         "bounds_max": [0.10, 0.14, 0.085],
     },
+    "note": {
+        "boxes": [
+            (-0.11, 0.0, -0.15, 0.11, 0.012, 0.15),
+        ],
+        "bounds_min": [-0.14, -0.02, -0.18],
+        "bounds_max": [0.14, 0.08, 0.18],
+    },
     "keycard": {
         "boxes": [
             (-0.12, 0.0, -0.08, 0.12, 0.018, 0.08),
@@ -1273,11 +1280,21 @@ def main():
         seen_pickups.add(pid)
         label = need_str(raw.get("label"), f"pickups[{index}].label")
         kind = raw.get("kind", "key")
-        if kind not in ("key", "battery", "throwable", "flashlight"):
+        if kind not in ("key", "battery", "throwable", "flashlight", "note"):
             fail(f"pickups[{index}].kind is not a supported item kind")
+        text = raw.get("text", "")
+        if not isinstance(text, str):
+            fail(f"pickups[{index}].text must be a string")
+        if kind == "note":
+            if not text:
+                fail(f"pickups[{index}].text is required for a note pickup")
+            if len(text) > 600:
+                fail(f"pickups[{index}].text must be at most 600 characters")
+        elif text:
+            fail(f"pickups[{index}].text is only allowed on note pickups")
         pos = need_vec3(raw.get("pos"), f"pickups[{index}].pos")
         material = need_str(raw.get("material"), f"pickups[{index}].material")
-        shape = raw.get("shape", "key")
+        shape = raw.get("shape", "note" if kind == "note" else "key")
         shape_spec = pickup_shape_spec(shape, f"pickups[{index}].shape")
         check_material(material, f"pickups[{index}].material")
         if (math.floor(pos[0] / GRID), math.floor(pos[2] / GRID)) not in room_cells:
@@ -1298,6 +1315,7 @@ def main():
             "id": pid,
             "label": label,
             "kind": kind,
+            **({"text": text} if kind == "note" else {}),
             "parts": [{"texture": f"textures/{material}.png", "mesh": mesh_rel}],
             "pos": [round_out(v) for v in pos],
             "bounds_min": shape_spec["bounds_min"],
@@ -1308,6 +1326,76 @@ def main():
     for door in door_meshes:
         if door["required_item"] and door["required_item"] not in seen_pickups:
             fail(f"door {door['id']} requires missing pickup {door['required_item']}")
+
+    # ---- hiding nooks ----
+    # A nook is authored on the spot where the player stands to enter; the
+    # interaction box is fixed rather than per-spot level data. It stays below
+    # the table tops so aiming at a note on the tabletop targets the note.
+    nook_bounds_min = [-0.75, 0.0, -0.75]
+    nook_bounds_max = [0.75, 0.8, 0.75]
+
+    def nook_overlaps_collider(x, y, z, eye_height, ident):
+        body_top = y + eye_height + 0.25
+        margin = 0.05
+        for collider in colliders:
+            xz_inside = (x > collider["min"][0] - margin and x < collider["max"][0] + margin and
+                         z > collider["min"][2] - margin and z < collider["max"][2] + margin)
+            y_overlap = collider["min"][1] < body_top and collider["max"][1] > y
+            if xz_inside and y_overlap:
+                fail(f"hiding spot {ident} position overlaps collider {collider['id']}")
+        for door in doors_out:
+            local = door  # door boxes slide along one axis; check the closed volume
+            xz_inside = (x > local["closed_pos"][0] + local["box_min"][0] - margin and
+                         x < local["closed_pos"][0] + local["box_max"][0] + margin and
+                         z > local["closed_pos"][2] + local["box_min"][2] - margin and
+                         z < local["closed_pos"][2] + local["box_max"][2] + margin)
+            if xz_inside and local["box_min"][1] < body_top and local["box_max"][1] > y:
+                fail(f"hiding spot {ident} position overlaps door {local['id']}")
+
+    raw_hiding = level.get("hiding_spots", [])
+    if not isinstance(raw_hiding, list):
+        fail("hiding_spots must be an array")
+    hiding_out = []
+    seen_hiding = set()
+    for index, raw in enumerate(raw_hiding):
+        if not isinstance(raw, dict):
+            fail(f"hiding_spots[{index}] must be an object")
+        hid = need_identifier(raw.get("id"), f"hiding_spots[{index}].id")
+        if hid in seen_hiding:
+            fail(f"duplicate hiding spot id: {hid}")
+        seen_hiding.add(hid)
+        label = need_str(raw.get("label"), f"hiding_spots[{index}].label")
+        pos = need_vec3(raw.get("pos"), f"hiding_spots[{index}].pos")
+        hide_pos = need_vec3(raw.get("hide_pos"), f"hiding_spots[{index}].hide_pos")
+        for point_name, point in (("pos", pos), ("hide_pos", hide_pos)):
+            if (math.floor(point[0] / GRID), math.floor(point[2] / GRID)) not in room_cells:
+                fail(f"hiding spot {hid} {point_name} is not inside a room")
+        def need_range(field, low, high, default):
+            value = raw.get(field, default)
+            if not is_num(value) or not (low <= value <= high):
+                fail(f"hiding_spots[{index}].{field} must be in {low}..{high}")
+            return round_out(float(value))
+        hide_yaw = need_range("hide_yaw_degrees", -360.0, 360.0, 0.0)
+        eye_height = need_range("eye_height", 0.2, 1.8, 0.55)
+        yaw_limit = need_range("yaw_limit_degrees", 1.0, 89.0, 55.0)
+        pitch_limit = need_range("pitch_limit_degrees", 1.0, 89.0, 25.0)
+        if pos[1] != 0.0 or hide_pos[1] != 0.0:
+            fail(f"hiding spot {hid} positions must sit on the floor level (y = 0)")
+        nook_overlaps_collider(hide_pos[0], hide_pos[1], hide_pos[2], eye_height, f"{hid} hide_pos")
+        # The standing player occupies 0..1.75 m at the exit position.
+        nook_overlaps_collider(pos[0], 0.0, pos[2], 1.5, f"{hid} pos")
+        hiding_out.append({
+            "id": hid,
+            "label": label,
+            "pos": [round_out(v) for v in pos],
+            "hide_pos": [round_out(v) for v in hide_pos],
+            "hide_yaw_degrees": hide_yaw,
+            "eye_height": eye_height,
+            "yaw_limit_degrees": yaw_limit,
+            "pitch_limit_degrees": pitch_limit,
+            "bounds_min": nook_bounds_min,
+            "bounds_max": nook_bounds_max,
+        })
 
     # ---- one-shot environmental scare beats ----
     raw_scares = level.get("scares", [])
@@ -1386,8 +1474,8 @@ def main():
         pitch = float(raw_pitch)
         flashlight = need_bool(raw.get("flashlight", False), f"views[{index}].flashlight")
         ui = raw.get("ui", "none")
-        if ui not in ("none", "menu", "overlay", "failed"):
-            fail(f"views[{index}].ui must be none, menu, overlay or failed")
+        if ui not in ("none", "menu", "overlay", "failed", "note"):
+            fail(f"views[{index}].ui must be none, menu, overlay, failed or note")
         views_out.append({
             "name": vname,
             "pos": [round_out(v) for v in pos],
@@ -1467,6 +1555,7 @@ def main():
         "colliders": colliders,
         "doors": doors_out,
         "pickups": pickups_out,
+        "hiding_spots": hiding_out,
         "scares": scares_out,
         "lights": [
             {

@@ -357,6 +357,24 @@ def make_wilted_foliage():
     return rows
 
 
+def make_paper():
+    n = Noise(141)
+    fine = Noise(142)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            # Aged sheet: faint horizontal rules, fibre grain and damp spots.
+            rule = 2.2 if y % 12 == 0 else 0.0
+            fibre = (fine.sample(x, y, 32) - 0.5) * 7.0
+            broad = (n.fbm(x, y, (0.5, 0.28), (4, 8)) - 0.5) * 9.0
+            damp = max(0.0, n.fbm(x, y, (0.65, 0.35), (4, 8)) - 0.68) * 26.0
+            value = 186.0 + rule * 0.4 + fibre + broad - damp
+            row.append((value * 0.97, value * 0.94, value * 0.78))
+        rows.append(row)
+    return rows
+
+
 TEXTURES = {
     "stained_concrete": make_stained_concrete,
     "dirty_tile": make_dirty_tile,
@@ -371,6 +389,7 @@ TEXTURES = {
     "rubber": make_rubber,
     "monitor_glass": make_monitor_glass,
     "wilted_foliage": make_wilted_foliage,
+    "paper": make_paper,
 }
 
 

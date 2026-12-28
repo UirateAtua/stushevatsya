@@ -27,9 +27,18 @@ struct HudInfo {
     int batteries = 0;
     int throwables = 0;
     bool crouched = false;
+    bool hidden = false;  // inside a hiding nook
     float awareness = 0.0f;  // how close the enemy is to spotting the player
     bool hunted = false;
     int fps = 0;  // 0 hides the counter
+};
+
+// The readable-note overlay. Draws into the internal target after post, like
+// the menu; `text` is the level-authored note body (no wrapping applied yet).
+struct NoteInfo {
+    bool visible = false;
+    const char* text = nullptr;
+    const char* label = nullptr;  // note pickup label, shown as the heading
 };
 
 struct OverlayInfo {
@@ -61,5 +70,6 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
 void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int height);
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height);
 void ui_draw_failed(const RuntimeMap& map, const FailedInfo& info, int width, int height);
+void ui_draw_note(const RuntimeMap& map, const NoteInfo& info, int width, int height);
 
 }  // namespace sb

@@ -378,6 +378,11 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
     if (info.crouched) {
         draw_text(font, text(map, "hud_crouched"), 12.0f, panel_y - 14.0f, kBodyText, kDimText, 1.0f);
     }
+    if (info.hidden) {
+        // Drawn above the crouch line so both states stay readable.
+        draw_centered_boxed(font, text(map, "hud_hidden"), w * 0.5f, 8.0f, kBodyText,
+                            Color{230, 196, 96, 255}, 1.0f, kPanelSolid, 6.0f, 3.0f);
+    }
     // Detection meter: fills while the enemy is noticing the player.
     if (info.hunted || info.awareness > 0.02f) {
         const float fill = info.hunted ? 1.0f : info.awareness;
@@ -414,6 +419,69 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
         draw_centered_boxed(font, prompt, static_cast<float>(width) * 0.5f, h - 44.0f, kBodyText, kText, 1.0f,
                             kPanelSolid, 6.0f, 3.0f);
     }
+}
+
+void ui_draw_note(const RuntimeMap& map, const NoteInfo& info, int width, int height) {
+    if (!info.visible || info.text == nullptr || width <= 0 || height <= 0) return;
+    const Font font = GetFontDefault();
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+
+    // A dark reading overlay with a paper-toned sheet, sized to the internal
+    // target so it also fits the 216 px minimum height.
+    const float sheet_w = std::min(w - 32.0f, 320.0f);
+    const float sheet_x = std::round((w - sheet_w) * 0.5f);
+    const float sheet_y = std::round(h * 0.16f);
+    const float sheet_h = std::round(h * 0.68f);
+    DrawRectangle(0, 0, width, height, kPanel);
+    const Color paper{196, 188, 158, 255};
+    const Color ink{44, 42, 34, 255};
+    const Color paper_edge{120, 112, 88, 255};
+    DrawRectangle(static_cast<int>(sheet_x), static_cast<int>(sheet_y), static_cast<int>(sheet_w),
+                  static_cast<int>(sheet_h), paper);
+    DrawRectangleLines(static_cast<int>(sheet_x), static_cast<int>(sheet_y), static_cast<int>(sheet_w),
+                       static_cast<int>(sheet_h), paper_edge);
+
+    const char* label = info.label != nullptr && info.label[0] != '\0' ? info.label : text(map, "note_title");
+    const Vector2 label_size = text_size(font, label, kHeadingText, 2.0f);
+    draw_text(font, label, std::round(sheet_x + (sheet_w - label_size.x) * 0.5f), sheet_y + 10.0f,
+              kHeadingText, ink, 2.0f);
+    DrawRectangle(static_cast<int>(sheet_x + 14.0f), static_cast<int>(sheet_y + 34.0f),
+                  static_cast<int>(sheet_w - 28.0f), 1, paper_edge);
+
+    // Word-wrap the level-authored body text inside the sheet margins.
+    const float text_x = sheet_x + 14.0f;
+    const float max_w = sheet_w - 28.0f;
+    float y = sheet_y + 42.0f;
+    const float line_step = 13.0f;
+    const char* cursor = info.text;
+    while (*cursor != '\0' && y + line_step <= sheet_y + sheet_h - 10.0f) {
+        const char* line_end = cursor;
+        const char* line_break = nullptr;
+        while (*line_end != '\0' && *line_end != '\n') {
+            if (*line_end == ' ') line_break = line_end;
+            const std::size_t length = static_cast<std::size_t>(line_end - cursor);
+            if (length >= sizeof(char) * 120u) break;
+            char probe[121];
+            std::memcpy(probe, cursor, length);
+            probe[length] = '\0';
+            const Vector2 size = text_size(font, probe, kBodyText, 1.0f);
+            if (size.x > max_w) break;
+            ++line_end;
+        }
+        const char* end = line_end;
+        if (line_break != nullptr && *line_end != '\0' && *line_end != '\n' && line_break != cursor) {
+            end = line_break;
+        }
+        const std::size_t length = static_cast<std::size_t>(end - cursor);
+        char line[121];
+        std::memcpy(line, cursor, std::min(length, static_cast<std::size_t>(120)));
+        line[std::min(length, static_cast<std::size_t>(120))] = '\0';
+        draw_text(font, line, text_x, y, kBodyText, ink, 1.0f);
+        cursor = *end == '\0' ? end : end + 1;
+        y += line_step;
+    }
+    draw_centered(font, text(map, "note_close"), w * 0.5f, std::round(h * 0.90f), kBodyText, kDimText, 1.0f);
 }
 
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height) {

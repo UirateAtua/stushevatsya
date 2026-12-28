@@ -48,6 +48,9 @@ float current_sight_range(const EnemyState& enemy, const EnemyConfig& config,
 
 bool can_see_player(const World& world, const EnemyState& enemy, Vec3 player_pos, const EnemyConfig& config,
                     const PlayerVisibility& visibility) {
+    // A hidden player is invisible even at arm's length: the nook's geometry
+    // covers them. Only the chase-mode find rule below can still reach them.
+    if (visibility.hidden) return false;
     const Vec3 eye{enemy.pos.x, enemy.pos.y + 1.35f, enemy.pos.z};
     const Vec3 target{player_pos.x, player_pos.y + (visibility.crouched ? 0.75f : 1.10f), player_pos.z};
     const Vec3 delta{target.x - eye.x, target.y - eye.y, target.z - eye.z};
@@ -587,6 +590,14 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
     }
 
     const float flat_distance = distance_xz(enemy.pos, player_pos);
+    if (visibility.hidden) {
+        // A chasing enemy that reaches the nook still finds the hidden player.
+        // Everything else - patrol, investigate, search - walks straight past.
+        if (enemy.mode == EnemyMode::Chase && flat_distance <= config.hide_find_distance) {
+            result.caught_player = true;
+        }
+        return;
+    }
     if (flat_distance <= config.catch_distance) {
         const Vec3 eye{enemy.pos.x, enemy.pos.y + 1.35f, enemy.pos.z};
         const Vec3 target{player_pos.x, player_pos.y + 1.00f, player_pos.z};
@@ -614,6 +625,7 @@ bool enemy_set_tuning(EnemyConfig& config, const std::string& name, float value)
         {"detect_seconds_far", &EnemyConfig::detect_seconds_far},
         {"alert_duration", &EnemyConfig::alert_duration},
         {"prediction_seconds", &EnemyConfig::prediction_seconds},
+        {"hide_find_distance", &EnemyConfig::hide_find_distance},
     };
     for (const Field& field : kFields) {
         if (name == field.name) {

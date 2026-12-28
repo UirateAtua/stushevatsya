@@ -345,6 +345,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     bool crouch_latched = false;
     bool crouch_was_down = false;
     sb::InventoryAction pending_action = sb::InventoryAction::None;
+    bool pending_close_note = false;  // Esc while reading routes a close through the tick
     if (view == nullptr && menu.page == sb::MenuPage::Closed) {
         sb::capture_mouse(true);
         mouse_captured = true;
@@ -430,12 +431,17 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 sb::capture_mouse(true);
                 mouse_captured = true;
                 suppress_look = true;
-            } else if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed) {
+            } else if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed &&
+                       game.reading_note < 0) {
                 sb::menu_open(menu, false, save_available);
                 if (mouse_captured) {
                     sb::capture_mouse(false);
                     mouse_captured = false;
                 }
+            } else if (debug_keys.pause && game.reading_note >= 0) {
+                // Esc closes an open note instead of opening the pause menu;
+                // it is routed through the tick's interact path.
+                pending_close_note = true;
             } else if (menu.page != sb::MenuPage::Closed) {
                 const sb::MenuInput menu_input =
                     sb::poll_menu_input(static_cast<float>(std::min(frame_dt, 0.1)));
@@ -511,7 +517,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 }
                 frame_input.use_battery |= pending_action == sb::InventoryAction::UseBattery;
                 frame_input.throw_item |= pending_action == sb::InventoryAction::Throw;
+                frame_input.interact |= pending_close_note;
                 pending_action = sb::InventoryAction::None;
+                pending_close_note = false;
                 sb::latch_buttons(latch, frame_input);
                 const int ticks = sb::fixed_step_advance(clock, frame_dt);
                 for (int tick = 0; tick < ticks; ++tick) {
@@ -621,6 +629,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             ui.hud.batteries = game.batteries;
             ui.hud.throwables = game.throwables;
             ui.hud.crouched = game.player.crouched;
+            ui.hud.hidden = sb::game_is_hidden(game);
             ui.hud.awareness = game.enemy.awareness;
             ui.hud.hunted = game.enemy.mode == sb::EnemyMode::Chase;
             ui.hud.fps = user_settings.show_fps ? GetFPS() : 0;
@@ -629,13 +638,45 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 case sb::InteractionKind::Pickup:
                     ui.hud.prompt_key = "hud_pickup";
                     if (target.index >= 0 && static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
-                        ui.hud.prompt_item_label = game.map.pickups[static_cast<std::size_t>(target.index)].label.c_str();
+                        const sb::MapPickup& pickup =
+                            game.map.pickups[static_cast<std::size_t>(target.index)];
+                        if (pickup.kind == "note") ui.hud.prompt_key = "hud_read";
+                        ui.hud.prompt_item_label = pickup.label.c_str();
                     }
                     break;
                 case sb::InteractionKind::DoorOpen: ui.hud.prompt_key = "hud_open"; break;
                 case sb::InteractionKind::DoorClose: ui.hud.prompt_key = "hud_close"; break;
                 case sb::InteractionKind::DoorLocked: ui.hud.prompt_key = "hud_locked"; break;
+                case sb::InteractionKind::HidingSpot:
+                    ui.hud.prompt_key = "hud_hide";
+                    if (target.index >= 0 &&
+                        static_cast<std::size_t>(target.index) < game.map.hiding_spots.size()) {
+                        ui.hud.prompt_item_label =
+                            game.map.hiding_spots[static_cast<std::size_t>(target.index)].label.c_str();
+                    }
+                    break;
+                case sb::InteractionKind::LeaveHiding:
+                    ui.hud.prompt_key = "hud_leave";
+                    break;
                 case sb::InteractionKind::None: break;
+            }
+        }
+        if (game.reading_note >= 0 &&
+            static_cast<std::size_t>(game.reading_note) < game.map.pickups.size()) {
+            const sb::MapPickup& note = game.map.pickups[static_cast<std::size_t>(game.reading_note)];
+            ui.note.visible = true;
+            ui.note.text = note.text.c_str();
+            ui.note.label = note.label.c_str();
+        }
+        if (view != nullptr && view->ui == sb::ViewUi::Note) {
+            // Fixed note-overlay capture view: shows the first authored note.
+            for (const sb::MapPickup& pickup : game.map.pickups) {
+                if (pickup.kind == "note") {
+                    ui.note.visible = true;
+                    ui.note.text = pickup.text.c_str();
+                    ui.note.label = pickup.label.c_str();
+                    break;
+                }
             }
         }
         ui.overlay = overlay;

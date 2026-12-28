@@ -35,6 +35,8 @@ struct ItemConfig {
     float throw_gravity = 9.81f;          // downward acceleration, metres per second^2
     float projectile_radius = 0.07f;      // bottle body radius, metres
     int throw_max_flight_ticks = 300;     // hard flight cap, ticks (5 s at 60 Hz)
+    // Squeezing into or out of a hiding nook makes a small nearby noise.
+    float hide_noise_radius = 1.6f;
 };
 
 // One thrown bottle in flight. Fixed-tick ballistics in game_core; the
@@ -77,6 +79,9 @@ struct PlayerState {
     float prev_bob_phase = 0.0f;
     float bob_weight = 0.0f;
     float prev_bob_weight = 0.0f;
+    // Hiding nook state: index into map.hiding_spots, or -1 when not hidden.
+    float hide_blend = 0.0f;     // 0 standing .. 1 hidden, interpolated for the camera
+    float prev_hide_blend = 0.0f;
 };
 
 enum class InteractionKind {
@@ -85,6 +90,8 @@ enum class InteractionKind {
     DoorOpen,
     DoorClose,
     DoorLocked,
+    HidingSpot,   // a nook the player can enter with E
+    LeaveHiding,  // already hidden; E steps back out
 };
 
 struct InteractionTarget {
@@ -119,6 +126,12 @@ struct GameState {
     bool failed = false;
     bool noclip = false;
     std::vector<uint8_t> pickup_taken;
+    std::vector<uint8_t> note_read;    // notes stay in the world; reading is latched
+    int reading_note = -1;             // pickup index shown in the note overlay, or -1
+    int hiding_spot = -1;               // hiding_spots index while hidden, or -1
+    // Eye height of the nook being entered/left; keeps the camera blend
+    // well-defined while hide_blend decays after stepping out.
+    float hide_eye_height = 0.0f;
     std::vector<uint8_t> scare_triggered;
     std::vector<uint8_t> scare_pending;  // Triggered spatially while another presentation pulse was active.
     int active_scare = -1;
@@ -162,6 +175,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
 InteractionTarget game_interaction_target(const GameState& game, const GameConfig& config);
 bool game_has_item(const GameState& game, const std::string& item_id);
 bool game_has_flashlight(const GameState& game);
+bool game_is_hidden(const GameState& game);
 // Display label of the pickup with this id, or nullptr.
 const char* game_item_label(const GameState& game, const std::string& item_id);
 const char* game_message_key(GameMessage message);

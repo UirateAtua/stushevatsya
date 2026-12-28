@@ -91,12 +91,15 @@ struct EnemyConfig {
     float alert_speed_multiplier = 1.12f;
     // Where the player is assumed to have gone after sight is lost.
     float prediction_seconds = 1.0f;
+    // A chasing enemy this close to a nook still finds the hidden player, metres.
+    float hide_find_distance = 0.9f;
 };
 
 // What the enemy can perceive about the player besides position.
 struct PlayerVisibility {
     bool crouched = false;
     bool light_on = true;
+    bool hidden = false;  // inside a hiding nook; no sight unless it is already chasing
 };
 
 struct EnemyState {

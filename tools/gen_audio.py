@@ -305,6 +305,49 @@ def make_scare_stinger():
     return normalize(samples, 0.70)
 
 
+def make_hide_rustle():
+    """Squeezing into a nook: two soft cloth scuffles over a low body shift."""
+    duration = 0.52
+    count = int(RATE * duration)
+    rng = random.Random(7721)
+    samples = []
+    lp = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        lp += 0.09 * (noise - lp)
+        # Two overlapping swishes as fabric drags and settles.
+        swish_a = math.exp(-((t - 0.10) / 0.11) ** 2)
+        swish_b = 0.7 * math.exp(-((t - 0.30) / 0.13) ** 2)
+        body = 0.4 * math.sin(TAU * 96.0 * t) * math.exp(-t * 6.0)
+        samples.append((swish_a + swish_b) * (lp * 1.6 + 0.18 * body))
+    fade_edges(samples, int(0.004 * RATE), int(0.05 * RATE))
+    return normalize(samples, 0.52)
+
+
+def make_note_rustle():
+    """Picking up and unfolding a sheet of paper: bright dry crackle."""
+    duration = 0.34
+    count = int(RATE * duration)
+    rng = random.Random(7722)
+    samples = []
+    prev_input = 0.0
+    prev_output = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        # One-pole high-pass keeps only the dry crackle of the sheet.
+        hp = 0.78 * (prev_output + noise - prev_input)
+        prev_input = noise
+        prev_output = hp
+        # A fast opening flick then lighter settling crackles.
+        flick = math.exp(-((t - 0.045) / 0.030) ** 2)
+        settle = 0.55 * math.exp(-((t - 0.16) / 0.10) ** 2)
+        samples.append((flick + settle) * hp * 1.8)
+    fade_edges(samples, int(0.002 * RATE), int(0.04 * RATE))
+    return normalize(samples, 0.6)
+
+
 # Generator names mirror catalog basenames (`make_<basename>`). The shared
 # catalog decides which of these functions are emitted as runtime WAV assets.
 GENERATORS = {

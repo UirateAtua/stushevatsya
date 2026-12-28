@@ -21,7 +21,8 @@ deterministic fixed-tick ballistic bottle from the eye along the view direction
 (11 m/s, 9.81 m/s^2 gravity, 7 cm body radius, 5 s flight cap), swept against walls,
 props, doors and the floor, whose `Impact` noise and `bottle_impact` cue fire only at
 the landing contact. In-flight bottles are saved (save format v5, no migration) with
-count/position/velocity/age validation. Keep gameplay ownership and save parsing
+count/position/velocity/age validation. M8 adds the hiding nooks and readable notes
+(see Current systems). Keep gameplay ownership and save parsing
 raylib-free in `game_core`, preserve seeded determinism, and load saves
 transactionally against the current map. Gamepad support is deferred and must not be
 added unless the user requests it separately. The Round-2 repository audit backlog
@@ -114,15 +115,26 @@ covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
   output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).
 
-## Current systems (M7)
+## Current systems (M8)
 Enemy awareness meter, crouch/light-aware sight, escape prediction and alertness;
 crouching; collectible flashlight with battery charge; spare batteries and throwables
 with a full deterministic flight model (release, ballistics, surface contact, landing
 noise); inventory screen; settings pages for video, audio and controls. Enemy
 archetypes (stalker/crawler/heavy) are selected by optional `enemy.archetype` level
 data; their perception AI is shared but their rendered rigs, gait cycles and traversal
-pace differ. Not yet built: hiding spots, readable notes, key rebinding, subtitles,
-level transitions.
+pace differ. M8 adds hiding nooks (`hiding_spots` level data: stand position, hidden
+position, facing yaw, eye height, look cone limits; validated by the cooker and the
+runtime parser against colliders, rooms and door boxes; the interaction box stays
+below tabletops so notes remain targetable), a hidden sight rule (a hidden player is
+invisible unless a chasing enemy is within `hide_find_distance`, tunable per level
+via `enemy.tuning`), a look clamp inside the authored cone, and note pickups of kind
+`note` whose level-authored `text` opens a modal paper overlay; notes stay in the
+world and reading latches per note. Saves are version 6. The enemy rigs and thrown
+bottles render through one dynamic triangle-soup `DrawMesh` in the world shader
+instead of ~40 immediate draws. The smoke route hides, proves the clamp and lock,
+steps out, and reads/closes the intake note. Two new required views: `enemy`
+(captured at frame 150, when the patrol reaches the lit lamp) and `note`. Not yet
+built: key rebinding, subtitles, level transitions.
 
 ## Commands
 ```

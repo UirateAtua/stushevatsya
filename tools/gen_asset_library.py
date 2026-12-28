@@ -4,7 +4,7 @@ import argparse,json,math,os,tempfile
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_SPEC=os.path.join(ROOT,"level_assets","blender","asset_library.spec.json")
 DEFAULT_OUTPUT=os.path.join(ROOT,"level_assets","blender","asset_library.sbmesh.json")
-MATERIALS={"stained_concrete","dirty_tile","painted_metal","rust","dark_wood","ceiling_panel","grime","faded_enamel","warning_yellow","sterile_linen","rubber","monitor_glass","wilted_foliage"}
+MATERIALS={"stained_concrete","dirty_tile","painted_metal","rust","dark_wood","ceiling_panel","grime","faded_enamel","warning_yellow","sterile_linen","rubber","monitor_glass","wilted_foliage","paper"}
 def add(a,b): return [a[i]+b[i] for i in range(3)]
 def sub(a,b): return [a[i]-b[i] for i in range(3)]
 def mul(a,s): return [v*s for v in a]

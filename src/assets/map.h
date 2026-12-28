@@ -40,12 +40,31 @@ struct MapDoor {
 struct MapPickup {
     std::string id;       // also the inventory item id
     std::string label;    // display label for the inventory and interaction prompt
-    std::string kind = "key";  // "key", "battery", "throwable" or "flashlight"
+    std::string kind = "key";  // "key", "battery", "throwable", "flashlight" or "note"
+    // Readable note text; empty unless kind is "note". Level-authored fixture
+    // content, never story prose.
+    std::string text;
     std::vector<MapPart> parts;
     float pos[3] = {0.0f, 0.0f, 0.0f};
     float bounds_min[3] = {0.0f, 0.0f, 0.0f};  // local interaction bounds
     float bounds_max[3] = {0.0f, 0.0f, 0.0f};
     float tint[3] = {1.0f, 1.0f, 1.0f};
+};
+
+// A crouch nook (under a table, behind a crate). Standing in front of it and
+// pressing E moves the player to hide_pos; the enemy cannot spot a hidden
+// player unless it is already chasing them at arm's length.
+struct MapHidingSpot {
+    std::string id;
+    std::string label;      // interaction prompt label
+    float pos[3] = {0.0f, 0.0f, 0.0f};        // stand/exit position (floor)
+    float hide_pos[3] = {0.0f, 0.0f, 0.0f};   // player position while hidden
+    float hide_yaw_degrees = 0.0f;            // forward look direction while hidden
+    float eye_height = 0.55f;                 // camera eye height while hidden
+    float yaw_limit_degrees = 55.0f;          // look clamp around hide_yaw
+    float pitch_limit_degrees = 25.0f;        // look clamp around level
+    float bounds_min[3] = {0.0f, 0.0f, 0.0f};  // interaction bounds, local to pos
+    float bounds_max[3] = {0.0f, 0.0f, 0.0f};
 };
 
 struct MapLight {
@@ -55,7 +74,7 @@ struct MapLight {
     float intensity = 0.0f;
 };
 
-enum class ViewUi { None, Menu, Overlay, Failed };
+enum class ViewUi { None, Menu, Overlay, Failed, Note };
 
 struct MapView {
     std::string name;
@@ -106,6 +125,7 @@ struct RuntimeMap {
     std::vector<MapCollider> colliders;
     std::vector<MapDoor> doors;
     std::vector<MapPickup> pickups;
+    std::vector<MapHidingSpot> hiding_spots;
     std::vector<MapLight> lights;
     std::vector<MapView> views;
     std::vector<MapScare> scares;

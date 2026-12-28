@@ -1780,7 +1780,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 5") != std::string::npos);
+    CHECK(json.find("\"version\": 6") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -1843,9 +1843,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 5");
+    const std::size_t version_pos = bad_version.find("\"version\": 6");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 5").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 6").size(), "\"version\": 9");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2664,10 +2664,260 @@ void test_cooked_headless_smoke() {
     sb::GameConfig config;
     int collider_count = 0;
     std::string error;
-    const bool success = sb::smoke_test_run(map_path.string(), 600, 1u, config, collider_count, error);
+    const bool success = sb::smoke_test_run(map_path.string(), 900, 1u, config, collider_count, error);
     if (!success) std::fprintf(stderr, "headless relay smoke failed: %s\n", error.c_str());
     CHECK(success);
-    CHECK(collider_count == 130);
+    CHECK(collider_count == 131);  // relay + the wide storage crate nook prop
+}
+
+void test_hiding_spots_and_notes() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+
+    // A nook at the room centre and a readable note above it.
+    map.hiding_spots.clear();
+    sb::MapHidingSpot nook;
+    nook.id = "table_nook";
+    nook.label = "HIDE";
+    nook.pos[0] = 1.5f; nook.pos[1] = 0.0f; nook.pos[2] = 1.5f;
+    nook.hide_pos[0] = 1.5f; nook.hide_pos[1] = 0.0f; nook.hide_pos[2] = 2.0f;
+    nook.hide_yaw_degrees = 180.0f;
+    nook.eye_height = 0.5f;
+    nook.yaw_limit_degrees = 40.0f;
+    nook.pitch_limit_degrees = 20.0f;
+    nook.bounds_min[0] = -0.6f; nook.bounds_min[1] = 0.0f; nook.bounds_min[2] = -0.6f;
+    nook.bounds_max[0] = 0.6f; nook.bounds_max[1] = 0.8f; nook.bounds_max[2] = 0.6f;
+    map.hiding_spots.push_back(nook);
+
+    sb::MapPickup battery;
+    battery.id = "spare";
+    battery.label = "BATTERY";
+    battery.kind = "battery";
+    battery.pos[0] = 0.5f; battery.pos[1] = 0.0f; battery.pos[2] = 0.5f;
+    battery.bounds_min[0] = -0.1f; battery.bounds_min[1] = -0.02f; battery.bounds_min[2] = -0.1f;
+    battery.bounds_max[0] = 0.1f; battery.bounds_max[1] = 0.2f; battery.bounds_max[2] = 0.1f;
+    battery.tint[0] = 1.0f; battery.tint[1] = 1.0f; battery.tint[2] = 1.0f;
+    map.pickups.push_back(battery);
+
+    sb::MapPickup note;
+    note.id = "desk_note";
+    note.label = "NOTE";
+    note.kind = "note";
+    note.text = "TEST NOTE TEXT.";
+    note.pos[0] = 1.5f; note.pos[1] = 0.85f; note.pos[2] = 1.5f;
+    note.bounds_min[0] = -0.15f; note.bounds_min[1] = -0.02f; note.bounds_min[2] = -0.15f;
+    note.bounds_max[0] = 0.15f; note.bounds_max[1] = 0.06f; note.bounds_max[2] = 0.15f;
+    note.tint[0] = 1.0f; note.tint[1] = 1.0f; note.tint[2] = 1.0f;
+    map.pickups.push_back(note);
+    const int note_index = static_cast<int>(map.pickups.size() - 1);
+
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 11u, config, error));
+
+    // Stand south of the nook, aim down at its centre and hide. The eye at
+    // 1.6 m needs a steep pitch to reach under the 0.8 m nook box.
+    game.player.pos = sb::Vec3{1.5f, 0.0f, 2.9f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 0.0f;
+    game.player.pitch_degrees = -40.6f;  // atan2(1.2, 1.4) down toward the nook centre
+    sb::InteractionTarget target = sb::game_interaction_target(game, config);
+    CHECK(target.kind == sb::InteractionKind::HidingSpot && target.index == 0);
+    game.player.flashlight = true;  // must be doused on entry
+    sb::PlayerInput hide;
+    hide.interact = true;
+    sb::game_tick(game, hide, config);
+    CHECK(game.hiding_spot == 0);
+    CHECK(game.player.pos.x == 1.5f && game.player.pos.z == 2.0f);
+    CHECK(game.player.yaw_degrees == 180.0f);
+    CHECK(!game.player.flashlight);
+    CHECK(sb::game_is_hidden(game));
+
+    // Movement is locked and look is clamped to the authored cone.
+    sb::PlayerInput walk;
+    walk.move_forward = 1.0f;
+    sb::game_apply_look(game, 5000.0f, 0.0f, config);
+    sb::game_tick(game, walk, config);
+    CHECK(game.player.pos.x == 1.5f && game.player.pos.z == 2.0f);
+    CHECK(game.player.yaw_degrees <= 220.0f && game.player.yaw_degrees >= 140.0f);
+
+    // A patrolling enemy at arm's length neither sees nor catches the hidden
+    // player; a chasing one this close still finds them.
+    sb::World world;
+    CHECK(sb::world_init(map, world, error));
+    sb::EnemyState enemy;
+    enemy.active = true;
+    enemy.pos = sb::Vec3{1.5f, 0.0f, 1.5f};
+    enemy.yaw_degrees = 0.0f;
+    sb::EnemyTickResult result;
+    sb::PlayerVisibility hidden_visibility;
+    hidden_visibility.hidden = true;
+    sb::Rng rng;
+    sb::rng_seed(rng, 5u);
+    sb::enemy_tick(enemy, world, game.player.pos, rng, config.enemy, result, hidden_visibility);
+    CHECK(!result.sees_player && !result.caught_player);
+    enemy.mode = sb::EnemyMode::Chase;
+    sb::enemy_tick(enemy, world, game.player.pos, rng, config.enemy, result, hidden_visibility);
+    CHECK(result.caught_player);
+    enemy.mode = sb::EnemyMode::Patrol;
+    enemy.pos = sb::Vec3{1.5f, 0.0f, 4.0f};  // beyond hide_find_distance
+    sb::enemy_tick(enemy, world, game.player.pos, rng, config.enemy, result, hidden_visibility);
+    CHECK(!result.caught_player);
+
+    // Step back out to the authored stand position.
+    sb::PlayerInput leave;
+    leave.interact = true;
+    sb::game_tick(game, leave, config);
+    CHECK(game.hiding_spot == -1);
+    CHECK(game.player.pos.x == 1.5f && game.player.pos.z == 1.5f);
+    CHECK(!sb::game_is_hidden(game));
+
+    // A hidden player is invisible to the ordinary sight check.
+    sb::PlayerVisibility not_hidden;
+    sb::EnemyState seer;
+    seer.active = true;
+    seer.pos = sb::Vec3{1.5f, 0.0f, 3.0f};
+    seer.yaw_degrees = 0.0f;
+    sb::PlayerVisibility hidden_again;
+    hidden_again.hidden = true;
+    sb::enemy_tick(seer, world, sb::Vec3{1.5f, 0.0f, 2.0f}, rng, config.enemy, result, hidden_again);
+    CHECK(!result.sees_player);
+
+    // Read the note: it opens, latches and stays in the world.
+    game.player.pos = sb::Vec3{1.5f, 0.0f, 2.9f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 0.0f;
+    game.player.pitch_degrees = -27.2f;  // atan2(0.72, 1.4) at the note centre
+    target = sb::game_interaction_target(game, config);
+    CHECK(target.kind == sb::InteractionKind::Pickup && target.index == note_index);
+    sb::PlayerInput read;
+    read.interact = true;
+    sb::game_tick(game, read, config);
+    CHECK(game.reading_note == note_index);
+    CHECK(game.note_read[static_cast<std::size_t>(note_index)] == 1u);
+    CHECK(game.pickup_taken[static_cast<std::size_t>(note_index)] == 0u);
+    CHECK(game.inventory.empty());
+
+    // Movement is locked while the sheet is open; interact closes it.
+    const sb::Vec3 before = game.player.pos;
+    sb::game_tick(game, walk, config);
+    CHECK(game.player.pos.x == before.x && game.player.pos.z == before.z);
+    sb::game_tick(game, read, config);
+    CHECK(game.reading_note == -1);
+
+    // Re-reading works; the note never becomes inventory.
+    sb::game_tick(game, read, config);
+    CHECK(game.reading_note == note_index);
+    sb::game_tick(game, read, config);
+    CHECK(game.reading_note == -1 && game.inventory.empty());
+
+    // Hide again and save: the hidden state round-trips exactly.
+    game.player.pos = sb::Vec3{1.5f, 0.0f, 2.9f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 0.0f;
+    game.player.pitch_degrees = -40.6f;
+    sb::game_tick(game, hide, config);
+    CHECK(game.hiding_spot == 0);
+    std::string json;
+    CHECK(sb::game_save_to_json(game, json, error));
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(restored.hiding_spot == 0);
+    CHECK(restored.player.pos.x == 1.5f && restored.player.pos.z == 2.0f);
+    CHECK(near(restored.player.hide_blend, 1.0f));
+    CHECK(restored.note_read[static_cast<std::size_t>(note_index)] == 1u);
+
+    // A save with a reading note round-trips the open sheet.
+    sb::game_tick(game, leave, config);
+    game.player.pos = sb::Vec3{1.5f, 0.0f, 2.9f};
+    game.player.prev_pos = game.player.pos;
+    game.player.yaw_degrees = 0.0f;
+    game.player.pitch_degrees = -27.2f;
+    sb::game_tick(game, read, config);
+    CHECK(game.reading_note == note_index);
+    CHECK(sb::game_save_to_json(game, json, error));
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(restored.reading_note == note_index);
+    CHECK(restored.hiding_spot == -1);
+
+    // A reading_note that does not name a note pickup is rejected.
+    std::string bad_note = json;
+    const std::size_t note_pos = bad_note.find("\"reading_note\": " + std::to_string(note_index));
+    CHECK(note_pos != std::string::npos);
+    bad_note.replace(note_pos, std::string("\"reading_note\": ").size() + std::to_string(note_index).size(),
+                     "\"reading_note\": 0");
+    CHECK(!sb::game_load_from_json(bad_note, map, config, restored, error));
+}
+
+void test_map_hiding_and_note_validation() {
+    // A nook whose hidden body intersects a collider is rejected at parse time.
+    const char* overlapping = R"({
+      "version": 1, "name": "nooks", "title": "",
+      "ambient": [0.1, 0.1, 0.1],
+      "spawn": {"pos": [2, 0, 2], "yaw_degrees": 0},
+      "fog": {"color": [0.02, 0.02, 0.02], "start": 1, "end": 20},
+      "chunks": [],
+      "colliders": [{"id": "block", "min": [1, 0, 1], "max": [2, 2.5, 2], "kind": "prop"}],
+      "doors": [], "pickups": [], "lights": [],
+      "hiding_spots": [{
+        "id": "bad_nook", "label": "HIDE",
+        "pos": [3, 0, 1.5], "hide_pos": [1.5, 0, 1.5],
+        "hide_yaw_degrees": 0, "eye_height": 0.5,
+        "yaw_limit_degrees": 40, "pitch_limit_degrees": 20,
+        "bounds_min": [-0.6, 0, -0.6], "bounds_max": [0.6, 0.8, 0.6]
+      }],
+      "views": [{"name": "v", "pos": [0, 0, 0], "yaw": 0, "pitch": 0, "flashlight": false, "ui": "none"}]
+    })";
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(!sb::parse_runtime_map(overlapping, map, error));
+    CHECK(error.find("overlaps collider") != std::string::npos);
+
+    // A valid under-table nook parses and keeps its authored limits.
+    const char* valid = R"({
+      "version": 1, "name": "nooks", "title": "",
+      "ambient": [0.1, 0.1, 0.1],
+      "spawn": {"pos": [2, 0, 2], "yaw_degrees": 0},
+      "fog": {"color": [0.02, 0.02, 0.02], "start": 1, "end": 20},
+      "chunks": [],
+      "colliders": [{"id": "table", "min": [1, 0.85, 1], "max": [2, 1, 1.6], "kind": "prop"}],
+      "doors": [],
+      "pickups": [{
+        "id": "n", "label": "NOTE", "kind": "note", "text": "HELLO NOTE.",
+        "parts": [{"texture": "textures/a.png", "mesh": "maps/n.cmesh"}],
+        "pos": [1.5, 1.0, 1.3], "bounds_min": [-0.15, -0.02, -0.15],
+        "bounds_max": [0.15, 0.06, 0.15], "tint": [1, 1, 1]
+      }],
+      "lights": [],
+      "hiding_spots": [{
+        "id": "under_table", "label": "HIDE",
+        "pos": [1.5, 0, 0.6], "hide_pos": [1.5, 0, 1.3],
+        "hide_yaw_degrees": 180, "eye_height": 0.5,
+        "yaw_limit_degrees": 40, "pitch_limit_degrees": 20,
+        "bounds_min": [-0.6, 0, -0.6], "bounds_max": [0.6, 0.8, 0.6]
+      }],
+      "views": [{"name": "v", "pos": [0, 0, 0], "yaw": 0, "pitch": 0, "flashlight": false, "ui": "none"}]
+    })";
+    CHECK(sb::parse_runtime_map(valid, map, error));
+    CHECK(map.hiding_spots.size() == 1 && map.pickups.size() == 1);
+    CHECK(map.pickups[0].text == "HELLO NOTE.");
+    CHECK(near(map.hiding_spots[0].eye_height, 0.5f));
+
+    // Note rules: text is required for notes and forbidden elsewhere.
+    std::string missing_text = valid;
+    const std::size_t text_pos = missing_text.find("\"text\": \"HELLO NOTE.\",");
+    CHECK(text_pos != std::string::npos);
+    missing_text.replace(text_pos, std::string("\"text\": \"HELLO NOTE.\",").size(), "");
+    CHECK(!sb::parse_runtime_map(missing_text, map, error));
+    CHECK(error.find("text is required") != std::string::npos);
+
+    std::string wrong_kind = valid;
+    const std::size_t kind_pos = wrong_kind.find("\"kind\": \"note\"");
+    CHECK(kind_pos != std::string::npos);
+    wrong_kind.replace(kind_pos, std::string("\"kind\": \"note\"").size(), "\"kind\": \"battery\"");
+    CHECK(!sb::parse_runtime_map(wrong_kind, map, error));
+    CHECK(error.find("text is only allowed") != std::string::npos);
 }
 
 void test_game_noclip_sounds_and_events() {
@@ -2798,6 +3048,8 @@ int main() {
     test_sound_queue_and_spatialization();
     test_menu_model();
     test_game_noclip_sounds_and_events();
+    test_hiding_spots_and_notes();
+    test_map_hiding_and_note_validation();
     test_cooked_enemy_integration();
     test_cooked_map_save_load_round_trip();
     test_cooked_headless_smoke();

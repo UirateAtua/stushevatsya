@@ -144,7 +144,7 @@ if(Python3_Interpreter_FOUND)
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_smoke.py"
                     --binary "$<TARGET_FILE:signal_below>"
                     --map "${CMAKE_SOURCE_DIR}/assets/maps/relay/map.json"
-                    --ticks 600
+                    --ticks 900
                     --skip-if-missing)
         set_tests_properties(smoke_test PROPERTIES SKIP_RETURN_CODE 77)
     endif()

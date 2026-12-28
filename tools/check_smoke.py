@@ -50,7 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, help="path to signal_below")
     parser.add_argument("--map", required=True, help="path to the cooked relay map.json")
-    parser.add_argument("--ticks", type=int, default=600, help="smoke test ticks (default 600)")
+    parser.add_argument("--ticks", type=int, default=900, help="smoke test ticks (default 900)")
     parser.add_argument("--seed", type=int, default=1, help="gameplay seed (default 1)")
     parser.add_argument("--skip-if-missing", action="store_true",
                         help="exit 77 when the map (cooked assets) does not exist")

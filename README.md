@@ -4,14 +4,19 @@ A small first-person horror game in a PSX / early-3D style, for Windows and Linu
 C++17 and raylib 6.2. The title is temporary.
 
 **Status:** M2 enemy/noise/fail gameplay, M3 inventory/key puzzle, M4 enemy-AI polish
-and versioned single-slot save/load, the M5 content/art pipeline and the M7 thrown-bottle
-flight model are implemented. M5 includes three ordered environmental scares, room-specific
-props/materials, a Blender-to-cooker static-mesh interchange workflow and the configurable
-CRT post pass. M7 replaces the instant throw noise with a deterministic fixed-tick ballistic
-bottle: it is released at the eye along the view direction, flies under gravity, is swept
-against walls, props and doors, and emits its impact noise and cue only where and when it
-lands. The GitHub Actions workflow defines Windows and Linux release artifacts with cooked
-assets and shaders. Gamepad support is deferred. One ~20 x 20 m cooked level (`relay`)
+and versioned single-slot save/load, the M5 content/art pipeline, the M7 thrown-bottle
+flight model and the M8 hiding nooks and readable notes are implemented. M5 includes three
+ordered environmental scares, room-specific props/materials, a Blender-to-cooker
+static-mesh interchange workflow and the configurable CRT post pass. M7 replaces the
+instant throw noise with a deterministic fixed-tick ballistic bottle: it is released at the
+eye along the view direction, flies under gravity, is swept against walls, props and
+doors, and emits its impact noise and cue only where and when it lands. M8 adds crouch
+nooks under the room tables (aim and press E to hide; a hidden player is invisible to the
+enemy unless it is chasing at arm's length), note pickups that open a paper overlay
+(E to read, notes stay in the world), and a batched actor draw that renders the enemy
+rigs and in-flight bottles in a single world-shader draw call. The GitHub Actions
+workflow defines Windows and Linux release artifacts with cooked assets and shaders.
+Gamepad support is deferred. One ~20 x 20 m cooked level (`relay`)
 has intake, treatment and storage rooms off an L-shaped hall, three sliding doors,
 props, lights, synthesized audio, a startup main menu and pause/settings menu with
 saved settings, fullscreen by default, head bob, 4:3 mode, and F1/F2/F3/F4/F5 debug
@@ -61,7 +66,8 @@ python3 tools/check_assets.py --assets assets \
   --require-view mixed_light --require-view joints \
   --require-view intake --require-view treatment \
   --require-view storage --require-view hall \
-  --require-view menu --require-view overlay --require-view failed
+  --require-view menu --require-view overlay --require-view failed \
+  --require-view enemy --require-view note
 ```
 `cook` generates `assets/textures/*.png` with `tools/gen_textures.py`, synthesizes
 `assets/audio/*.wav` with `tools/gen_audio.py`, and cooks every `levels_src/*.json`
@@ -69,7 +75,7 @@ into `assets/maps/<name>/map.json` plus `.cmesh` files. Before cooking, the Blen
 source checker validates every referenced `.sbmesh.json` file, object name, triangle,
 normal, UV and project-relative path. The cooked-asset checker verifies every chunk,
 door and pickup texture/mesh path component by component with exact case, 64x64 PNG
-textures, all twelve runtime WAVs as 16-bit mono PCM, unique view names and required
+textures, all fourteen runtime WAVs as 16-bit mono PCM, unique view names and required
 views. These checkers and `tools/check_views.py` have self-tests in `ctest`.
 Cooked output is ignored by git; never hand-edit it.
 
@@ -94,13 +100,19 @@ Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare ba
 `G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
 it flies from the eye along the view direction, arcs under gravity, breaks against the
 first wall, prop, door or the floor, and only then emits its noise and the bottle impact
-cue where it landed. The player starts without a flashlight:
+cue where it landed. M8 adds hiding and reading: aim at a hiding nook (the space under
+a room table) and press `E` to slip in - the camera dips to the nook's authored eye
+height, the view clamps to its look cone, the flashlight is doused and movement locks;
+press `E` again to step back out. A hidden player is invisible to the enemy, but a
+chasing enemy that reaches the nook still finds them, and entering or leaving makes a
+small noise. Note pickups open a paper overlay when read (`E`); notes stay in the world
+and can be re-read, and `Esc` closes an open note. The player starts without a flashlight:
 collect the flashlight pickup in the intake room to obtain it with a full charge. Press `F` or
 right mouse to toggle it; `R` recharges it afterward. Spare batteries can be collected first,
 but cannot be used until the flashlight is owned.
 Settings are split into Video, Audio and Controls pages, each with a reset row; video adds
 window size, render resolution, frame limit, gamma, vignette and an FPS counter. Settings
-use file version 3 (older files still load). Saves use version 4; **older saves are not
+use file version 3 (older files still load). Saves use version 6; **older saves are not
 loaded**. A bar at the top of the screen fills as the enemy notices you.
 
 The game starts at the title menu (Start Game, Continue when a valid save exists,
@@ -161,7 +173,13 @@ loaded. Save validation binds in-flight count to the collected throwable pickups
 range-checks position, velocity and age, and a mid-flight save/load round trip
 reproduces the exact landing tick and position of the uninterrupted flight.
 
-Save games use schema version 5 and are stored atomically as JSON at
+Since M8 the hidden nook and the open note are part of the save as well: a hidden
+player saves their nook index, and the exact hidden position, blend and eye height
+are re-derived from the nook on load; an open note saves its pickup index and every
+read note keeps its latched flag. Version 6 saves with a mismatched hide blend or a
+reading note that is not a note pickup are rejected.
+
+Save games use schema version 6 and are stored atomically as JSON at
 `%APPDATA%\SignalBelow\save.json`
 on Windows, or `$XDG_DATA_HOME/signalbelow/save.json` (else
 `~/.local/share/signalbelow/save.json`) on Linux. A save is tied to the current map's
@@ -173,12 +191,56 @@ active pulse phase, enemy AI memory and path,
 deterministic RNG, and pending noise history. The game refuses to
 save while caught or in debug noclip. There is one save slot; Save Game overwrites it.
 
+## M8 hiding nooks, readable notes and actor batching
+
+Hiding is authored as `hiding_spots` in the level: a stand position, the hidden
+position, a facing yaw, an eye height (0.5 m under the room tables), look cone limits
+and a fixed interaction box that stays below the tabletop so aiming at a note never
+targets the nook. The cooker and the runtime map parser both reject a nook whose
+hidden body volume intersects a collider, a nook outside a room, or one that overlaps
+a door box; the hidden position must sit on the floor level. Pressing `E` at the nook
+snaps the player into it: the flashlight is doused with its click noise, movement,
+throwing and crouching lock, the view clamps to the authored cone, and a small
+`hide_rustle` cloth scuffle plus a 1.6 m footstep noise are emitted. The camera dips
+to the nook's eye height through an interpolated blend both entering and leaving.
+
+While hidden the enemy cannot see the player at all - the check returns false before
+the sight cone - and patrol, investigate and search modes walk straight past, even at
+arm's length. The exception is a chasing enemy within `hide_find_distance` (0.9 m,
+per-level tunable through `enemy.tuning`): it still finds the hidden player, so hiding
+only saves you after sight is broken. Squeezing in or out is a deliberate risk/reward
+sound. Stepping out returns the player to the authored stand position.
+
+Readable notes are a new pickup kind, `note`, with level-authored fixture text (no
+story prose) and a flat paper mesh using the new `paper` texture. Aiming at one and
+pressing `E` opens a paper overlay at internal resolution with the note label, wrapped
+body text and a close hint; the note stays in the world and can be re-read. Reading is
+modal - movement locks while the sheet is open, `E` or `Esc` closes it, and the enemy
+keeps simulating, so reading in the open is risky. The HUD shows `[E] READ` for notes,
+`[E] HIDE` at nooks, `[E] LEAVE` while hidden, and a `HIDDEN` indicator. Saves moved to
+version 6: the hidden nook index, the open note index and every read-note latch are
+serialized and validated on load.
+
+The relay authors three nooks (intake, treatment and storage tables), two notes, a
+`paper`-faced notice board and a wide low crate as new library props. Two new capture
+views cover the features: `enemy` (the creature rig under the lit hall lamp) and `note`
+(the reading overlay).
+
+As a performance pass, the three enemy rigs and the in-flight bottles no longer issue
+one raylib `Draw*` call per body part (about 40 immediate draw calls for the stalker);
+they are appended into one dynamic triangle-soup mesh that is streamed and drawn with
+a single world-shader `DrawMesh`. Fog, the flashlight, PSX vertex snapping and the
+per-part colors are unchanged - the captured views are byte-classified by the same
+thresholds - and the worst-case frame stays inside the 150-draw-call budget with the
+creature on screen.
+
 ## Audio
 `tools/gen_audio.py` writes deterministic 16-bit mono WAVs: an 8 s seamless ambient
 drone loop, a 2 s seamless fluorescent buzz loop placed at up to four cold-blue lamps,
 and one-shots for door slide, door clunk, footsteps, UI clicks, heavy enemy steps, a
 catch sting, the thrown-bottle glass impact, the M5 pipe-crash stinger, a metal locker
-rattle and a treatment-room monitor pop. All twelve runtime WAVs are checked as 16-bit
+rattle, a treatment-room monitor pop, the M8 cloth scuffle of squeezing into a nook and
+the dry crackle of unfolding a note. All fourteen runtime WAVs are checked as 16-bit
 mono PCM. Master volume and mute apply to everything; point sounds use distance
 attenuation (20 m range), stereo pan and wall/door occlusion (reduced gain and pitch). `--noaudio` and `--headless` never open an audio device; if no device can be opened
 the game warns and continues silently.
@@ -192,32 +254,41 @@ and inventory/pickup reset on reload and retry. Finally it enters the three auth
 scare triggers in sequence, verifies the spatial sound/noise event for each, checks that
 the first reaches the enemy investigation system, and rejects duplicate firing.
 ```
-./build/linux-debug/bin/signal_below --headless --smoke-test 600 \
+./build/linux-debug/bin/signal_below --headless --smoke-test 900 \
   --map assets/maps/relay/map.json --stats
 python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below \
-  --map assets/maps/relay/map.json --ticks 600
+  --map assets/maps/relay/map.json --ticks 900
 ```
 `tools/check_smoke.py` runs the valid smoke test and then a must-fail fixture made by
 removing `wall_0` from a temporary copy of the cooked map; that run must exit nonzero.
 `ctest` includes the valid smoke test once `assets/` has been cooked (it is skipped before
-cooking). On Windows use `build\windows-x64\bin\Release\signal_below.exe`.
+cooking). On Windows use `build\windows-x64\bin\Release\signal_below.exe`. The M8 route
+also walks to the intake table nook, hides, proves the look clamp and movement lock, steps
+back out, reads the intake note and re-closes it before the reload phase.
 
 ## Views and render check (Linux, needs xvfb, libgl1-mesa-dri and Python 3.10+)
-The map defines eleven views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
-`intake`, `treatment`, `storage`, `hall`, `menu`, `overlay` and `failed`.
+The map defines thirteen views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
+`intake`, `treatment`, `storage`, `hall`, `menu`, `overlay`, `failed`, `enemy` and `note`.
 ```
 cmake --build --preset linux-debug --target cook
 mkdir -p out
-for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay failed; do
+for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay failed note; do
   LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
     xvfb-run -a -s "-screen 0 1280x720x24" \
     ./build/linux-debug/bin/signal_below --view "$view" --noaudio \
     --screenshot "out/$view.png" --screenshot-frame 5 --exit-after 8 \
     --stats > "out/stats_$view.json" 2> "out/render_$view.log"
 done
+# The enemy rig view waits for the patrol to reach the lit hall lamp.
+LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
+  xvfb-run -a -s "-screen 0 1280x720x24" \
+  ./build/linux-debug/bin/signal_below --view enemy --noaudio \
+  --screenshot out/enemy.png --screenshot-frame 150 --exit-after 160 \
+  --stats > out/stats_enemy.json 2> out/render_enemy.log
 python3 tools/check_views.py out/lit_doorway.png out/lit_doorway_off.png \
   out/mixed_light.png out/joints.png out/intake.png out/treatment.png \
   out/storage.png out/hall.png out/menu.png out/overlay.png out/failed.png \
+  out/enemy.png out/note.png \
   --ui-image out/failed.png --pair out/lit_doorway.png out/lit_doorway_off.png
 python3 tools/check_views.py --self-test
 python3 tools/check_assets.py --self-test

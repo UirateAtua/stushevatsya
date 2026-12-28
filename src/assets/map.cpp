@@ -1048,6 +1048,124 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     if (!parse_array(root, "lights", out.lights, "map", parse_light, error)) return false;
     if (!parse_array(root, "views", out.views, "map", parse_view, error)) return false;
 
+    const JsonValue* footstep_zones = root.member("footstep_zones");
+    out.footstep_zones.clear();
+    if (footstep_zones != nullptr) {
+        if (!footstep_zones->is_array() || footstep_zones->items.size() > 64u) {
+            error = "map.footstep_zones must be an array with at most 64 entries";
+            return false;
+        }
+        for (std::size_t i = 0; i < footstep_zones->items.size(); ++i) {
+            const JsonValue& value = footstep_zones->items[i];
+            const std::string context = "footstep_zones[" + std::to_string(i) + "]";
+            if (!value.is_object()) {
+                error = context + " must be an object";
+                return false;
+            }
+            MapFootstepZone zone;
+            if (!get_string(value, "id", true, "", zone.id, context, error) ||
+                !get_string(value, "surface", true, "", zone.surface, context, error)) return false;
+            if (!safe_level_identifier(zone.id)) {
+                error = context + ".id must be a safe identifier";
+                return false;
+            }
+            if (zone.surface != "concrete" && zone.surface != "tile" &&
+                zone.surface != "metal" && zone.surface != "wood") {
+                error = context + ".surface must be concrete, tile, metal or wood";
+                return false;
+            }
+            for (const auto& prior : out.footstep_zones) {
+                if (prior.id == zone.id) {
+                    error = "duplicate footstep zone id: " + zone.id;
+                    return false;
+                }
+            }
+            const auto read_xz = [&](const char* key, float out_values[2]) {
+                const JsonValue* array = value.member(key);
+                if (array == nullptr || !array->is_array() || array->items.size() != 2u) {
+                    error = context + "." + key + " must be [x, z]";
+                    return false;
+                }
+                for (int axis = 0; axis < 2; ++axis) {
+                    const std::string label = context + "." + key + "[" + std::to_string(axis) + "]";
+                    if (!read_float(array->items[static_cast<std::size_t>(axis)], label.c_str(), out_values[axis], error)) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            if (!read_xz("min", zone.min) || !read_xz("max", zone.max)) return false;
+            if (!(zone.max[0] > zone.min[0]) || !(zone.max[1] > zone.min[1])) {
+                error = context + " bounds must have positive X and Z size";
+                return false;
+            }
+            double walk = 0.0, sprint = 0.0, crouch = 0.0;
+            if (!get_number(value, "walk_radius", true, 0.0, walk, context, error) ||
+                !get_number(value, "sprint_radius", true, 0.0, sprint, context, error) ||
+                !get_number(value, "crouch_radius", true, 0.0, crouch, context, error)) return false;
+            if (!(walk > 0.0 && walk <= 40.0 && sprint > 0.0 && sprint <= 40.0 &&
+                  crouch > 0.0 && crouch <= walk && walk <= sprint)) {
+                error = context + " noise radii must satisfy 0 < crouch <= walk <= sprint <= 40";
+                return false;
+            }
+            zone.walk_radius = static_cast<float>(walk);
+            zone.sprint_radius = static_cast<float>(sprint);
+            zone.crouch_radius = static_cast<float>(crouch);
+            out.footstep_zones.push_back(std::move(zone));
+        }
+    }
+
+    const JsonValue* ambient_zones = root.member("ambient_zones");
+    out.ambient_zones.clear();
+    if (ambient_zones != nullptr) {
+        if (!ambient_zones->is_array() || ambient_zones->items.size() > 8u) {
+            error = "map.ambient_zones must be an array with at most 8 entries";
+            return false;
+        }
+        for (std::size_t i = 0; i < ambient_zones->items.size(); ++i) {
+            const JsonValue& value = ambient_zones->items[i];
+            const std::string context = "ambient_zones[" + std::to_string(i) + "]";
+            if (!value.is_object()) {
+                error = context + " must be an object";
+                return false;
+            }
+            MapAmbientZone zone;
+            if (!get_string(value, "id", true, "", zone.id, context, error) ||
+                !get_string(value, "loop", true, "", zone.loop, context, error)) return false;
+            if (!safe_level_identifier(zone.id)) {
+                error = context + ".id must be a safe identifier";
+                return false;
+            }
+            if (zone.loop != "pipe_hum" && zone.loop != "water_drip" && zone.loop != "air_vent") {
+                error = context + ".loop must be pipe_hum, water_drip or air_vent";
+                return false;
+            }
+            for (const auto& prior : out.ambient_zones) {
+                if (prior.id == zone.id) {
+                    error = "duplicate ambient zone id: " + zone.id;
+                    return false;
+                }
+            }
+            if (!get_vec3(value, "min", true, zero, zone.min, context, error) ||
+                !get_vec3(value, "max", true, zero, zone.max, context, error)) return false;
+            if (!(zone.max[0] > zone.min[0]) || !(zone.max[1] > zone.min[1]) ||
+                !(zone.max[2] > zone.min[2])) {
+                error = context + " bounds must have positive size on all axes";
+                return false;
+            }
+            double volume = 0.0, fade = 0.0;
+            if (!get_number(value, "volume", true, 0.0, volume, context, error) ||
+                !get_number(value, "fade_distance", true, 0.0, fade, context, error)) return false;
+            if (!(volume >= 0.0 && volume <= 1.0 && fade >= 0.1 && fade <= 50.0)) {
+                error = context + " volume must be 0..1 and fade_distance 0.1..50";
+                return false;
+            }
+            zone.volume = static_cast<float>(volume);
+            zone.fade_distance = static_cast<float>(fade);
+            out.ambient_zones.push_back(std::move(zone));
+        }
+    }
+
     const JsonValue* strings = root.member("strings");
     if (strings != nullptr) {
         if (!strings->is_object()) {
@@ -1218,6 +1336,13 @@ bool load_runtime_map(const std::string& path, RuntimeMap& out, std::string& err
         return false;
     }
     return parse_runtime_map(contents, out, error);
+}
+
+const MapFootstepZone* map_footstep_zone_at(const RuntimeMap& map, float x, float z) {
+    for (const MapFootstepZone& zone : map.footstep_zones) {
+        if (x >= zone.min[0] && x < zone.max[0] && z >= zone.min[1] && z < zone.max[1]) return &zone;
+    }
+    return nullptr;
 }
 
 const MapView* find_view(const RuntimeMap& map, const std::string& name) {

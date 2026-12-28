@@ -69,6 +69,25 @@ struct MapHidingSpot {
     float bounds_max[3] = {0.0f, 0.0f, 0.0f};
 };
 
+struct MapFootstepZone {
+    std::string id;
+    float min[2] = {0.0f, 0.0f};  // X, Z
+    float max[2] = {0.0f, 0.0f};
+    std::string surface = "concrete";  // concrete, tile, metal, wood
+    float walk_radius = 6.0f;
+    float sprint_radius = 11.0f;
+    float crouch_radius = 2.0f;
+};
+
+struct MapAmbientZone {
+    std::string id;
+    std::string loop;  // identifier from AudioLoop catalog
+    float min[3] = {0.0f, 0.0f, 0.0f};
+    float max[3] = {0.0f, 0.0f, 0.0f};
+    float volume = 0.35f;
+    float fade_distance = 2.0f;
+};
+
 struct MapLight {
     float pos[3] = {0.0f, 0.0f, 0.0f};
     float color[3] = {0.0f, 0.0f, 0.0f};
@@ -156,6 +175,8 @@ struct RuntimeMap {
     std::vector<MapPickup> pickups;
     std::vector<MapHidingSpot> hiding_spots;
     std::vector<MapLight> lights;
+    std::vector<MapFootstepZone> footstep_zones;
+    std::vector<MapAmbientZone> ambient_zones;
     std::vector<MapView> views;
     std::vector<MapTrigger> triggers;
     std::vector<MapObjective> objectives;
@@ -171,6 +192,7 @@ const char* view_ui_name(ViewUi ui);
 
 bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::string& error);
 bool load_runtime_map(const std::string& path, RuntimeMap& out, std::string& error);
+const MapFootstepZone* map_footstep_zone_at(const RuntimeMap& map, float x, float z);
 const MapView* find_view(const RuntimeMap& map, const std::string& name);
 const std::string* map_string(const RuntimeMap& map, const char* key);
 

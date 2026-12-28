@@ -626,3 +626,32 @@ compatible with version 7.
 
 CI had a duplicate `--ui-image out/failed.png` argument; removed it. Added cooker
 progression-graph self-tests to the supported CI checks.
+
+
+## 2026-12-28 M10 multi-map campaign
+
+M10 introduces strict, authored map exits. Each exit has a safe destination identifier
+and a positive AABB; the cooker requires the destination source JSON to exist and
+rejects exits outside rooms or overlapping colliders/doors. The runtime validates
+safe IDs, self-targets, duplicate exits, map bounds and collision overlap. The relay
+and generic annex fixtures are connected in both directions.
+
+A level transition prepares the destination map, GPU scene, game state and audio
+bank before swapping the active resources. It carries campaign inventory, flashlight
+ownership/charge, batteries, throwables, progress flags, RNG state and campaign
+counters. A map left behind is snapshotted by stable door/pickup/trigger/scare IDs;
+returning validates those identifiers and ranges, restores the map state, and moves
+that checkpoint back into the active state to avoid duplicate counts.
+
+Saves moved to version 9 without migration. They record the active map name, route
+definitions in the map signature, campaign flags, flashlight ownership and bounded
+snapshots for other visited maps. Continue first reads the safe active map identifier,
+then loads and validates the save against that map rather than assuming relay.
+Inventory validation is campaign-wide (up to 1024 entries), not limited by the
+currently active floor's pickup count.
+
+The headless smoke test no longer assumes relay waypoints or collider IDs. It follows
+the first authored exit to the destination, saves and reloads there, follows the
+authored return exit, and verifies shared inventory/flags plus source map pickup and
+door state. Cooked integration tests discover maps by capabilities and smoke every
+cooked map. The negative fixture removes all colliders whose kind is wall.

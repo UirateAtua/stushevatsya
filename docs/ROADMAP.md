@@ -4,21 +4,22 @@
 needs a story to be decided. Change the order freely.
 
 ## Where the game is
-One level. Stealth enemy with three body variants, hiding nooks, notes, flashlight and
-batteries, thrown bottles, inventory, save/load and settings. M9 adds switches, trigger
-zones, objectives and flag-sealed doors, and lets a searching enemy check nooks.
+M10 connects the generic relay and annex test maps. Authored exits load destination
+maps; inventory, flags and campaign resources carry over; previously visited floors
+retain their doors, pickups, notes, triggers and scares. Version-9 saves record the
+active map and other map checkpoints. M9 progression features remain in place.
 
 ## Next big updates
 
-### M10: more than one level
-The biggest blocker for any story: the game can only be one map.
-- Exit triggers that load another level; flags and inventory carry over.
-- Saves record the level.
-- Remove the `relay` waypoints and ids hard-coded in `smoke.cpp` and the tests.
-- A second small test level to prove it.
-Done when: walk A to B to A, save in B, reload, and both levels keep their state.
+### M10: more than one level — done
 
-### M11: a smarter, more readable enemy
+Implemented authored map exits with safe destinations, campaign inventory/flags,
+per-floor state snapshots, active-map save/load and a generic second test floor.
+Cooker/runtime validators and headless tests no longer rely on relay-only smoke
+waypoints. The A-to-B, save/reload-in-B, return-to-A round trip passes on Linux and
+Windows CI.
+
+### M11: a smarter, more readable enemy — in progress
 - Debug overlay: vision cone, awareness, current target, last noise.
 - A pacing director that sends the patrol nearer after long quiet and away after a chase.
 - Sounds that tell the player what it is doing (suspicious, searching, lost you).

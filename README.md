@@ -5,7 +5,8 @@ C++17 and raylib 6.2. The title is temporary.
 
 **Status:** M2 enemy/noise/fail gameplay, M3 inventory/key puzzle, M4 enemy-AI polish
 and versioned single-slot save/load, the M5 content/art pipeline, the M7 thrown-bottle
-flight model and the M8 hiding nooks and readable notes are implemented. M5 includes three
+flight model, the M8 hiding nooks and readable notes, the M9 progression system, and
+the M10 multi-map campaign loop are implemented. M5 includes three
 ordered environmental scares, room-specific props/materials, a Blender-to-cooker
 static-mesh interchange workflow and the configurable CRT post pass. M7 replaces the
 instant throw noise with a deterministic fixed-tick ballistic bottle: it is released at the
@@ -16,7 +17,7 @@ enemy unless it is chasing at arm's length), note pickups that open a paper over
 (E to read, notes stay in the world), and a batched actor draw that renders the enemy
 rigs and in-flight bottles in a single world-shader draw call. The GitHub Actions
 workflow defines Windows and Linux release artifacts with cooked assets and shaders.
-Gamepad support is deferred. One ~20 x 20 m cooked level (`relay`)
+Gamepad support is deferred. Two connected cooked test maps (`relay` and the small generic `annex`)
 has intake, treatment and storage rooms off an L-shaped hall, three sliding doors,
 props, lights, synthesized audio, a startup main menu and pause/settings menu with
 saved settings, fullscreen by default, head bob, 4:3 mode, and F1/F2/F3/F4/F5 debug
@@ -97,7 +98,7 @@ Cooked output is ignored by git; never hand-edit it.
 
 ## Controls and settings
 M9 adds switches (`E`), trigger zones, an on-screen objective and sealed doors, all set up in the
-level file. The demo content is placeholder. Saves use version 7; **older saves are not loaded**.
+level file. The demo content is placeholder. Saves use version 9; **older saves are not loaded**.
 
 Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare battery,
 `G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
@@ -115,7 +116,7 @@ right mouse to toggle it; `R` recharges it afterward. Spare batteries can be col
 but cannot be used until the flashlight is owned.
 Settings are split into Video, Audio and Controls pages, each with a reset row; video adds
 window size, render resolution, frame limit, gamma, vignette and an FPS counter. Settings
-use file version 3 (older files still load). Saves use version 6; **older saves are not
+use file version 3 (older files still load). Saves use version 9; **older saves are not
 loaded**. A bar at the top of the screen fills as the enemy notices you.
 
 The game starts at the title menu (Start Game, Continue when a valid save exists,
@@ -129,9 +130,10 @@ Holding `A/D` or left/right on a Settings row repeats the adjustment after a sho
 delay (0.35 s, then every 0.07 s) until released or clamped.
 
 The pause menu has Resume, Save Game, Load Game, Settings, Controls and Quit to
-desktop. Save Game writes the current session to a single versioned slot; Load Game
-restores it and returns to play. The title menu offers Continue when a valid save slot
-exists; Start Game begins a fresh run. Settings cover master volume, mute, mouse
+desktop. Save Game writes the current campaign and active floor to a single versioned
+slot; Load Game and title-menu Continue load whichever floor the save records. Start
+Game begins a fresh run. Walk into a map-authored exit volume to travel to its
+destination; revisiting a floor restores its door, pickup, note, trigger and scare state. Settings cover master volume, mute, mouse
 sensitivity, invert Y, FOV, brightness, CRT effect amount, fullscreen/windowed
 (fullscreen by default), VSync, head bob/flashlight sway, vertex snap amount and 4:3
 mode. Changes apply immediately and are saved atomically (temporary file plus replace)
@@ -249,13 +251,11 @@ attenuation (20 m range), stereo pan and wall/door occlusion (reduced gain and p
 the game warns and continues silently.
 
 ## Headless smoke test
-`--smoke-test` runs scripted input with no window, GL or audio and exits 0 or 1. It walks
-into a wall, is stopped by the closed door, opens it with `E`, walks through, tries to
-close it while standing in the doorway, toggles the flashlight and reloads the map. It
-then exercises the cooked M3 puzzle: locked-door rejection, key pickup, keyed unlock,
-and inventory/pickup reset on reload and retry. Finally it enters the three authored M5
-scare triggers in sequence, verifies the spatial sound/noise event for each, checks that
-the first reaches the enemy investigation system, and rejects duplicate firing.
+`--smoke-test` runs fixed-tick input with no window, GL or audio and exits 0 or 1.
+`tools/check_smoke.py` runs each cooked map, follows an authored exit to the next map,
+saves and reloads while there, and follows the return exit. It checks campaign
+inventory/flags and source-floor pickup/door progress. A second run removes every wall
+collider from a temporary map copy and must fail validation.
 ```
 ./build/linux-debug/bin/signal_below --headless --smoke-test 900 \
   --map assets/maps/relay/map.json --stats

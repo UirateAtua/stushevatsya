@@ -3,12 +3,14 @@
 Read `docs/SPEC.md` in full before changing code. It is the design contract; it wins
 if this summary and the spec disagree.
 
-## Current implementation (M9)
+## Current implementation (M10)
 Fixed-tick first-person movement, doors, pickups/inventory, flashlight batteries,
 deterministic thrown bottles, three enemy archetypes, awareness/perception, hiding
-nooks, readable notes, one-shot triggers, progress flags, objectives and flag-sealed
-doors are implemented. Game saves are version 8. The relay is a replaceable test
-fixture, not established story canon.
+nooks, readable notes, one-shot triggers, progress flags, objectives, flag-sealed doors
+and authored multi-map exits are implemented. Campaign state carries inventory and
+flags, retains each visited map's progress, and saves the active map plus checkpoints.
+Game saves are version 9. The relay and annex are replaceable test fixtures, not
+established story canon.
 
 ## Story and design are undecided
 Never invent plot, names, lore, dialogue, documents, puzzle solutions, factions,

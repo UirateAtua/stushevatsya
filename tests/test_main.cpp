@@ -882,6 +882,94 @@ bool play_map(sb::RuntimeMap& map, std::string& error) {
     return sb::parse_runtime_map(kPlayMap, map, error);
 }
 
+void test_multiple_enemies_and_pacing() {
+    std::string plural = kPlayMap;
+    const std::size_t views_at = plural.find(R"JSON("views": [)JSON");
+    CHECK(views_at != std::string::npos);
+    if (views_at == std::string::npos) return;
+    plural.insert(views_at, R"JSON("enemies": [
+      {"id":"west_patrol","archetype":"stalker",
+       "spawn":{"pos":[0.8,0,1.0],"yaw_degrees":90},
+       "patrol":[{"pos":[1.1,1.0]},{"pos":[1.2,3.5]},{"pos":[3.5,3.5]}]},
+      {"id":"east_patrol","archetype":"crawler",
+       "spawn":{"pos":[3.5,0,3.8],"yaw_degrees":180},
+       "patrol":[{"pos":[3.5,3.3]},{"pos":[3.5,1.0]}]}
+    ],
+    )JSON");
+
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(sb::parse_runtime_map(plural, map, error));
+    CHECK(map.has_enemy && map.enemies.size() == 2u);
+    CHECK(map.enemy.id == "west_patrol" && map.enemy.archetype == "stalker");
+    CHECK(map.enemies[1].id == "east_patrol" && map.enemies[1].archetype == "crawler");
+
+    std::string duplicate_id = plural;
+    const std::string second_id = R"JSON("id":"east_patrol")JSON";
+    const std::size_t duplicate_at = duplicate_id.find(second_id);
+    CHECK(duplicate_at != std::string::npos);
+    if (duplicate_at != std::string::npos) {
+        duplicate_id.replace(duplicate_at, second_id.size(), R"JSON("id":"west_patrol")JSON");
+        CHECK(!sb::parse_runtime_map(duplicate_id, map, error));
+    }
+    std::string both_forms = plural;
+    const std::size_t enemy_at = both_forms.find(R"JSON("enemies": [)JSON");
+    CHECK(enemy_at != std::string::npos);
+    if (enemy_at != std::string::npos) {
+        both_forms.replace(enemy_at, std::string(R"JSON("enemies": [)JSON").size(),
+                            R"JSON("enemy": {}, "enemies": [)JSON");
+        CHECK(!sb::parse_runtime_map(both_forms, map, error));
+    }
+
+    CHECK(sb::parse_runtime_map(plural, map, error));
+    sb::GameConfig config;
+    config.enemy.patrol_near_quiet_seconds = 0.5f;
+    sb::GameState first;
+    sb::GameState second;
+    CHECK(sb::game_start(first, map, 0x12345678u, config, error));
+    CHECK(sb::game_start(second, map, 0x12345678u, config, error));
+    CHECK(first.enemy.active && first.additional_enemies.size() == 1u);
+    CHECK(first.enemy.id == "west_patrol" && first.additional_enemies[0].id == "east_patrol");
+    CHECK(first.additional_enemies[0].archetype == sb::EnemyArchetype::Crawler);
+    for (int tick = 0; tick < 24; ++tick) {
+        sb::game_tick(first, sb::PlayerInput{}, config);
+        sb::game_tick(second, sb::PlayerInput{}, config);
+    }
+    CHECK(near3(first.enemy.pos, second.enemy.pos.x, second.enemy.pos.y, second.enemy.pos.z));
+    CHECK(near3(first.additional_enemies[0].pos, second.additional_enemies[0].pos.x,
+                second.additional_enemies[0].pos.y, second.additional_enemies[0].pos.z));
+    CHECK(first.rng.state == second.rng.state);
+
+    // After a quiet stretch the patrol selects a reachable route point near
+    // the player; the enemy still approaches it through its normal path.
+    sb::RuntimeMap pacing_map;
+    CHECK(sb::parse_runtime_map(kPlayMap, pacing_map, error));
+    sb::GameState pacing_game;
+    CHECK(sb::game_start(pacing_game, pacing_map, 9u, config, error));
+    sb::MapEnemy pacing_definition;
+    pacing_definition.id = "director";
+    pacing_definition.spawn_pos[0] = 0.8f;
+    pacing_definition.spawn_pos[1] = 0.0f;
+    pacing_definition.spawn_pos[2] = 1.0f;
+    pacing_definition.patrol = {
+        sb::MapEnemyPoint{{1.1f, 1.0f}, 0.0f},
+        sb::MapEnemyPoint{{1.2f, 3.5f}, 0.0f},
+        sb::MapEnemyPoint{{3.5f, 3.5f}, 0.0f},
+    };
+    sb::EnemyConfig fast_director = config.enemy;
+    fast_director.patrol_near_quiet_seconds = 0.015f;
+    sb::EnemyState directed;
+    CHECK(sb::enemy_init(pacing_map, pacing_definition, pacing_game.world, fast_director, directed, error));
+    sb::Rng rng{11u};
+    sb::EnemyTickResult tick_result;
+    sb::PlayerVisibility hidden;
+    hidden.hidden = true;
+    const sb::Vec3 player_position{3.5f, 0.0f, 3.5f};
+    sb::enemy_tick(directed, pacing_game.world, player_position, rng, fast_director, tick_result, hidden);
+    CHECK(directed.target_active);
+    CHECK(near(directed.target.x, 3.5f) && near(directed.target.z, 3.5f));
+}
+
 void test_enemy_awareness_and_stealth() {
     sb::RuntimeMap map;
     std::string error;
@@ -1888,6 +1976,7 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(play_map(map, error));
     map.doors[0].required_item = "storage_key";
     map.has_enemy = true;
+    map.enemy.id = "primary";
     map.enemy.spawn_pos[0] = 1.5f;
     map.enemy.spawn_pos[1] = 0.0f;
     map.enemy.spawn_pos[2] = 1.5f;
@@ -1897,6 +1986,18 @@ void test_game_save_load_round_trip_and_rejection() {
     patrol.pos[1] = 3.4f;
     patrol.wait = 0.35f;
     map.enemy.patrol.push_back(patrol);
+    map.enemies.push_back(map.enemy);
+    sb::MapEnemy secondary;
+    secondary.id = "secondary";
+    secondary.archetype = "crawler";
+    secondary.spawn_pos[0] = 0.8f;
+    secondary.spawn_pos[1] = 0.0f;
+    secondary.spawn_pos[2] = 3.6f;
+    sb::MapEnemyPoint secondary_patrol;
+    secondary_patrol.pos[0] = 1.2f;
+    secondary_patrol.pos[1] = 3.6f;
+    secondary.patrol.push_back(secondary_patrol);
+    map.enemies.push_back(secondary);
     sb::MapPickup pickup;
     pickup.id = "storage_key";
     pickup.label = "STORAGE KEY";
@@ -1957,7 +2058,17 @@ void test_game_save_load_round_trip_and_rejection() {
     original.enemy.noise_memory_timer = 1.2f;
     original.enemy.noise_confidence = 0.83f;
     original.enemy.last_noise_kind = sb::NoiseKind::DoorClunk;
+    original.enemy.last_noise_pos = sb::Vec3{3.7f, 0.0f, 2.1f};
+    original.enemy.has_last_noise = true;
     original.enemy.step_distance = 0.52f;
+    original.additional_enemies[0].mode = sb::EnemyMode::Investigate;
+    original.additional_enemies[0].pos = sb::Vec3{0.8f, 0.0f, 3.6f};
+    original.additional_enemies[0].prev_pos = original.additional_enemies[0].pos;
+    original.additional_enemies[0].target = sb::Vec3{1.2f, 0.0f, 3.6f};
+    original.additional_enemies[0].target_active = true;
+    original.additional_enemies[0].quiet_timer = 2.25f;
+    original.additional_enemies[0].last_noise_pos = sb::Vec3{1.1f, 0.0f, 2.8f};
+    original.additional_enemies[0].has_last_noise = true;
     original.enemy.last_known = sb::Vec3{2.6f, 0.0f, 3.1f};
     original.enemy.search_visited = {sb::Vec3{1.8f, 0.0f, 2.7f}, sb::Vec3{2.9f, 0.0f, 3.1f}};
 
@@ -1977,7 +2088,8 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 9") != std::string::npos);
+    CHECK(json.find("\"version\": 10") != std::string::npos);
+    CHECK(json.find("\"additional_enemies\": [") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -2000,7 +2112,14 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(restored.enemy.path.size() == 2 && restored.enemy.path_index == 1);
     CHECK(near(restored.enemy.repath_timer, 0.22f) && near(restored.enemy.search_timer, 4.2f));
     CHECK(restored.enemy.last_noise_kind == sb::NoiseKind::DoorClunk);
+    CHECK(restored.enemy.has_last_noise && near3(restored.enemy.last_noise_pos, 3.7f, 0.0f, 2.1f));
     CHECK(restored.enemy.search_visited.size() == 2);
+    CHECK(restored.additional_enemies.size() == 1u);
+    CHECK(restored.additional_enemies[0].id == "secondary");
+    CHECK(restored.additional_enemies[0].mode == sb::EnemyMode::Investigate);
+    CHECK(near(restored.additional_enemies[0].quiet_timer, 2.25f));
+    CHECK(restored.additional_enemies[0].has_last_noise);
+    CHECK(near3(restored.additional_enemies[0].last_noise_pos, 1.1f, 0.0f, 2.8f));
     CHECK(restored.noise_log.written == original.noise_log.written);
     CHECK(restored.noise_cursor == original.noise_cursor);
     const sb::NoiseEvent* restored_noise = sb::noise_log_at(restored.noise_log, 1u);
@@ -2016,6 +2135,9 @@ void test_game_save_load_round_trip_and_rejection() {
     sb::game_tick(restored, next_input, config);
     CHECK(near3(restored.player.pos, original.player.pos.x, original.player.pos.y, original.player.pos.z));
     CHECK(near3(restored.enemy.pos, original.enemy.pos.x, original.enemy.pos.y, original.enemy.pos.z));
+    CHECK(near3(restored.additional_enemies[0].pos,
+                original.additional_enemies[0].pos.x, original.additional_enemies[0].pos.y,
+                original.additional_enemies[0].pos.z));
     CHECK(restored.rng.state == original.rng.state);
     CHECK(restored.tick_count == original.tick_count);
 
@@ -2040,9 +2162,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 9");
+    const std::size_t version_pos = bad_version.find("\"version\": 10");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 9").size(), "\"version\": 10");
+    bad_version.replace(version_pos, std::string("\"version\": 10").size(), "\"version\": 11");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -3314,6 +3436,7 @@ int main() {
     test_world_raycast_and_movement();
     test_game_interaction_reload_and_random_walk();
     test_inventory_key_puzzle();
+    test_multiple_enemies_and_pacing();
     test_enemy_awareness_and_stealth();
     test_items_battery_and_throwing();
     test_thrown_object_flight();

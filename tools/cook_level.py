@@ -26,6 +26,21 @@ GRID = 0.5
 EPS = 1e-7
 MAX_LEVEL_NUMBER = 1_000_000.0
 MAX_ROOM_CELLS = 50_000
+FOOTSTEP_SURFACE_DEFAULTS = {
+    "stained_concrete": "concrete",
+    "grime": "tile",
+    "dirty_tile": "tile",
+    "painted_metal": "metal",
+    "dark_wood": "wood",
+}
+FOOTSTEP_NOISE = {
+    "concrete": {"walk_radius": 6.0, "sprint_radius": 11.0, "crouch_radius": 2.0},
+    "tile": {"walk_radius": 7.0, "sprint_radius": 12.0, "crouch_radius": 2.5},
+    "metal": {"walk_radius": 9.0, "sprint_radius": 15.0, "crouch_radius": 3.5},
+    "wood": {"walk_radius": 4.5, "sprint_radius": 8.0, "crouch_radius": 1.5},
+}
+AMBIENT_LOOPS = {"pipe_hum", "water_drip", "air_vent"}
+
 
 PICKUP_SHAPES = {
     "key": {
@@ -570,6 +585,9 @@ def self_test():
     assert not is_num(10 ** 10000)
     assert safe_identifier("relay")
     assert safe_identifier("storage_key-2")
+    assert FOOTSTEP_SURFACE_DEFAULTS["stained_concrete"] == "concrete"
+    assert FOOTSTEP_SURFACE_DEFAULTS["grime"] == "tile"
+    assert FOOTSTEP_NOISE["metal"]["sprint_radius"] > FOOTSTEP_NOISE["concrete"]["sprint_radius"]
     assert {"key", "small_box", "keycard"}.issubset(PICKUP_SHAPES)
     assert all(spec["boxes"] and len(spec["bounds_min"]) == 3 and len(spec["bounds_max"]) == 3
                for spec in PICKUP_SHAPES.values())
@@ -762,9 +780,13 @@ def main():
         check_material(floor, f"rooms[{index}].floor")
         check_material(wall, f"rooms[{index}].wall")
         check_material(ceiling, f"rooms[{index}].ceiling")
+        surface_default = FOOTSTEP_SURFACE_DEFAULTS.get(floor, "concrete")
+        surface = raw.get("footstep_surface", surface_default)
+        if surface not in FOOTSTEP_NOISE:
+            fail(f"rooms[{index}].footstep_surface must be concrete, tile, metal or wood")
         room = {
             "id": rid, "ix0": ix0, "iz0": iz0, "ix1": ix1, "iz1": iz1,
-            "floor": floor, "wall": wall, "ceiling": ceiling,
+            "floor": floor, "wall": wall, "ceiling": ceiling, "footstep_surface": surface,
         }
         for ix in range(ix0, ix1):
             for iz in range(iz0, iz1):
@@ -774,6 +796,19 @@ def main():
         rooms.append(room)
     if not rooms:
         fail("level needs at least one room")
+
+    # A cooked noise surface follows the same room cells used for the rendered floor.
+    footstep_zones_out = []
+    for room in rooms:
+        radii = FOOTSTEP_NOISE[room["footstep_surface"]]
+        footstep_zones_out.append({
+            "id": room["id"],
+            "min": [round_out(room["ix0"] * GRID), round_out(room["iz0"] * GRID)],
+            "max": [round_out(room["ix1"] * GRID), round_out(room["iz1"] * GRID)],
+            "surface": room["footstep_surface"],
+            **radii,
+        })
+
 
     # ---- wall cells: solid shell, 0.5 m thick around every room ----
     wall_cells = set()
@@ -1725,6 +1760,39 @@ def main():
             enemy_ids.add(enemy_id)
             enemies_out.append(cook_enemy(raw, f"enemies[{index}]", enemy_id))
 
+    ambient_zones_out = []
+    raw_ambient_zones = level.get("ambient_zones", [])
+    if not isinstance(raw_ambient_zones, list) or len(raw_ambient_zones) > 8:
+        fail("ambient_zones must be an array containing at most 8 entries")
+    ambient_zone_ids = set()
+    for index, raw in enumerate(raw_ambient_zones):
+        context = f"ambient_zones[{index}]"
+        if not isinstance(raw, dict):
+            fail(f"{context} must be an object")
+        zone_id = need_identifier(raw.get("id"), f"{context}.id")
+        loop = need_identifier(raw.get("loop"), f"{context}.loop")
+        if zone_id in ambient_zone_ids:
+            fail(f"duplicate ambient zone id: {zone_id}")
+        ambient_zone_ids.add(zone_id)
+        if loop not in AMBIENT_LOOPS:
+            fail(f"{context}.loop must be one of {', '.join(sorted(AMBIENT_LOOPS))}")
+        zone_min = need_vec3(raw.get("min"), f"{context}.min")
+        zone_max = need_vec3(raw.get("max"), f"{context}.max")
+        if any(zone_max[axis] <= zone_min[axis] for axis in range(3)):
+            fail(f"{context} bounds must have positive size on all axes")
+        volume = raw.get("volume", 0.35)
+        fade = raw.get("fade_distance", 2.0)
+        if not is_num(volume) or not 0.0 <= volume <= 1.0:
+            fail(f"{context}.volume must be between 0 and 1")
+        if not is_num(fade) or not 0.1 <= fade <= 50.0:
+            fail(f"{context}.fade_distance must be between 0.1 and 50")
+        ambient_zones_out.append({
+            "id": zone_id, "loop": loop,
+            "min": [round_out(v) for v in zone_min],
+            "max": [round_out(v) for v in zone_max],
+            "volume": round_out(volume), "fade_distance": round_out(fade),
+        })
+
     runtime_map = {
         "version": 1,
         "name": name,
@@ -1742,6 +1810,8 @@ def main():
         "pickups": pickups_out,
         "hiding_spots": hiding_out,
         "scares": scares_out,
+        "footstep_zones": footstep_zones_out,
+        "ambient_zones": ambient_zones_out,
         "lights": [
             {
                 "pos": [round_out(v) for v in pos],

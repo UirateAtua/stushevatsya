@@ -1,0 +1,5113 @@
+{
+  "version": 1,
+  "coordinate_system": "signal-below-y-up",
+  "description": "Reusable low-poly PSX asset library; local coordinates are Y-up metres.",
+  "objects": [
+    {
+      "name": "SB_utility_cabinet",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.78,
+            0
+          ],
+          "size": [
+            0.72,
+            1.56,
+            0.42
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.8,
+            -0.218
+          ],
+          "size": [
+            0.64,
+            1.43,
+            0.026
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.21,
+            0.19,
+            -0.237
+          ],
+          "size": [
+            0.22,
+            0.045,
+            0.012
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.25,
+            0.78,
+            -0.245
+          ],
+          "end": [
+            0.25,
+            1.08,
+            -0.245
+          ],
+          "radius": 0.014,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.57,
+            0
+          ],
+          "size": [
+            0.78,
+            0.05,
+            0.46
+          ],
+          "material": "rust"
+        }
+      ]
+    },
+    {
+      "name": "SB_electrical_panel",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.43,
+            0
+          ],
+          "size": [
+            0.62,
+            0.86,
+            0.2
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.44,
+            -0.113
+          ],
+          "size": [
+            0.54,
+            0.75,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.18,
+            0.7,
+            -0.133
+          ],
+          "size": [
+            0.16,
+            0.045,
+            0.012
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.12,
+            0.6,
+            -0.135
+          ],
+          "size": [
+            0.09,
+            0.12,
+            0.02
+          ],
+          "material": "monitor_glass"
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.16,
+            0.35,
+            -0.145
+          ],
+          "radius": 0.025,
+          "height": 0.025,
+          "material": "rust",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.04,
+            0.35,
+            -0.145
+          ],
+          "radius": 0.025,
+          "height": 0.025,
+          "material": "warning_yellow",
+          "sides": 8
+        }
+      ]
+    },
+    {
+      "name": "SB_wall_vent",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.38,
+            0
+          ],
+          "size": [
+            1,
+            0.76,
+            0.12
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.38,
+            -0.068
+          ],
+          "size": [
+            0.88,
+            0.62,
+            0.018
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.36,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.27,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.18,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.08999999999999997,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.08999999999999997,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.18000000000000005,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.27,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.36,
+            0.38,
+            -0.09
+          ],
+          "size": [
+            0.035,
+            0.55,
+            0.025
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_floor_fan",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.06,
+            0
+          ],
+          "size": [
+            0.48,
+            0.12,
+            0.38
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.12,
+            0
+          ],
+          "end": [
+            0,
+            0.91,
+            0
+          ],
+          "radius": 0.035,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.98,
+            0
+          ],
+          "radius": 0.14,
+          "height": 0.2,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.37,
+            0.98,
+            0.23
+          ],
+          "end": [
+            0.2616295090390226,
+            1.2416295090390226,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.2616295090390226,
+            1.2416295090390226,
+            0.23
+          ],
+          "end": [
+            2.2655965784226033e-17,
+            1.35,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            2.2655965784226033e-17,
+            1.35,
+            0.23
+          ],
+          "end": [
+            -0.26162950903902255,
+            1.2416295090390226,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.26162950903902255,
+            1.2416295090390226,
+            0.23
+          ],
+          "end": [
+            -0.37,
+            0.98,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.37,
+            0.98,
+            0.23
+          ],
+          "end": [
+            -0.26162950903902266,
+            0.7183704909609774,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.26162950903902266,
+            0.7183704909609774,
+            0.23
+          ],
+          "end": [
+            -6.79678973526781e-17,
+            0.61,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -6.79678973526781e-17,
+            0.61,
+            0.23
+          ],
+          "end": [
+            0.2616295090390225,
+            0.7183704909609774,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.2616295090390225,
+            0.7183704909609774,
+            0.23
+          ],
+          "end": [
+            0.37,
+            0.9799999999999999,
+            0.23
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 5
+        }
+      ]
+    },
+    {
+      "name": "SB_pipe_valve",
+      "primitives": [
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius": 0.09,
+          "height": 0.9,
+          "material": "rust",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.1,
+            0
+          ],
+          "radius": 0.18,
+          "height": 0.08,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.76,
+            0
+          ],
+          "radius": 0.18,
+          "height": 0.08,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.81,
+            0
+          ],
+          "end": [
+            0,
+            1,
+            0
+          ],
+          "radius": 0.035,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            1.02,
+            0
+          ],
+          "radius": 0.07,
+          "height": 0.05,
+          "material": "warning_yellow",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.24,
+            1.02,
+            0
+          ],
+          "end": [
+            0.16970562748477142,
+            1.02,
+            0.1697056274847714
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.16970562748477142,
+            1.02,
+            0.1697056274847714
+          ],
+          "end": [
+            1.4695761589768237e-17,
+            1.02,
+            0.24
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            1.4695761589768237e-17,
+            1.02,
+            0.24
+          ],
+          "end": [
+            -0.1697056274847714,
+            1.02,
+            0.16970562748477142
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.1697056274847714,
+            1.02,
+            0.16970562748477142
+          ],
+          "end": [
+            -0.24,
+            1.02,
+            2.9391523179536474e-17
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.24,
+            1.02,
+            2.9391523179536474e-17
+          ],
+          "end": [
+            -0.16970562748477144,
+            1.02,
+            -0.1697056274847714
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.16970562748477144,
+            1.02,
+            -0.1697056274847714
+          ],
+          "end": [
+            -4.408728476930471e-17,
+            1.02,
+            -0.24
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -4.408728476930471e-17,
+            1.02,
+            -0.24
+          ],
+          "end": [
+            0.16970562748477136,
+            1.02,
+            -0.16970562748477144
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.16970562748477136,
+            1.02,
+            -0.16970562748477144
+          ],
+          "end": [
+            0.24,
+            1.02,
+            -5.878304635907295e-17
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 5
+        }
+      ]
+    },
+    {
+      "name": "SB_storage_crate",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.28,
+            0
+          ],
+          "size": [
+            0.76,
+            0.56,
+            0.68
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.02,
+            0
+          ],
+          "size": [
+            0.8,
+            0.045,
+            0.72
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.34,
+            0.3,
+            -0.29
+          ],
+          "size": [
+            0.045,
+            0.6,
+            0.045
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.34,
+            0.3,
+            0.29
+          ],
+          "size": [
+            0.045,
+            0.6,
+            0.045
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.34,
+            0.3,
+            -0.29
+          ],
+          "size": [
+            0.045,
+            0.6,
+            0.045
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.34,
+            0.3,
+            0.29
+          ],
+          "size": [
+            0.045,
+            0.6,
+            0.045
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.25,
+            0.36,
+            -0.35
+          ],
+          "size": [
+            0.1,
+            0.36,
+            0.035
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.125,
+            0.36,
+            -0.35
+          ],
+          "size": [
+            0.1,
+            0.36,
+            0.035
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.36,
+            -0.35
+          ],
+          "size": [
+            0.1,
+            0.36,
+            0.035
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.125,
+            0.36,
+            -0.35
+          ],
+          "size": [
+            0.1,
+            0.36,
+            0.035
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.25,
+            0.36,
+            -0.35
+          ],
+          "size": [
+            0.1,
+            0.36,
+            0.035
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.56,
+            0
+          ],
+          "size": [
+            0.78,
+            0.045,
+            0.7
+          ],
+          "material": "dark_wood"
+        }
+      ]
+    },
+    {
+      "name": "SB_barrel",
+      "primitives": [
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius": 0.28,
+          "height": 0.82,
+          "material": "rust",
+          "sides": 10
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.08,
+            0
+          ],
+          "radius": 0.292,
+          "height": 0.055,
+          "material": "painted_metal",
+          "sides": 10
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.7,
+            0
+          ],
+          "radius": 0.292,
+          "height": 0.055,
+          "material": "painted_metal",
+          "sides": 10
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.82,
+            0
+          ],
+          "radius": 0.285,
+          "height": 0.035,
+          "material": "dark_wood",
+          "sides": 10
+        }
+      ]
+    },
+    {
+      "name": "SB_bucket",
+      "primitives": [
+        {
+          "type": "frustum",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius_bottom": 0.13,
+          "radius_top": 0.19,
+          "height": 0.39,
+          "material": "faded_enamel",
+          "sides": 9
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.375,
+            0
+          ],
+          "radius": 0.19,
+          "height": 0.035,
+          "material": "painted_metal",
+          "sides": 9
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.18,
+            0.31,
+            0
+          ],
+          "end": [
+            -0.18,
+            0.57,
+            0
+          ],
+          "radius": 0.014,
+          "material": "rust",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.18,
+            0.57,
+            0
+          ],
+          "end": [
+            0.18,
+            0.57,
+            0
+          ],
+          "radius": 0.014,
+          "material": "rust",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.18,
+            0.57,
+            0
+          ],
+          "end": [
+            0.18,
+            0.31,
+            0
+          ],
+          "radius": 0.014,
+          "material": "rust",
+          "sides": 7
+        }
+      ]
+    },
+    {
+      "name": "SB_toolbox",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.15,
+            0
+          ],
+          "size": [
+            0.56,
+            0.28,
+            0.36
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.33,
+            0
+          ],
+          "size": [
+            0.58,
+            0.09,
+            0.38
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.39,
+            0
+          ],
+          "size": [
+            0.22,
+            0.035,
+            0.15
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.11,
+            0.4,
+            0
+          ],
+          "end": [
+            0.11,
+            0.4,
+            0
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.18,
+            -0.19
+          ],
+          "size": [
+            0.24,
+            0.055,
+            0.015
+          ],
+          "material": "warning_yellow"
+        }
+      ]
+    },
+    {
+      "name": "SB_medical_screen",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.06,
+            0
+          ],
+          "size": [
+            0.92,
+            1.24,
+            0.07
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.7,
+            0
+          ],
+          "size": [
+            0.98,
+            0.07,
+            0.1
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.43,
+            0.12,
+            0
+          ],
+          "end": [
+            -0.43,
+            1.72,
+            0
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.43,
+            0.12,
+            0
+          ],
+          "end": [
+            0.43,
+            1.72,
+            0
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.48,
+            0.08,
+            0
+          ],
+          "end": [
+            0.48,
+            0.08,
+            0
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.43,
+            0.13,
+            0
+          ],
+          "end": [
+            -0.65,
+            0.04,
+            0
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.43,
+            0.13,
+            0
+          ],
+          "end": [
+            0.65,
+            0.04,
+            0
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_oxygen_cylinder",
+      "primitives": [
+        {
+          "type": "frustum",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius_bottom": 0.16,
+          "radius_top": 0.15,
+          "height": 0.82,
+          "material": "faded_enamel",
+          "sides": 10
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.78,
+            0
+          ],
+          "radius": 0.09,
+          "height": 0.1,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.83,
+            0
+          ],
+          "end": [
+            0,
+            1.04,
+            0
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1,
+            0
+          ],
+          "end": [
+            0.13,
+            1,
+            0
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.15,
+            1,
+            0
+          ],
+          "radius": 0.07,
+          "height": 0.035,
+          "material": "monitor_glass",
+          "sides": 8
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.12,
+            0.18,
+            -0.155
+          ],
+          "size": [
+            0.13,
+            0.24,
+            0.025
+          ],
+          "material": "warning_yellow"
+        }
+      ]
+    },
+    {
+      "name": "SB_sink",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.66,
+            0
+          ],
+          "size": [
+            0.92,
+            0.17,
+            0.58
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.77,
+            0
+          ],
+          "size": [
+            1.02,
+            0.07,
+            0.64
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.75,
+            -0.02
+          ],
+          "size": [
+            0.48,
+            0.018,
+            0.32
+          ],
+          "material": "monitor_glass"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.33,
+            0.34,
+            0
+          ],
+          "size": [
+            0.08,
+            0.62,
+            0.08
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.33,
+            0.34,
+            0
+          ],
+          "size": [
+            0.08,
+            0.62,
+            0.08
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.34,
+            -0.24
+          ],
+          "size": [
+            0.74,
+            0.62,
+            0.07
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.8,
+            0.19
+          ],
+          "end": [
+            0,
+            1.04,
+            0.19
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.04,
+            0.19
+          ],
+          "end": [
+            0,
+            1.04,
+            -0.03
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_first_aid_case",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.2,
+            0
+          ],
+          "size": [
+            0.48,
+            0.34,
+            0.25
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.39,
+            0
+          ],
+          "size": [
+            0.5,
+            0.055,
+            0.27
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.24,
+            -0.135
+          ],
+          "size": [
+            0.19,
+            0.13,
+            0.012
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.24,
+            -0.146
+          ],
+          "size": [
+            0.045,
+            0.17,
+            0.012
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.24,
+            -0.147
+          ],
+          "size": [
+            0.16,
+            0.045,
+            0.012
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.11,
+            0.45,
+            0
+          ],
+          "end": [
+            0.11,
+            0.45,
+            0
+          ],
+          "radius": 0.018,
+          "material": "rust",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_metal_shelf",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            -0.55,
+            0,
+            -0.19
+          ],
+          "end": [
+            -0.55,
+            1.82,
+            -0.19
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.55,
+            0,
+            0.19
+          ],
+          "end": [
+            -0.55,
+            1.82,
+            0.19
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.55,
+            0,
+            -0.19
+          ],
+          "end": [
+            0.55,
+            1.82,
+            -0.19
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.55,
+            0,
+            0.19
+          ],
+          "end": [
+            0.55,
+            1.82,
+            0.19
+          ],
+          "radius": 0.024,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.12,
+            0
+          ],
+          "size": [
+            1.22,
+            0.055,
+            0.48
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.66,
+            0
+          ],
+          "size": [
+            1.22,
+            0.055,
+            0.48
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.2,
+            0
+          ],
+          "size": [
+            1.22,
+            0.055,
+            0.48
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.74,
+            0
+          ],
+          "size": [
+            1.22,
+            0.055,
+            0.48
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_folding_chair",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.48,
+            0
+          ],
+          "size": [
+            0.48,
+            0.08,
+            0.42
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.94,
+            0.18
+          ],
+          "size": [
+            0.48,
+            0.72,
+            0.07
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.2,
+            0.48,
+            -0.18
+          ],
+          "end": [
+            -0.2,
+            0.03,
+            0.18
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.2,
+            0.48,
+            -0.18
+          ],
+          "end": [
+            0.2,
+            0.03,
+            0.18
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.2,
+            0.5,
+            0.18
+          ],
+          "end": [
+            -0.2,
+            1.28,
+            0.18
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.2,
+            0.5,
+            0.18
+          ],
+          "end": [
+            0.2,
+            1.28,
+            0.18
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.2,
+            0.06,
+            -0.18
+          ],
+          "end": [
+            0.2,
+            0.06,
+            0.18
+          ],
+          "radius": 0.018,
+          "material": "rust",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_wheelchair",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.55,
+            -0.02
+          ],
+          "size": [
+            0.5,
+            0.08,
+            0.46
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1,
+            0.18
+          ],
+          "size": [
+            0.5,
+            0.8,
+            0.08
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.22,
+            0.56,
+            -0.19
+          ],
+          "end": [
+            -0.22,
+            1.1,
+            0.19
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.22,
+            0.56,
+            -0.19
+          ],
+          "end": [
+            0.22,
+            1.1,
+            0.19
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.22,
+            0.1,
+            0.12
+          ],
+          "end": [
+            -0.22,
+            0.58,
+            -0.12
+          ],
+          "radius": 0.02,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.22,
+            0.1,
+            0.12
+          ],
+          "end": [
+            0.22,
+            0.58,
+            -0.12
+          ],
+          "radius": 0.02,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.28,
+            0.1,
+            0
+          ],
+          "end": [
+            -0.28,
+            0.66,
+            0
+          ],
+          "radius": 0.11,
+          "material": "rubber",
+          "sides": 10
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.28,
+            0.1,
+            0
+          ],
+          "end": [
+            0.28,
+            0.66,
+            0
+          ],
+          "radius": 0.11,
+          "material": "rubber",
+          "sides": 10
+        }
+      ]
+    },
+    {
+      "name": "SB_desk",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.78,
+            0
+          ],
+          "size": [
+            1.3,
+            0.1,
+            0.68
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.56,
+            0.38,
+            -0.25
+          ],
+          "size": [
+            0.08,
+            0.76,
+            0.08
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.56,
+            0.38,
+            0.25
+          ],
+          "size": [
+            0.08,
+            0.76,
+            0.08
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.56,
+            0.38,
+            -0.25
+          ],
+          "size": [
+            0.08,
+            0.76,
+            0.08
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.56,
+            0.38,
+            0.25
+          ],
+          "size": [
+            0.08,
+            0.76,
+            0.08
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.67,
+            -0.3
+          ],
+          "size": [
+            0.96,
+            0.14,
+            0.045
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.84,
+            0
+          ],
+          "size": [
+            1.34,
+            0.025,
+            0.7
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_small_cabinet",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.44,
+            0
+          ],
+          "size": [
+            0.72,
+            0.88,
+            0.44
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.18,
+            -0.235
+          ],
+          "size": [
+            0.66,
+            0.22,
+            0.025
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.46,
+            -0.235
+          ],
+          "size": [
+            0.66,
+            0.22,
+            0.025
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.74,
+            -0.235
+          ],
+          "size": [
+            0.66,
+            0.22,
+            0.025
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.22,
+            0.18,
+            -0.26
+          ],
+          "end": [
+            0.22,
+            0.25,
+            -0.26
+          ],
+          "radius": 0.012,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.22,
+            0.46,
+            -0.26
+          ],
+          "end": [
+            0.22,
+            0.53,
+            -0.26
+          ],
+          "radius": 0.012,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.22,
+            0.74,
+            -0.26
+          ],
+          "end": [
+            0.22,
+            0.81,
+            -0.26
+          ],
+          "radius": 0.012,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.92,
+            0
+          ],
+          "size": [
+            0.78,
+            0.06,
+            0.49
+          ],
+          "material": "dark_wood"
+        }
+      ]
+    },
+    {
+      "name": "SB_wall_clock",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.35,
+            -0.08
+          ],
+          "end": [
+            0,
+            1.35,
+            0.04
+          ],
+          "radius": 0.25,
+          "material": "painted_metal",
+          "sides": 10
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            1.35,
+            -0.085
+          ],
+          "radius": 0.22,
+          "height": 0.035,
+          "material": "faded_enamel",
+          "sides": 10
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.35,
+            -0.115
+          ],
+          "end": [
+            0,
+            1.48,
+            -0.115
+          ],
+          "radius": 0.012,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.35,
+            -0.118
+          ],
+          "end": [
+            0.12,
+            1.3,
+            -0.118
+          ],
+          "radius": 0.01,
+          "material": "rust",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_fire_extinguisher",
+      "primitives": [
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius": 0.13,
+          "height": 0.62,
+          "material": "rust",
+          "sides": 10
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.61,
+            0
+          ],
+          "radius": 0.1,
+          "height": 0.08,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.68,
+            0
+          ],
+          "end": [
+            0.12,
+            0.76,
+            0
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.12,
+            0.76,
+            0
+          ],
+          "end": [
+            0.12,
+            0.91,
+            0
+          ],
+          "radius": 0.018,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.12,
+            0.91,
+            0
+          ],
+          "end": [
+            0.32,
+            0.91,
+            0
+          ],
+          "radius": 0.012,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.24,
+            -0.13
+          ],
+          "size": [
+            0.12,
+            0.17,
+            0.018
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.08,
+            0.03,
+            0
+          ],
+          "end": [
+            0.08,
+            0.03,
+            0
+          ],
+          "radius": 0.018,
+          "material": "painted_metal",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_portable_radio",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.17,
+            0
+          ],
+          "size": [
+            0.42,
+            0.3,
+            0.18
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.19,
+            -0.1
+          ],
+          "size": [
+            0.28,
+            0.19,
+            0.018
+          ],
+          "material": "monitor_glass"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.13,
+            0.17,
+            -0.115
+          ],
+          "size": [
+            0.018,
+            0.1,
+            0.012
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.07,
+            0.17,
+            -0.115
+          ],
+          "size": [
+            0.018,
+            0.1,
+            0.012
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.01,
+            0.17,
+            -0.115
+          ],
+          "size": [
+            0.018,
+            0.1,
+            0.012
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.05,
+            0.17,
+            -0.115
+          ],
+          "size": [
+            0.018,
+            0.1,
+            0.012
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.11,
+            0.17,
+            -0.115
+          ],
+          "size": [
+            0.018,
+            0.1,
+            0.012
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.14,
+            0.3,
+            0.04
+          ],
+          "end": [
+            0.18,
+            0.77,
+            0.04
+          ],
+          "radius": 0.012,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.13,
+            0.34,
+            -0.11
+          ],
+          "radius": 0.03,
+          "height": 0.02,
+          "material": "warning_yellow",
+          "sides": 8
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.36,
+            0
+          ],
+          "size": [
+            0.14,
+            0.035,
+            0.08
+          ],
+          "material": "painted_metal"
+        }
+      ]
+    },
+    {
+      "name": "SB_wood_pallet",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            -0.24,
+            0.07,
+            0
+          ],
+          "size": [
+            0.12,
+            0.14,
+            0.82
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.07,
+            0
+          ],
+          "size": [
+            0.12,
+            0.14,
+            0.82
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.24,
+            0.07,
+            0
+          ],
+          "size": [
+            0.12,
+            0.14,
+            0.82
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.16,
+            -0.33
+          ],
+          "size": [
+            0.78,
+            0.07,
+            0.12
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.16,
+            -0.17
+          ],
+          "size": [
+            0.78,
+            0.07,
+            0.12
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.16,
+            -0.01
+          ],
+          "size": [
+            0.78,
+            0.07,
+            0.12
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.16,
+            0.15
+          ],
+          "size": [
+            0.78,
+            0.07,
+            0.12
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.16,
+            0.31
+          ],
+          "size": [
+            0.78,
+            0.07,
+            0.12
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.015,
+            0
+          ],
+          "size": [
+            0.8,
+            0.025,
+            0.86
+          ],
+          "material": "rust"
+        }
+      ]
+    },
+    {
+      "name": "SB_manhole_cover",
+      "primitives": [
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius": 0.44,
+          "height": 0.07,
+          "material": "rust",
+          "sides": 12
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.07,
+            0
+          ],
+          "radius": 0.39,
+          "height": 0.025,
+          "material": "painted_metal",
+          "sides": 12
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.1,
+            0.09,
+            0
+          ],
+          "end": [
+            0.34,
+            0.09,
+            0
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.07071067811865477,
+            0.09,
+            0.07071067811865475
+          ],
+          "end": [
+            0.2404163056034262,
+            0.09,
+            0.24041630560342617
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            6.123233995736766e-18,
+            0.09,
+            0.1
+          ],
+          "end": [
+            2.0818995585505005e-17,
+            0.09,
+            0.34
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.07071067811865475,
+            0.09,
+            0.07071067811865477
+          ],
+          "end": [
+            -0.24041630560342617,
+            0.09,
+            0.2404163056034262
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.1,
+            0.09,
+            1.2246467991473533e-17
+          ],
+          "end": [
+            -0.34,
+            0.09,
+            4.163799117101001e-17
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.07071067811865477,
+            0.09,
+            -0.07071067811865475
+          ],
+          "end": [
+            -0.24041630560342622,
+            0.09,
+            -0.24041630560342617
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1.8369701987210297e-17,
+            0.09,
+            -0.1
+          ],
+          "end": [
+            -6.245698675651501e-17,
+            0.09,
+            -0.34
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.07071067811865474,
+            0.09,
+            -0.07071067811865477
+          ],
+          "end": [
+            0.2404163056034261,
+            0.09,
+            -0.24041630560342622
+          ],
+          "radius": 0.012,
+          "material": "faded_enamel",
+          "sides": 5
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.09,
+            0
+          ],
+          "radius": 0.045,
+          "height": 0.02,
+          "material": "warning_yellow",
+          "sides": 8
+        }
+      ]
+    },
+    {
+      "name": "SB_potted_plant",
+      "primitives": [
+        {
+          "type": "frustum",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius_bottom": 0.16,
+          "radius_top": 0.22,
+          "height": 0.34,
+          "material": "faded_enamel",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.33,
+            0
+          ],
+          "radius": 0.22,
+          "height": 0.04,
+          "material": "rust",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.34,
+            0
+          ],
+          "end": [
+            0,
+            0.84,
+            0
+          ],
+          "radius": 0.025,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "octa",
+          "center": [
+            0,
+            0.8,
+            0
+          ],
+          "radii": [
+            0.22,
+            0.34,
+            0.2
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            -0.16,
+            0.69,
+            0.04
+          ],
+          "radii": [
+            0.18,
+            0.22,
+            0.18
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            0.17,
+            0.73,
+            -0.03
+          ],
+          "radii": [
+            0.18,
+            0.24,
+            0.18
+          ],
+          "material": "wilted_foliage"
+        }
+      ]
+    },
+    {
+      "name": "SB_dead_tree",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            1.85,
+            0
+          ],
+          "radius": 0.11,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.8,
+            0
+          ],
+          "end": [
+            -0.48,
+            1.28,
+            0.04
+          ],
+          "radius": 0.055,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.48,
+            1.28,
+            0.04
+          ],
+          "end": [
+            -0.7,
+            1.65,
+            0.06
+          ],
+          "radius": 0.035,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.15,
+            0
+          ],
+          "end": [
+            0.43,
+            1.52,
+            0
+          ],
+          "radius": 0.05,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.43,
+            1.52,
+            0
+          ],
+          "end": [
+            0.63,
+            1.9,
+            0.03
+          ],
+          "radius": 0.03,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.45,
+            0
+          ],
+          "end": [
+            -0.23,
+            1.82,
+            -0.06
+          ],
+          "radius": 0.04,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.62,
+            0
+          ],
+          "end": [
+            0.2,
+            1.98,
+            -0.05
+          ],
+          "radius": 0.03,
+          "material": "rust",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_conifer_tree",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            2.35,
+            0
+          ],
+          "radius": 0.1,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "cone",
+          "center": [
+            0,
+            0.1,
+            0
+          ],
+          "radius": 0.7,
+          "height": 1,
+          "material": "wilted_foliage",
+          "sides": 7
+        },
+        {
+          "type": "cone",
+          "center": [
+            0,
+            0.7,
+            0
+          ],
+          "radius": 0.55,
+          "height": 1,
+          "material": "wilted_foliage",
+          "sides": 7
+        },
+        {
+          "type": "cone",
+          "center": [
+            0,
+            1.35,
+            0
+          ],
+          "radius": 0.38,
+          "height": 0.95,
+          "material": "wilted_foliage",
+          "sides": 7
+        }
+      ]
+    },
+    {
+      "name": "SB_broadleaf_tree",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            1.75,
+            0
+          ],
+          "radius": 0.12,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.05,
+            0
+          ],
+          "end": [
+            -0.55,
+            1.65,
+            0.05
+          ],
+          "radius": 0.06,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.15,
+            0
+          ],
+          "end": [
+            0.53,
+            1.72,
+            -0.06
+          ],
+          "radius": 0.055,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.42,
+            0
+          ],
+          "end": [
+            0.08,
+            2.05,
+            0.1
+          ],
+          "radius": 0.05,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "octa",
+          "center": [
+            0,
+            2.1,
+            0
+          ],
+          "radii": [
+            0.48,
+            0.42,
+            0.45
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            -0.4,
+            1.88,
+            0.02
+          ],
+          "radii": [
+            0.4,
+            0.34,
+            0.38
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            0.42,
+            1.95,
+            -0.04
+          ],
+          "radii": [
+            0.42,
+            0.35,
+            0.4
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            0.04,
+            1.93,
+            0.36
+          ],
+          "radii": [
+            0.36,
+            0.32,
+            0.34
+          ],
+          "material": "wilted_foliage"
+        }
+      ]
+    },
+    {
+      "name": "SB_fern",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            0.64,
+            0
+          ],
+          "radius": 0.025,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            0.48,
+            0.45,
+            0
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            0.3677013326971094,
+            0.5914132741310386,
+            0.3085380526495388
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            0.0833511252801266,
+            0.6666577056626858,
+            0.4727077214458598
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            -0.23999999999999988,
+            0.6405255888325765,
+            0.41569219381653055
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            -0.451052457977236,
+            0.5252444315316471,
+            0.16416966879632106
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            -0.45105245797723603,
+            0.3747555684683529,
+            -0.16416966879632094
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            -0.2400000000000002,
+            0.25947441116742354,
+            -0.4156921938165304
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            0.08335112528012638,
+            0.2333422943373142,
+            -0.4727077214458599
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.1,
+            0
+          ],
+          "end": [
+            0.3677013326971093,
+            0.3085867258689613,
+            -0.308538052649539
+          ],
+          "radius": 0.018,
+          "material": "wilted_foliage",
+          "sides": 5
+        }
+      ]
+    },
+    {
+      "name": "SB_shrub",
+      "primitives": [
+        {
+          "type": "octa",
+          "center": [
+            0,
+            0.32,
+            0
+          ],
+          "radii": [
+            0.45,
+            0.4,
+            0.42
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            -0.27,
+            0.24,
+            0.06
+          ],
+          "radii": [
+            0.3,
+            0.3,
+            0.32
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            0.28,
+            0.27,
+            -0.08
+          ],
+          "radii": [
+            0.31,
+            0.33,
+            0.32
+          ],
+          "material": "wilted_foliage"
+        },
+        {
+          "type": "octa",
+          "center": [
+            0.04,
+            0.53,
+            0.18
+          ],
+          "radii": [
+            0.28,
+            0.27,
+            0.25
+          ],
+          "material": "wilted_foliage"
+        }
+      ]
+    },
+    {
+      "name": "SB_stump",
+      "primitives": [
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius": 0.28,
+          "height": 0.38,
+          "material": "dark_wood",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0,
+            0.38,
+            0
+          ],
+          "radius": 0.25,
+          "height": 0.055,
+          "material": "rust",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.19,
+            0.08,
+            0
+          ],
+          "end": [
+            0.38,
+            0.02,
+            0
+          ],
+          "radius": 0.045,
+          "material": "dark_wood",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            1.1634144591899856e-17,
+            0.08,
+            0.19
+          ],
+          "end": [
+            2.3268289183799712e-17,
+            0.02,
+            0.38
+          ],
+          "radius": 0.045,
+          "material": "dark_wood",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.19,
+            0.08,
+            2.3268289183799712e-17
+          ],
+          "end": [
+            -0.38,
+            0.02,
+            4.6536578367599424e-17
+          ],
+          "radius": 0.045,
+          "material": "dark_wood",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -3.490243377569956e-17,
+            0.08,
+            -0.19
+          ],
+          "end": [
+            -6.980486755139913e-17,
+            0.02,
+            -0.38
+          ],
+          "radius": 0.045,
+          "material": "dark_wood",
+          "sides": 5
+        }
+      ]
+    },
+    {
+      "name": "SB_concrete_barrier",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.25,
+            0
+          ],
+          "size": [
+            1.65,
+            0.5,
+            0.48
+          ],
+          "material": "stained_concrete"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.52,
+            0
+          ],
+          "size": [
+            1.15,
+            0.18,
+            0.4
+          ],
+          "material": "stained_concrete"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.45,
+            0.62,
+            -0.247
+          ],
+          "size": [
+            0.28,
+            0.055,
+            0.012
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.45,
+            0.62,
+            -0.247
+          ],
+          "size": [
+            0.28,
+            0.055,
+            0.012
+          ],
+          "material": "warning_yellow"
+        }
+      ]
+    },
+    {
+      "name": "SB_chainlink_fence",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            -0.95,
+            0,
+            0
+          ],
+          "end": [
+            -0.95,
+            1.85,
+            0
+          ],
+          "radius": 0.045,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.95,
+            0,
+            0
+          ],
+          "end": [
+            0.95,
+            1.85,
+            0
+          ],
+          "radius": 0.045,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            0.15,
+            0
+          ],
+          "end": [
+            1,
+            0.15,
+            0
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            1.75,
+            0
+          ],
+          "end": [
+            1,
+            1.75,
+            0
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.85,
+            0.2,
+            0
+          ],
+          "end": [
+            -0.85,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.6375,
+            0.2,
+            0
+          ],
+          "end": [
+            -0.6375,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.425,
+            0.2,
+            0
+          ],
+          "end": [
+            -0.425,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.21250000000000002,
+            0.2,
+            0
+          ],
+          "end": [
+            -0.21250000000000002,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.2,
+            0
+          ],
+          "end": [
+            0,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.21250000000000002,
+            0.2,
+            0
+          ],
+          "end": [
+            0.21250000000000002,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.42499999999999993,
+            0.2,
+            0
+          ],
+          "end": [
+            0.42499999999999993,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.6375000000000001,
+            0.2,
+            0
+          ],
+          "end": [
+            0.6375000000000001,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.85,
+            0.2,
+            0
+          ],
+          "end": [
+            0.85,
+            1.7,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            0.25,
+            0
+          ],
+          "end": [
+            1,
+            0.25,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            0.48,
+            0
+          ],
+          "end": [
+            1,
+            0.48,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            0.71,
+            0
+          ],
+          "end": [
+            1,
+            0.71,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            0.9400000000000001,
+            0
+          ],
+          "end": [
+            1,
+            0.9400000000000001,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            1.17,
+            0
+          ],
+          "end": [
+            1,
+            1.17,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            1.4000000000000001,
+            0
+          ],
+          "end": [
+            1,
+            1.4000000000000001,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -1,
+            1.6300000000000001,
+            0
+          ],
+          "end": [
+            1,
+            1.6300000000000001,
+            0
+          ],
+          "radius": 0.009,
+          "material": "rust",
+          "sides": 5
+        }
+      ]
+    },
+    {
+      "name": "SB_window_frame",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            -0.48,
+            0.52,
+            0
+          ],
+          "size": [
+            0.08,
+            1.12,
+            0.16
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.48,
+            0.52,
+            0
+          ],
+          "size": [
+            0.08,
+            1.12,
+            0.16
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.04,
+            0
+          ],
+          "size": [
+            1,
+            0.08,
+            0.16
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.02,
+            0
+          ],
+          "size": [
+            1,
+            0.08,
+            0.16
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.53,
+            0.02
+          ],
+          "size": [
+            0.86,
+            0.94,
+            0.025
+          ],
+          "material": "monitor_glass"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.53,
+            -0.01
+          ],
+          "size": [
+            0.035,
+            0.95,
+            0.08
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_door_frame",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            -0.47,
+            1.05,
+            0
+          ],
+          "size": [
+            0.12,
+            2.1,
+            0.2
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.47,
+            1.05,
+            0
+          ],
+          "size": [
+            0.12,
+            2.1,
+            0.2
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            2.06,
+            0
+          ],
+          "size": [
+            1.06,
+            0.16,
+            0.22
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.04,
+            0
+          ],
+          "size": [
+            1.06,
+            0.08,
+            0.25
+          ],
+          "material": "stained_concrete"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.38,
+            1.55,
+            -0.12
+          ],
+          "size": [
+            0.035,
+            0.65,
+            0.02
+          ],
+          "material": "warning_yellow"
+        }
+      ]
+    },
+    {
+      "name": "SB_vent_duct",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.32,
+            0
+          ],
+          "size": [
+            1.25,
+            0.36,
+            0.58
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.32,
+            -0.3
+          ],
+          "size": [
+            1.15,
+            0.24,
+            0.02
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.48,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.31999999999999995,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.15999999999999998,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.16000000000000003,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.32000000000000006,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.48,
+            0.32,
+            -0.32
+          ],
+          "size": [
+            0.035,
+            0.21,
+            0.03
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.52,
+            0
+          ],
+          "size": [
+            1.3,
+            0.04,
+            0.62
+          ],
+          "material": "rust"
+        }
+      ]
+    },
+    {
+      "name": "SB_utility_shelter",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            -0.95,
+            1.05,
+            0
+          ],
+          "size": [
+            0.18,
+            2.1,
+            2.1
+          ],
+          "material": "stained_concrete"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.95,
+            1.05,
+            0
+          ],
+          "size": [
+            0.18,
+            2.1,
+            2.1
+          ],
+          "material": "stained_concrete"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.05,
+            0.96
+          ],
+          "size": [
+            1.9,
+            2.1,
+            0.18
+          ],
+          "material": "stained_concrete"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            2.08,
+            0
+          ],
+          "size": [
+            2.12,
+            0.18,
+            2.2
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.49,
+            1.05,
+            -1
+          ],
+          "size": [
+            0.18,
+            2.1,
+            0.16
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.49,
+            1.05,
+            -1
+          ],
+          "size": [
+            0.18,
+            2.1,
+            0.16
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            2.02,
+            -1
+          ],
+          "size": [
+            0.82,
+            0.16,
+            0.16
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.07,
+            0
+          ],
+          "size": [
+            0.72,
+            1.25,
+            0.035
+          ],
+          "material": "monitor_glass"
+        }
+      ]
+    },
+    {
+      "name": "SB_mannequin_standing",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            -0.13,
+            0.05,
+            0
+          ],
+          "end": [
+            -0.13,
+            0.88,
+            0
+          ],
+          "radius": 0.085,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.13,
+            0.05,
+            0
+          ],
+          "end": [
+            0.13,
+            0.88,
+            0
+          ],
+          "radius": 0.085,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.08,
+            0
+          ],
+          "size": [
+            0.44,
+            0.58,
+            0.25
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.39,
+            0
+          ],
+          "size": [
+            0.55,
+            0.16,
+            0.28
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.29,
+            1.38,
+            0
+          ],
+          "end": [
+            -0.36,
+            0.78,
+            -0.02
+          ],
+          "radius": 0.075,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.29,
+            1.38,
+            0
+          ],
+          "end": [
+            0.36,
+            0.78,
+            -0.02
+          ],
+          "radius": 0.075,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.37,
+            0
+          ],
+          "end": [
+            0,
+            1.51,
+            0
+          ],
+          "radius": 0.07,
+          "material": "rust",
+          "sides": 7
+        },
+        {
+          "type": "octa",
+          "center": [
+            0,
+            1.67,
+            0
+          ],
+          "radii": [
+            0.16,
+            0.2,
+            0.15
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_mannequin_seated",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.6,
+            0
+          ],
+          "size": [
+            0.43,
+            0.2,
+            0.34
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.03,
+            0
+          ],
+          "size": [
+            0.42,
+            0.58,
+            0.24
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.13,
+            0.58,
+            -0.04
+          ],
+          "end": [
+            -0.28,
+            0.24,
+            -0.28
+          ],
+          "radius": 0.075,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.13,
+            0.58,
+            -0.04
+          ],
+          "end": [
+            0.28,
+            0.24,
+            -0.28
+          ],
+          "radius": 0.075,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.28,
+            0.24,
+            -0.28
+          ],
+          "end": [
+            -0.28,
+            0.07,
+            -0.52
+          ],
+          "radius": 0.065,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.28,
+            0.24,
+            -0.28
+          ],
+          "end": [
+            0.28,
+            0.07,
+            -0.52
+          ],
+          "radius": 0.065,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.26,
+            1.24,
+            0
+          ],
+          "end": [
+            -0.36,
+            0.75,
+            -0.15
+          ],
+          "radius": 0.065,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.26,
+            1.24,
+            0
+          ],
+          "end": [
+            0.36,
+            0.75,
+            -0.15
+          ],
+          "radius": 0.065,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.3,
+            0
+          ],
+          "end": [
+            0,
+            1.47,
+            0
+          ],
+          "radius": 0.065,
+          "material": "rust",
+          "sides": 7
+        },
+        {
+          "type": "octa",
+          "center": [
+            0,
+            1.63,
+            0
+          ],
+          "radii": [
+            0.15,
+            0.18,
+            0.14
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_mannequin_hunched",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            -0.12,
+            0.05,
+            0
+          ],
+          "end": [
+            -0.18,
+            0.77,
+            -0.03
+          ],
+          "radius": 0.08,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.12,
+            0.05,
+            0
+          ],
+          "end": [
+            0.08,
+            0.77,
+            -0.03
+          ],
+          "radius": 0.08,
+          "material": "dark_wood",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.82,
+            0
+          ],
+          "end": [
+            0,
+            1.42,
+            -0.24
+          ],
+          "radius": 0.2,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.18,
+            -0.15
+          ],
+          "size": [
+            0.5,
+            0.3,
+            0.32
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.26,
+            1.2,
+            -0.13
+          ],
+          "end": [
+            -0.35,
+            0.55,
+            -0.18
+          ],
+          "radius": 0.07,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.26,
+            1.2,
+            -0.13
+          ],
+          "end": [
+            0.33,
+            0.55,
+            -0.18
+          ],
+          "radius": 0.07,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            1.37,
+            -0.2
+          ],
+          "end": [
+            0,
+            1.48,
+            -0.25
+          ],
+          "radius": 0.055,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "octa",
+          "center": [
+            0,
+            1.61,
+            -0.28
+          ],
+          "radii": [
+            0.15,
+            0.18,
+            0.15
+          ],
+          "material": "faded_enamel"
+        }
+      ]
+    },
+    {
+      "name": "SB_stretcher",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.65,
+            0
+          ],
+          "size": [
+            1.45,
+            0.12,
+            0.58
+          ],
+          "material": "sterile_linen"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.74,
+            0
+          ],
+          "size": [
+            1.55,
+            0.07,
+            0.65
+          ],
+          "material": "faded_enamel"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.62,
+            0.68,
+            -0.25
+          ],
+          "end": [
+            -0.62,
+            0.16,
+            -0.25
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.62,
+            0.68,
+            -0.25
+          ],
+          "end": [
+            0.62,
+            0.16,
+            -0.25
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.62,
+            0.68,
+            0.25
+          ],
+          "end": [
+            -0.62,
+            0.16,
+            0.25
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.62,
+            0.68,
+            0.25
+          ],
+          "end": [
+            0.62,
+            0.16,
+            0.25
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.75,
+            0.65,
+            0
+          ],
+          "end": [
+            -0.95,
+            0.65,
+            0
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.75,
+            0.65,
+            0
+          ],
+          "end": [
+            0.95,
+            0.65,
+            0
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.48,
+            0.15,
+            -0.28
+          ],
+          "end": [
+            -0.48,
+            0.15,
+            0.28
+          ],
+          "radius": 0.09,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.48,
+            0.15,
+            -0.28
+          ],
+          "end": [
+            0.48,
+            0.15,
+            0.28
+          ],
+          "radius": 0.09,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.8,
+            0
+          ],
+          "size": [
+            0.7,
+            0.03,
+            0.38
+          ],
+          "material": "sterile_linen"
+        }
+      ]
+    },
+    {
+      "name": "SB_road_barricade",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            -0.5,
+            0,
+            -0.08
+          ],
+          "end": [
+            -0.5,
+            0.9,
+            0.08
+          ],
+          "radius": 0.045,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.5,
+            0,
+            -0.08
+          ],
+          "end": [
+            0.5,
+            0.9,
+            0.08
+          ],
+          "radius": 0.045,
+          "material": "dark_wood",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.65,
+            0
+          ],
+          "size": [
+            1.35,
+            0.18,
+            0.1
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.65,
+            -0.06
+          ],
+          "size": [
+            0.45,
+            0.19,
+            0.025
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.36,
+            0.65,
+            -0.06
+          ],
+          "size": [
+            0.25,
+            0.19,
+            0.025
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.36,
+            0.65,
+            -0.06
+          ],
+          "size": [
+            0.25,
+            0.19,
+            0.025
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.78,
+            0.1,
+            -0.1
+          ],
+          "end": [
+            0.78,
+            0.1,
+            -0.1
+          ],
+          "radius": 0.035,
+          "material": "dark_wood",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_bench",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.52,
+            0
+          ],
+          "size": [
+            1.35,
+            0.1,
+            0.42
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.05,
+            0.18
+          ],
+          "size": [
+            1.35,
+            0.85,
+            0.1
+          ],
+          "material": "dark_wood"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.52,
+            0.48,
+            -0.15
+          ],
+          "end": [
+            -0.52,
+            0.05,
+            -0.15
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.52,
+            0.48,
+            0.15
+          ],
+          "end": [
+            -0.52,
+            0.05,
+            0.15
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.52,
+            0.48,
+            -0.15
+          ],
+          "end": [
+            0.52,
+            0.05,
+            -0.15
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.52,
+            0.48,
+            0.15
+          ],
+          "end": [
+            0.52,
+            0.05,
+            0.15
+          ],
+          "radius": 0.03,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.58,
+            0.98,
+            0.18
+          ],
+          "end": [
+            0.58,
+            0.98,
+            0.18
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_street_lamp",
+      "primitives": [
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0,
+            0
+          ],
+          "end": [
+            0,
+            2.8,
+            0
+          ],
+          "radius": 0.045,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            2.65,
+            0
+          ],
+          "end": [
+            0.22,
+            2.85,
+            0
+          ],
+          "radius": 0.035,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0.26,
+            2.82,
+            0
+          ],
+          "size": [
+            0.52,
+            0.12,
+            0.24
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.26,
+            2.74,
+            0
+          ],
+          "size": [
+            0.36,
+            0.045,
+            0.16
+          ],
+          "material": "monitor_glass"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.05,
+            0
+          ],
+          "size": [
+            0.38,
+            0.1,
+            0.38
+          ],
+          "material": "stained_concrete"
+        }
+      ]
+    }
+  ]
+}

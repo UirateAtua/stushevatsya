@@ -104,8 +104,9 @@ covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
   raylib-free `MenuState`/`MenuInput` and is covered by core tests.
 - The CRT pass is a single internal-resolution post shader; keep 0.00 a clean pass and
   verify 0.00 vs 0.30 vs 1.00 differences when changing coefficients.
-- Blender exports are source assets under `level_assets/blender/`; generated scene
-  meshes in `assets/` remain cooked output and must not be hand-edited.
+- Blender/procedural source assets live under `level_assets/blender/`; regenerate the
+  PSX kit with `tools/gen_asset_library.py`. Generated meshes in `assets/` remain cooked
+  output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).
 
 ## Current systems (M6)
@@ -121,6 +122,7 @@ cmake --preset core-only && cmake --build --preset core-only && ctest --preset c
 cmake --build --preset linux-debug --target cook
 python3 tools/check_assets.py --self-test
 python3 tools/check_views.py --self-test
+python3 tools/gen_asset_library.py --self-test
 python3 tools/check_blender_assets.py --project-root .
 python3 tools/check_blender_assets.py --self-test
 ```

@@ -130,6 +130,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Cook assets
         run: |
+          python3 tools/gen_asset_library.py
           python3 tools/check_blender_assets.py --project-root .
           python3 tools/check_blender_assets.py --self-test
           python3 tools/gen_textures.py --out assets/textures

@@ -1,1 +1,2 @@
 path,origin,licence,ai_generated,tool
+level_assets/blender/asset_library.spec.json,procedural low-poly geometry specification,CC0-1.0,true,tools/gen_asset_library.py

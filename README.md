@@ -294,6 +294,32 @@ The standard-library-only checker and CMake cook target validate source referenc
 all platforms. The Blender executable is needed only to regenerate or edit `.blend` and
 `.sbmesh.json` source assets.
 
+## Procedural low-poly asset library
+
+The library is generated from `level_assets/blender/asset_library.spec.json` by
+`tools/gen_asset_library.py` (Python standard library only). It emits the existing
+Y-up SBMESH interchange; the normal cooker merges these objects into runtime CMesh
+chunks. There is no Blender requirement at runtime.
+
+The first pack includes facility equipment (utility and electrical cabinets, vents,
+fans, valves, pipes, barrels, buckets, crates, toolboxes and extinguishers); medical
+equipment (privacy screens, oxygen cylinders, sinks, first-aid cases, wheelchairs and
+stretchers); furniture and supplies (chairs, desks, cabinets, shelves, clocks, radios
+and pallets); modular building/outdoor pieces (window and door frames, ducts, shelters,
+barriers, fences, barricades, benches and street lamps); vegetation (potted plants,
+dead tree, conifer, broadleaf tree, fern, shrub and stump); and three faceless mannequin
+poses for static set dressing.
+
+The mannequins are static meshes, not rigged/animated actors and not replacements for
+the live enemy. Trees and building modules are generic assets for future spaces; the
+current relay remains an indoor level. Six new props are placed in the relay as a
+representative usage pass. The pack uses a shared muted palette, low-sided primitives,
+flat-shaded facets and metre-scale proportions.
+
+Regenerate manually with `python3 tools/gen_asset_library.py`. Edit the JSON spec,
+not the generated `asset_library.sbmesh.json` file. The generated interchange is
+recreated during CMake configure/cook and is ignored by Git.
+
 ## M5 CRT post-processing
 
 The post pass now offers an adjustable CRT treatment at internal resolution. The

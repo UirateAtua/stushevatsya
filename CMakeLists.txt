@@ -64,8 +64,19 @@ target_link_libraries(game_core PUBLIC sb_flags PRIVATE cjson)
 # `cmake --build ... --target cook` regenerates textures and cooked maps.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_asset_library.py"
+                --spec "${CMAKE_SOURCE_DIR}/level_assets/blender/asset_library.spec.json"
+                --output "${CMAKE_SOURCE_DIR}/level_assets/blender/asset_library.sbmesh.json"
+        RESULT_VARIABLE SB_ASSET_LIBRARY_RESULT)
+    if(NOT SB_ASSET_LIBRARY_RESULT EQUAL 0)
+        message(FATAL_ERROR "Could not generate procedural SBMESH asset library")
+    endif()
     file(GLOB SB_LEVEL_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/levels_src/*.json")
     set(SB_COOK_COMMANDS
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_asset_library.py"
+                --spec "${CMAKE_SOURCE_DIR}/level_assets/blender/asset_library.spec.json"
+                --output "${CMAKE_SOURCE_DIR}/level_assets/blender/asset_library.sbmesh.json"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_blender_assets.py"
                 --project-root "${CMAKE_SOURCE_DIR}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_textures.py"
@@ -121,6 +132,10 @@ if(Python3_Interpreter_FOUND)
                 --project-root "${CMAKE_SOURCE_DIR}")
     add_test(NAME blender_source_self_test
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_blender_assets.py"
+                --self-test)
+    add_test(NAME asset_library_self_test
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_asset_library.py"
+                --spec "${CMAKE_SOURCE_DIR}/level_assets/blender/asset_library.spec.json"
                 --self-test)
     add_test(NAME cooker_safety_self_test
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cook_level.py" --self-test)

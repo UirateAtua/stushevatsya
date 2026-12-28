@@ -452,3 +452,15 @@ shape stays at version 4; validation rejects an active or charged flashlight wit
 collected pickup. The level map signature changes with the new pickup, so saves from the
 previous relay topology are rejected normally. The smoke route seeds the pickup as a
 precondition for its focused flashlight-toggle phase; the unit test covers real collection.
+
+
+## Procedural PSX asset library (2026-12-28)
+
+Added a deterministic, standard-library-only geometry generator whose JSON primitive
+spec is the source of truth. It emits the existing SBMESH v1 interchange in Y-up metres;
+the native runtime still consumes only cooked CMesh. Shared proportions, flat facets,
+existing muted materials and a new tileable wilted-foliage texture keep the props, plants
+and trees visually related. The three faceless mannequin poses are static set-dressing
+meshes, not animated actors. Exterior trees and modular building pieces are available
+for future spaces; the current relay remains indoors. Six facility props are placed in
+the relay as a representative usage pass.

@@ -4,7 +4,7 @@
   "title": "SIGNAL BELOW",
   "grid": 0.5,
   "ceiling_height": 2.5,
-  "chunk_size": 4.0,
+  "chunk_size": 4,
   "ambient": [
     0.055,
     0.065,
@@ -12,47 +12,47 @@
   ],
   "spawn": {
     "pos": [
-      7.0,
-      0.0,
+      7,
+      0,
       3.5
     ],
-    "yaw_degrees": 0.0
+    "yaw_degrees": 0
   },
   "enemy": {
     "spawn": {
       "pos": [
         1.5,
-        0.0,
-        9.0
+        0,
+        9
       ],
-      "yaw_degrees": 90.0
+      "yaw_degrees": 90
     },
     "patrol": [
       {
         "pos": [
-          5.0,
-          9.0
+          5,
+          9
         ],
-        "wait": 1.0
+        "wait": 1
       },
       {
         "pos": [
-          10.0,
-          9.0
+          10,
+          9
         ],
         "wait": 0.8
       },
       {
         "pos": [
           16.5,
-          9.0
+          9
         ],
         "wait": 1.2
       },
       {
         "pos": [
-          10.0,
-          9.0
+          10,
+          9
         ],
         "wait": 0.8
       }
@@ -64,7 +64,7 @@
       0.042,
       0.04
     ],
-    "start": 2.0,
+    "start": 2,
     "end": 13.5
   },
   "rooms": [
@@ -95,9 +95,9 @@
     {
       "id": "intake",
       "rect": [
-        4.0,
+        4,
         0.5,
-        11.0,
+        11,
         6.5
       ],
       "floor": "stained_concrete",
@@ -119,10 +119,10 @@
     {
       "id": "storage",
       "rect": [
-        3.0,
-        11.0,
-        9.0,
-        19.0
+        3,
+        11,
+        9,
+        19
       ],
       "floor": "stained_concrete",
       "wall": "painted_metal",
@@ -137,38 +137,38 @@
         2.5
       ],
       "max": [
-        4.0,
+        4,
         3.5
       ],
-      "height": 2.0,
+      "height": 2,
       "reveal": "painted_metal",
       "floor": "grime"
     },
     {
       "id": "treatment_doorway",
       "min": [
-        11.0,
+        11,
         2.5
       ],
       "max": [
         11.5,
         3.5
       ],
-      "height": 2.0,
+      "height": 2,
       "reveal": "painted_metal",
       "floor": "grime"
     },
     {
       "id": "storage_doorway",
       "min": [
-        5.0,
+        5,
         10.5
       ],
       "max": [
-        6.0,
-        11.0
+        6,
+        11
       ],
-      "height": 2.0,
+      "height": 2,
       "reveal": "rust",
       "floor": "stained_concrete"
     }
@@ -178,18 +178,18 @@
       "id": "intake_door",
       "closed_pos": [
         3.75,
-        0.0,
-        3.0
+        0,
+        3
       ],
       "open_pos": [
         3.75,
-        0.0,
-        4.0
+        0,
+        4
       ],
       "size": [
         0.1,
-        2.0,
-        1.0
+        2,
+        1
       ],
       "material": "painted_metal",
       "speed": 1.2
@@ -198,18 +198,18 @@
       "id": "treatment_door",
       "closed_pos": [
         11.25,
-        0.0,
-        3.0
+        0,
+        3
       ],
       "open_pos": [
         11.25,
-        0.0,
-        4.0
+        0,
+        4
       ],
       "size": [
         0.1,
-        2.0,
-        1.0
+        2,
+        1
       ],
       "material": "painted_metal",
       "speed": 1.2
@@ -218,17 +218,17 @@
       "id": "storage_door",
       "closed_pos": [
         5.5,
-        0.0,
+        0,
         10.75
       ],
       "open_pos": [
         6.5,
-        0.0,
+        0,
         10.75
       ],
       "size": [
-        1.0,
-        2.0,
+        1,
+        2,
         0.1
       ],
       "material": "rust",
@@ -265,7 +265,11 @@
       "label": "BATTERY",
       "shape": "battery",
       "kind": "battery",
-      "pos": [10.4, 0.04, 5.2],
+      "pos": [
+        10.4,
+        0.04,
+        5.2
+      ],
       "material": "rust"
     },
     {
@@ -273,7 +277,11 @@
       "label": "BATTERY",
       "shape": "battery",
       "kind": "battery",
-      "pos": [4.0, 0.04, 17.5],
+      "pos": [
+        4,
+        0.04,
+        17.5
+      ],
       "material": "rust"
     },
     {
@@ -281,7 +289,11 @@
       "label": "BOTTLE",
       "shape": "bottle",
       "kind": "throwable",
-      "pos": [2.0, 0.02, 6.5],
+      "pos": [
+        2,
+        0.02,
+        6.5
+      ],
       "material": "rust"
     },
     {
@@ -289,7 +301,11 @@
       "label": "BOTTLE",
       "shape": "bottle",
       "kind": "throwable",
-      "pos": [14.4, 0.02, 5.6],
+      "pos": [
+        14.4,
+        0.02,
+        5.6
+      ],
       "material": "rust"
     }
   ],
@@ -297,14 +313,14 @@
     {
       "id": "intake_table_top",
       "min": [
-        8.0,
+        8,
         0.85,
         4.5
       ],
       "max": [
-        10.0,
-        1.0,
-        5.0
+        10,
+        1,
+        5
       ],
       "material": "dark_wood",
       "collide": true
@@ -312,8 +328,8 @@
     {
       "id": "intake_table_leg_a",
       "min": [
-        8.0,
-        0.0,
+        8,
+        0,
         4.5
       ],
       "max": [
@@ -328,11 +344,11 @@
       "id": "intake_table_leg_b",
       "min": [
         9.8,
-        0.0,
+        0,
         4.5
       ],
       "max": [
-        10.0,
+        10,
         0.85,
         4.7
       ],
@@ -342,14 +358,14 @@
     {
       "id": "intake_table_leg_c",
       "min": [
-        8.0,
-        0.0,
+        8,
+        0,
         4.8
       ],
       "max": [
         8.2,
         0.85,
-        5.0
+        5
       ],
       "material": "dark_wood",
       "collide": false
@@ -358,13 +374,13 @@
       "id": "intake_table_leg_d",
       "min": [
         9.8,
-        0.0,
+        0,
         4.8
       ],
       "max": [
-        10.0,
+        10,
         0.85,
-        5.0
+        5
       ],
       "material": "dark_wood",
       "collide": false
@@ -372,14 +388,14 @@
     {
       "id": "intake_bench",
       "min": [
-        8.0,
-        0.0,
+        8,
+        0,
         5.5
       ],
       "max": [
-        10.0,
+        10,
         0.5,
-        6.0
+        6
       ],
       "material": "dark_wood",
       "collide": true
@@ -387,9 +403,9 @@
     {
       "id": "intake_cabinet_south",
       "min": [
-        4.0,
-        0.0,
-        5.0
+        4,
+        0,
+        5
       ],
       "max": [
         5.5,
@@ -403,12 +419,12 @@
       "id": "intake_lockers_a",
       "min": [
         10.5,
-        0.0,
+        0,
         0.5
       ],
       "max": [
-        11.0,
-        2.0,
+        11,
+        2,
         1.5
       ],
       "material": "painted_metal",
@@ -418,12 +434,12 @@
       "id": "intake_lockers_b",
       "min": [
         10.5,
-        0.0,
+        0,
         1.5
       ],
       "max": [
-        11.0,
-        2.0,
+        11,
+        2,
         2.5
       ],
       "material": "painted_metal",
@@ -433,13 +449,13 @@
       "id": "intake_cabinet_north",
       "min": [
         8.5,
-        0.0,
+        0,
         0.5
       ],
       "max": [
-        10.0,
-        2.0,
-        1.0
+        10,
+        2,
+        1
       ],
       "material": "painted_metal",
       "collide": true
@@ -447,13 +463,13 @@
     {
       "id": "intake_shelf_west",
       "min": [
-        4.0,
-        0.0,
-        1.0
+        4,
+        0,
+        1
       ],
       "max": [
         4.5,
-        2.0,
+        2,
         2.5
       ],
       "material": "dark_wood",
@@ -462,9 +478,9 @@
     {
       "id": "intake_column_sw",
       "min": [
-        4.0,
-        0.0,
-        6.0
+        4,
+        0,
+        6
       ],
       "max": [
         4.5,
@@ -478,11 +494,11 @@
       "id": "intake_column_se",
       "min": [
         10.5,
-        0.0,
-        6.0
+        0,
+        6
       ],
       "max": [
-        11.0,
+        11,
         2.5,
         6.5
       ],
@@ -492,8 +508,8 @@
     {
       "id": "intake_trim_north",
       "min": [
-        4.0,
-        0.0,
+        4,
+        0,
         0.5
       ],
       "max": [
@@ -508,7 +524,7 @@
       "id": "intake_trim_south",
       "min": [
         5.5,
-        0.0,
+        0,
         6.44
       ],
       "max": [
@@ -522,12 +538,12 @@
     {
       "id": "intake_pipe_a",
       "min": [
-        4.0,
+        4,
         2.25,
-        2.0
+        2
       ],
       "max": [
-        11.0,
+        11,
         2.45,
         2.15
       ],
@@ -537,12 +553,12 @@
     {
       "id": "intake_pipe_b",
       "min": [
-        4.0,
+        4,
         2.25,
         5.7
       ],
       "max": [
-        11.0,
+        11,
         2.45,
         5.85
       ],
@@ -552,12 +568,12 @@
     {
       "id": "intake_vent",
       "min": [
-        9.0,
+        9,
         2.2,
         0.5
       ],
       "max": [
-        10.0,
+        10,
         2.5,
         0.56
       ],
@@ -582,12 +598,12 @@
     {
       "id": "lamp_intake_green",
       "min": [
-        9.0,
+        9,
         2.3,
         4.2
       ],
       "max": [
-        10.0,
+        10,
         2.5,
         4.8
       ],
@@ -597,8 +613,8 @@
     {
       "id": "intake_door_trim_a",
       "min": [
-        4.0,
-        0.0,
+        4,
+        0,
         2.44
       ],
       "max": [
@@ -612,8 +628,8 @@
     {
       "id": "intake_door_trim_b",
       "min": [
-        4.0,
-        0.0,
+        4,
+        0,
         3.5
       ],
       "max": [
@@ -627,8 +643,8 @@
     {
       "id": "intake_door_trim_top",
       "min": [
-        4.0,
-        2.0,
+        4,
+        2,
         2.44
       ],
       "max": [
@@ -643,7 +659,7 @@
       "id": "bed_treatment_1_frame",
       "min": [
         12.5,
-        0.0,
+        0,
         0.5
       ],
       "max": [
@@ -673,7 +689,7 @@
       "id": "bed_treatment_2_frame",
       "min": [
         15.5,
-        0.0,
+        0,
         0.5
       ],
       "max": [
@@ -708,8 +724,8 @@
       ],
       "max": [
         15.5,
-        1.0,
-        5.0
+        1,
+        5
       ],
       "material": "dark_wood",
       "collide": true
@@ -718,7 +734,7 @@
       "id": "treatment_table_leg_a",
       "min": [
         13.5,
-        0.0,
+        0,
         4.5
       ],
       "max": [
@@ -733,7 +749,7 @@
       "id": "treatment_table_leg_b",
       "min": [
         15.3,
-        0.0,
+        0,
         4.5
       ],
       "max": [
@@ -748,13 +764,13 @@
       "id": "treatment_table_leg_c",
       "min": [
         13.5,
-        0.0,
+        0,
         4.8
       ],
       "max": [
         13.7,
         0.85,
-        5.0
+        5
       ],
       "material": "dark_wood",
       "collide": false
@@ -763,13 +779,13 @@
       "id": "treatment_table_leg_d",
       "min": [
         15.3,
-        0.0,
+        0,
         4.8
       ],
       "max": [
         15.5,
         0.85,
-        5.0
+        5
       ],
       "material": "dark_wood",
       "collide": false
@@ -777,13 +793,13 @@
     {
       "id": "treatment_shelf_east",
       "min": [
-        17.0,
-        0.0,
+        17,
+        0,
         2.5
       ],
       "max": [
         17.5,
-        2.0,
+        2,
         4.5
       ],
       "material": "dark_wood",
@@ -793,13 +809,13 @@
       "id": "treatment_cabinet_south",
       "min": [
         11.5,
-        0.0,
+        0,
         5.5
       ],
       "max": [
-        13.0,
+        13,
         1.5,
-        6.0
+        6
       ],
       "material": "painted_metal",
       "collide": true
@@ -808,12 +824,12 @@
       "id": "treatment_lockers_south",
       "min": [
         15.5,
-        0.0,
-        6.0
+        0,
+        6
       ],
       "max": [
-        17.0,
-        2.0,
+        17,
+        2,
         6.5
       ],
       "material": "painted_metal",
@@ -822,9 +838,9 @@
     {
       "id": "treatment_column",
       "min": [
-        13.0,
-        0.0,
-        6.0
+        13,
+        0,
+        6
       ],
       "max": [
         13.5,
@@ -852,12 +868,12 @@
     {
       "id": "treatment_vent",
       "min": [
-        12.0,
+        12,
         2.2,
         6.44
       ],
       "max": [
-        13.0,
+        13,
         2.5,
         6.5
       ],
@@ -868,7 +884,7 @@
       "id": "treatment_trim_north",
       "min": [
         11.5,
-        0.0,
+        0,
         0.5
       ],
       "max": [
@@ -882,12 +898,12 @@
     {
       "id": "lamp_treatment_blue",
       "min": [
-        14.0,
+        14,
         2.3,
-        3.0
+        3
       ],
       "max": [
-        15.0,
+        15,
         2.5,
         3.6
       ],
@@ -897,12 +913,12 @@
     {
       "id": "lamp_treatment_warm",
       "min": [
-        13.0,
+        13,
         2.3,
         0.5
       ],
       "max": [
-        14.0,
+        14,
         2.5,
         1.1
       ],
@@ -927,13 +943,13 @@
     {
       "id": "storage_shelf_west_a",
       "min": [
-        3.0,
-        0.0,
-        12.0
+        3,
+        0,
+        12
       ],
       "max": [
         3.5,
-        2.0,
+        2,
         13.5
       ],
       "material": "dark_wood",
@@ -942,13 +958,13 @@
     {
       "id": "storage_shelf_west_b",
       "min": [
-        3.0,
-        0.0,
+        3,
+        0,
         13.7
       ],
       "max": [
         3.5,
-        2.0,
+        2,
         15.2
       ],
       "material": "dark_wood",
@@ -957,13 +973,13 @@
     {
       "id": "storage_shelf_west_c",
       "min": [
-        3.0,
-        0.0,
+        3,
+        0,
         15.4
       ],
       "max": [
         3.5,
-        2.0,
+        2,
         16.9
       ],
       "material": "dark_wood",
@@ -973,13 +989,13 @@
       "id": "storage_shelf_east_a",
       "min": [
         8.5,
-        0.0,
+        0,
         12.5
       ],
       "max": [
-        9.0,
-        2.0,
-        14.0
+        9,
+        2,
+        14
       ],
       "material": "dark_wood",
       "collide": true
@@ -988,12 +1004,12 @@
       "id": "storage_shelf_east_b",
       "min": [
         8.5,
-        0.0,
+        0,
         14.2
       ],
       "max": [
-        9.0,
-        2.0,
+        9,
+        2,
         15.7
       ],
       "material": "dark_wood",
@@ -1003,12 +1019,12 @@
       "id": "storage_shelf_east_c",
       "min": [
         8.5,
-        0.0,
+        0,
         15.9
       ],
       "max": [
-        9.0,
-        2.0,
+        9,
+        2,
         17.4
       ],
       "material": "dark_wood",
@@ -1017,14 +1033,14 @@
     {
       "id": "storage_lockers_south",
       "min": [
-        5.0,
-        0.0,
+        5,
+        0,
         18.5
       ],
       "max": [
-        8.0,
-        2.0,
-        19.0
+        8,
+        2,
+        19
       ],
       "material": "painted_metal",
       "collide": true
@@ -1032,13 +1048,13 @@
     {
       "id": "storage_table_top",
       "min": [
-        5.0,
+        5,
         0.85,
-        14.0
+        14
       ],
       "max": [
-        7.0,
-        1.0,
+        7,
+        1,
         14.5
       ],
       "material": "dark_wood",
@@ -1047,9 +1063,9 @@
     {
       "id": "storage_table_leg_a",
       "min": [
-        5.0,
-        0.0,
-        14.0
+        5,
+        0,
+        14
       ],
       "max": [
         5.2,
@@ -1063,11 +1079,11 @@
       "id": "storage_table_leg_b",
       "min": [
         6.8,
-        0.0,
-        14.0
+        0,
+        14
       ],
       "max": [
-        7.0,
+        7,
         0.85,
         14.2
       ],
@@ -1077,8 +1093,8 @@
     {
       "id": "storage_table_leg_c",
       "min": [
-        5.0,
-        0.0,
+        5,
+        0,
         14.3
       ],
       "max": [
@@ -1093,11 +1109,11 @@
       "id": "storage_table_leg_d",
       "min": [
         6.8,
-        0.0,
+        0,
         14.3
       ],
       "max": [
-        7.0,
+        7,
         0.85,
         14.5
       ],
@@ -1107,9 +1123,9 @@
     {
       "id": "storage_crate_a",
       "min": [
-        7.0,
-        0.0,
-        16.0
+        7,
+        0,
+        16
       ],
       "max": [
         7.5,
@@ -1122,14 +1138,14 @@
     {
       "id": "storage_column",
       "min": [
-        6.0,
-        0.0,
+        6,
+        0,
         12.5
       ],
       "max": [
         6.5,
         2.5,
-        13.0
+        13
       ],
       "material": "stained_concrete",
       "collide": true
@@ -1137,12 +1153,12 @@
     {
       "id": "storage_pipe_a",
       "min": [
-        3.0,
+        3,
         2.25,
         11.5
       ],
       "max": [
-        9.0,
+        9,
         2.45,
         11.65
       ],
@@ -1152,14 +1168,14 @@
     {
       "id": "storage_pipe_b",
       "min": [
-        7.0,
+        7,
         2.25,
-        11.0
+        11
       ],
       "max": [
         7.15,
         2.45,
-        19.0
+        19
       ],
       "material": "rust",
       "collide": false
@@ -1167,14 +1183,14 @@
     {
       "id": "storage_vent",
       "min": [
-        3.0,
+        3,
         2.2,
-        15.0
+        15
       ],
       "max": [
         3.06,
         2.5,
-        16.0
+        16
       ],
       "material": "rust",
       "collide": false
@@ -1182,12 +1198,12 @@
     {
       "id": "storage_trim_north",
       "min": [
-        3.0,
-        0.0,
-        11.0
+        3,
+        0,
+        11
       ],
       "max": [
-        5.0,
+        5,
         0.12,
         11.06
       ],
@@ -1212,9 +1228,9 @@
     {
       "id": "lamp_storage_blue",
       "min": [
-        3.0,
-        2.0,
-        17.0
+        3,
+        2,
+        17
       ],
       "max": [
         3.06,
@@ -1228,13 +1244,13 @@
       "id": "hall_column_a",
       "min": [
         0.5,
-        0.0,
+        0,
         1.5
       ],
       "max": [
-        1.0,
+        1,
         2.5,
-        2.0
+        2
       ],
       "material": "stained_concrete",
       "collide": true
@@ -1243,11 +1259,11 @@
       "id": "hall_column_b",
       "min": [
         0.5,
-        0.0,
-        5.0
+        0,
+        5
       ],
       "max": [
-        1.0,
+        1,
         2.5,
         5.5
       ],
@@ -1257,14 +1273,14 @@
     {
       "id": "hall_column_c",
       "min": [
-        4.0,
-        0.0,
+        4,
+        0,
         7.5
       ],
       "max": [
         4.5,
         2.5,
-        8.0
+        8
       ],
       "material": "stained_concrete",
       "collide": true
@@ -1272,9 +1288,9 @@
     {
       "id": "hall_column_d",
       "min": [
-        9.0,
-        0.0,
-        10.0
+        9,
+        0,
+        10
       ],
       "max": [
         9.5,
@@ -1287,14 +1303,14 @@
     {
       "id": "hall_column_e",
       "min": [
-        14.0,
-        0.0,
+        14,
+        0,
         7.5
       ],
       "max": [
         14.5,
         2.5,
-        8.0
+        8
       ],
       "material": "stained_concrete",
       "collide": true
@@ -1303,11 +1319,11 @@
       "id": "hall_column_f",
       "min": [
         18.5,
-        0.0,
-        10.0
+        0,
+        10
       ],
       "max": [
-        19.0,
+        19,
         2.5,
         10.5
       ],
@@ -1362,12 +1378,12 @@
     {
       "id": "hall_vent_a",
       "min": [
-        6.0,
+        6,
         2.2,
         7.5
       ],
       "max": [
-        7.0,
+        7,
         2.5,
         7.56
       ],
@@ -1377,12 +1393,12 @@
     {
       "id": "hall_vent_b",
       "min": [
-        11.0,
+        11,
         2.2,
         10.44
       ],
       "max": [
-        12.0,
+        12,
         2.5,
         10.5
       ],
@@ -1393,7 +1409,7 @@
       "id": "hall_trim_north",
       "min": [
         3.5,
-        0.0,
+        0,
         7.5
       ],
       "max": [
@@ -1408,7 +1424,7 @@
       "id": "hall_trim_south",
       "min": [
         0.5,
-        0.0,
+        0,
         10.44
       ],
       "max": [
@@ -1423,7 +1439,7 @@
       "id": "hall_trim_west",
       "min": [
         0.5,
-        0.0,
+        0,
         0.5
       ],
       "max": [
@@ -1439,7 +1455,7 @@
       "min": [
         1.5,
         2.3,
-        2.0
+        2
       ],
       "max": [
         2.5,
@@ -1469,7 +1485,7 @@
       "min": [
         13.5,
         2.3,
-        9.0
+        9
       ],
       "max": [
         14.5,
@@ -1482,12 +1498,12 @@
     {
       "id": "lamp_hall_warm_east",
       "min": [
-        17.0,
+        17,
         2.3,
-        9.0
+        9
       ],
       "max": [
-        18.0,
+        18,
         2.5,
         9.6
       ],
@@ -1677,7 +1693,7 @@
     {
       "id": "hall_floor_safety_line_a",
       "min": [
-        5.0,
+        5,
         0.015,
         7.82
       ],
@@ -1697,7 +1713,7 @@
         10.05
       ],
       "max": [
-        15.0,
+        15,
         0.025,
         10.13
       ],
@@ -1724,17 +1740,17 @@
     {
       "id": "intake_warm",
       "pos": [
-        6.0,
+        6,
         2.15,
         2.5
       ],
       "color": [
-        1.0,
+        1,
         0.68,
         0.38
       ],
-      "radius": 8.0,
-      "intensity": 3.0
+      "radius": 8,
+      "intensity": 3
     },
     {
       "id": "intake_green",
@@ -1761,9 +1777,9 @@
       "color": [
         0.28,
         0.5,
-        1.0
+        1
       ],
-      "radius": 8.0,
+      "radius": 8,
       "intensity": 2.9
     },
     {
@@ -1774,7 +1790,7 @@
         0.9
       ],
       "color": [
-        1.0,
+        1,
         0.62,
         0.32
       ],
@@ -1784,7 +1800,7 @@
     {
       "id": "treatment_green",
       "pos": [
-        16.0,
+        16,
         2.15,
         5.1
       ],
@@ -1799,9 +1815,9 @@
     {
       "id": "storage_green",
       "pos": [
-        6.0,
+        6,
         2.15,
-        14.0
+        14
       ],
       "color": [
         0.42,
@@ -1815,26 +1831,26 @@
       "id": "storage_blue",
       "pos": [
         3.6,
-        2.0,
+        2,
         17.25
       ],
       "color": [
         0.25,
         0.48,
-        1.0
+        1
       ],
-      "radius": 6.0,
+      "radius": 6,
       "intensity": 2.2
     },
     {
       "id": "hall_warm",
       "pos": [
-        2.0,
+        2,
         2.15,
-        2.0
+        2
       ],
       "color": [
-        1.0,
+        1,
         0.66,
         0.36
       ],
@@ -1846,7 +1862,7 @@
       "pos": [
         6.5,
         2.15,
-        9.0
+        9
       ],
       "color": [
         0.44,
@@ -1854,19 +1870,19 @@
         0.36
       ],
       "radius": 7.5,
-      "intensity": 2.0
+      "intensity": 2
     },
     {
       "id": "hall_blue",
       "pos": [
         13.5,
         2.15,
-        9.0
+        9
       ],
       "color": [
         0.26,
         0.48,
-        1.0
+        1
       ],
       "radius": 7.5,
       "intensity": 2.5
@@ -1876,10 +1892,10 @@
       "pos": [
         17.5,
         2.15,
-        9.0
+        9
       ],
       "color": [
-        1.0,
+        1,
         0.7,
         0.42
       ],
@@ -1895,8 +1911,8 @@
         1.6,
         3.1
       ],
-      "yaw": -90.0,
-      "pitch": -4.0,
+      "yaw": -90,
+      "pitch": -4,
       "flashlight": true,
       "ui": "none"
     },
@@ -1907,20 +1923,20 @@
         1.6,
         3.1
       ],
-      "yaw": -90.0,
-      "pitch": -4.0,
+      "yaw": -90,
+      "pitch": -4,
       "flashlight": false,
       "ui": "none"
     },
     {
       "name": "mixed_light",
       "pos": [
-        4.0,
+        4,
         1.6,
-        9.0
+        9
       ],
-      "yaw": 90.0,
-      "pitch": -3.0,
+      "yaw": 90,
+      "pitch": -3,
       "flashlight": false,
       "ui": "none"
     },
@@ -1931,8 +1947,8 @@
         1.45,
         1.2
       ],
-      "yaw": -35.0,
-      "pitch": -18.0,
+      "yaw": -35,
+      "pitch": -18,
       "flashlight": true,
       "ui": "none"
     },
@@ -1943,8 +1959,8 @@
         1.6,
         5.6
       ],
-      "yaw": -165.0,
-      "pitch": -3.0,
+      "yaw": -165,
+      "pitch": -3,
       "flashlight": false,
       "ui": "none"
     },
@@ -1955,32 +1971,32 @@
         1.6,
         3.1
       ],
-      "yaw": 95.0,
-      "pitch": -4.0,
+      "yaw": 95,
+      "pitch": -4,
       "flashlight": false,
       "ui": "none"
     },
     {
       "name": "storage",
       "pos": [
-        6.0,
+        6,
         1.6,
         11.8
       ],
-      "yaw": 175.0,
-      "pitch": -3.0,
+      "yaw": 175,
+      "pitch": -3,
       "flashlight": true,
       "ui": "none"
     },
     {
       "name": "hall",
       "pos": [
-        2.0,
+        2,
         1.6,
-        9.0
+        9
       ],
-      "yaw": 90.0,
-      "pitch": -2.0,
+      "yaw": 90,
+      "pitch": -2,
       "flashlight": false,
       "ui": "none"
     },
@@ -1991,20 +2007,20 @@
         1.6,
         4.9
       ],
-      "yaw": -135.0,
-      "pitch": -3.0,
+      "yaw": -135,
+      "pitch": -3,
       "flashlight": false,
       "ui": "menu"
     },
     {
       "name": "overlay",
       "pos": [
-        6.0,
+        6,
         1.6,
-        9.0
+        9
       ],
-      "yaw": 90.0,
-      "pitch": -2.0,
+      "yaw": 90,
+      "pitch": -2,
       "flashlight": true,
       "ui": "overlay"
     },
@@ -2013,10 +2029,10 @@
       "pos": [
         8.5,
         1.6,
-        4.0
+        4
       ],
-      "yaw": 180.0,
-      "pitch": -5.0,
+      "yaw": 180,
+      "pitch": -5,
       "flashlight": false,
       "ui": "failed"
     }
@@ -2031,12 +2047,12 @@
       "required_item": "storage_key",
       "trigger_min": [
         7.6,
-        0.0,
+        0,
         16.2
       ],
       "trigger_max": [
         8.25,
-        2.0,
+        2,
         17.1
       ],
       "source_pos": [
@@ -2044,11 +2060,11 @@
         1.25,
         12.2
       ],
-      "noise_radius": 24.0,
+      "noise_radius": 24,
       "volume": 0.92,
       "sound": "scare_stinger",
       "duration_ticks": 60,
-      "flicker_strength": 1.0
+      "flicker_strength": 1
     },
     {
       "id": "storage_locker_latch",
@@ -2056,12 +2072,12 @@
       "after_scare": "storage_pipe_crash",
       "trigger_min": [
         4.1,
-        0.0,
-        18.0
+        0,
+        18
       ],
       "trigger_max": [
         4.85,
-        2.0,
+        2,
         18.75
       ],
       "source_pos": [
@@ -2069,7 +2085,7 @@
         1.45,
         18.35
       ],
-      "noise_radius": 18.0,
+      "noise_radius": 18,
       "volume": 0.78,
       "sound": "scare_metal_rattle",
       "duration_ticks": 72,
@@ -2081,12 +2097,12 @@
       "after_scare": "storage_locker_latch",
       "trigger_min": [
         14.85,
-        0.0,
+        0,
         3.45
       ],
       "trigger_max": [
         15.65,
-        2.0,
+        2,
         4.25
       ],
       "source_pos": [
@@ -2094,7 +2110,7 @@
         1.45,
         5.25
       ],
-      "noise_radius": 21.0,
+      "noise_radius": 21,
       "volume": 0.84,
       "sound": "scare_monitor_pop",
       "duration_ticks": 84,
@@ -2108,7 +2124,7 @@
       "object": "SB_medical_trolley",
       "origin": [
         15.05,
-        0.0,
+        0,
         2.55
       ],
       "yaw_degrees": 0,
@@ -2120,7 +2136,7 @@
       "object": "SB_iv_stand",
       "origin": [
         12.45,
-        0.0,
+        0,
         2.55
       ],
       "yaw_degrees": 0,
@@ -2134,6 +2150,78 @@
         14.5,
         1.28,
         4.75
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "storage_toolbox",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_toolbox",
+      "origin": [
+        5.65,
+        1,
+        14.25
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "storage_bucket",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_bucket",
+      "origin": [
+        4.1,
+        0,
+        12
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "treatment_floor_fan",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_floor_fan",
+      "origin": [
+        16.4,
+        0,
+        3
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "treatment_medical_screen",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_medical_screen",
+      "origin": [
+        13.65,
+        0,
+        2.4
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "treatment_mannequin",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_mannequin_standing",
+      "origin": [
+        16.35,
+        0,
+        4.65
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "hall_fire_extinguisher",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_fire_extinguisher",
+      "origin": [
+        18.75,
+        0,
+        8.6
       ],
       "yaw_degrees": 0,
       "collide": false

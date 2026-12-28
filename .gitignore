@@ -17,3 +17,6 @@ __pycache__/
 # Blender backup files
 *.blend1
 *.blend2
+
+# Generated procedural SBMESH source
+/level_assets/blender/asset_library.sbmesh.json

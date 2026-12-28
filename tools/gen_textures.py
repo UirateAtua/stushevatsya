@@ -339,6 +339,24 @@ def make_monitor_glass():
     return rows
 
 
+def make_wilted_foliage():
+    n = Noise(131)
+    fine = Noise(132)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            broad = n.fbm(x, y, (0.55, 0.30, 0.15), (4, 8, 16))
+            grain = fine.sample(x, y, 32) - 0.5
+            dry = max(0.0, broad - 0.66) * 34.0
+            shade = (broad - 0.5) * 24.0 + grain * 9.0
+            row.append((31.0 + shade + dry * 0.35,
+                        43.0 + shade - dry * 0.15,
+                        27.0 + shade * 0.72 - dry * 0.12))
+        rows.append(row)
+    return rows
+
+
 TEXTURES = {
     "stained_concrete": make_stained_concrete,
     "dirty_tile": make_dirty_tile,
@@ -352,6 +370,7 @@ TEXTURES = {
     "sterile_linen": make_sterile_linen,
     "rubber": make_rubber,
     "monitor_glass": make_monitor_glass,
+    "wilted_foliage": make_wilted_foliage,
 }
 
 

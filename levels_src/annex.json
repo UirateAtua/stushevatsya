@@ -44,7 +44,44 @@
   "openings": [],
   "doors": [],
   "props": [],
-  "mesh_props": [],
+  "mesh_props": [
+    {
+      "id": "annex_wall_intercom",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_wall_intercom",
+      "origin": [
+        3,
+        0.4,
+        6.18
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "annex_floor_drain",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_floor_drain",
+      "origin": [
+        3,
+        0.025,
+        3.6
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "annex_ceiling_light",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_ceiling_light",
+      "origin": [
+        3.2,
+        2.1,
+        0.72
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    }
+  ],
   "pickups": [],
   "hiding_spots": [],
   "scares": [],

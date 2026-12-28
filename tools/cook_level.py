@@ -1556,6 +1556,53 @@ def main():
     if not views_out:
         fail("level needs at least one view")
 
+    # ---- level exits ----
+    raw_exits = level.get("exits", [])
+    if not isinstance(raw_exits, list):
+        fail("exits must be an array")
+    exits_out = []
+    seen_exits = set()
+    for index, raw in enumerate(raw_exits):
+        if not isinstance(raw, dict):
+            fail(f"exits[{index}] must be an object")
+        exit_id = need_identifier(raw.get("id"), f"exits[{index}].id")
+        if exit_id in seen_exits:
+            fail(f"duplicate exit id: {exit_id}")
+        seen_exits.add(exit_id)
+        destination = need_identifier(raw.get("destination"), f"exits[{index}].destination")
+        if destination == name:
+            fail(f"exit {exit_id} cannot target its own map")
+        destination_path = os.path.join(os.path.dirname(os.path.abspath(args.level)), destination + ".json")
+        if not os.path.isfile(destination_path):
+            fail(f"exit {exit_id} destination source does not exist: {destination_path}")
+        exit_min = need_vec3(raw.get("min"), f"exits[{index}].min")
+        exit_max = need_vec3(raw.get("max"), f"exits[{index}].max")
+        if any(exit_min[axis] >= exit_max[axis] for axis in range(3)):
+            fail(f"exit {exit_id} must have positive bounds on every axis")
+        center = ((exit_min[0] + exit_max[0]) * 0.5,
+                  (exit_min[1] + exit_max[1]) * 0.5,
+                  (exit_min[2] + exit_max[2]) * 0.5)
+        if (math.floor(center[0] / GRID), math.floor(center[2] / GRID)) not in room_cells:
+            fail(f"exit {exit_id} must be located inside a room")
+        for collider in colliders:
+            if (exit_min[0] < collider["max"][0] and exit_max[0] > collider["min"][0] and
+                    exit_min[1] < collider["max"][1] and exit_max[1] > collider["min"][1] and
+                    exit_min[2] < collider["max"][2] and exit_max[2] > collider["min"][2]):
+                fail(f"exit {exit_id} overlaps collider {collider['id']}")
+        for door in door_meshes:
+            door_min = [door["closed_pos"][axis] + door["min"][axis] for axis in range(3)]
+            door_max = [door["closed_pos"][axis] + door["max"][axis] for axis in range(3)]
+            if (exit_min[0] < door_max[0] and exit_max[0] > door_min[0] and
+                    exit_min[1] < door_max[1] and exit_max[1] > door_min[1] and
+                    exit_min[2] < door_max[2] and exit_max[2] > door_min[2]):
+                fail(f"exit {exit_id} overlaps door {door['id']}")
+        exits_out.append({
+            "id": exit_id,
+            "destination": destination,
+            "min": [round_out(v) for v in exit_min],
+            "max": [round_out(v) for v in exit_max],
+        })
+
     # ---- UI strings (text lives in data, not code) ----
     strings_out = {}
     shared_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "ui_strings.json")
@@ -1682,6 +1729,7 @@ def main():
         "strings": strings_out,
         "triggers": triggers_out,
         "objectives": objectives_out,
+        "exits": exits_out,
         **({"enemy": enemy_out} if enemy_out is not None else {}),
     }
     staged_map_path = os.path.join(staging_map_dir, "map.json")

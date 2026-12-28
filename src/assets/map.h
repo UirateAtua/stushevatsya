@@ -133,6 +133,13 @@ struct MapObjective {
     std::string done_flag;
 };
 
+struct MapExit {
+    std::string id;
+    std::string destination;
+    float min[3] = {0.0f, 0.0f, 0.0f};
+    float max[3] = {0.0f, 0.0f, 0.0f};
+};
+
 struct RuntimeMap {
     std::string name;
     std::string title;  // may be empty; main falls back to name
@@ -151,6 +158,7 @@ struct RuntimeMap {
     std::vector<MapView> views;
     std::vector<MapTrigger> triggers;
     std::vector<MapObjective> objectives;
+    std::vector<MapExit> exits;
     std::vector<MapScare> scares;
     bool has_enemy = false;
     MapEnemy enemy;

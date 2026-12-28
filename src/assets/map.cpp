@@ -122,6 +122,14 @@ bool get_vec3(const JsonValue& object, const char* key, bool required, const flo
     return true;
 }
 
+bool safe_level_identifier(const std::string& value) {
+    if (value.empty() || value.size() > 64u) return false;
+    return std::all_of(value.begin(), value.end(), [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '_' || c == '-';
+    });
+}
+
 bool valid_asset_path(const std::string& path, const char* extension, std::string& error) {
     if (path.empty()) {
         error = "asset path is empty";
@@ -562,6 +570,25 @@ bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error) {
     return true;
 }
 
+bool parse_exit(const JsonValue& value, std::size_t index, MapExit& out, std::string& error) {
+    const std::string context = "exits[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_string(value, "id", true, "", out.id, context, error) ||
+        !get_string(value, "destination", true, "", out.destination, context, error) ||
+        !get_vec3(value, "min", true, zero, out.min, context, error) ||
+        !get_vec3(value, "max", true, zero, out.max, context, error) ||
+        !check_bounds(out.min, out.max, context, error)) return false;
+    if (!safe_level_identifier(out.id) || !safe_level_identifier(out.destination)) {
+        error = context + " id and destination must be safe level identifiers";
+        return false;
+    }
+    return true;
+}
+
 bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, std::string& error) {
     const std::string context = "triggers[" + std::to_string(index) + "]";
     if (!value.is_object()) {
@@ -848,8 +875,8 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
         return false;
     }
     if (!get_string(root, "name", true, "", out.name, "map", error)) return false;
-    if (out.name.empty()) {
-        error = "map.name must not be empty";
+    if (!safe_level_identifier(out.name)) {
+        error = "map.name must be a safe level identifier";
         return false;
     }
     if (!get_string(root, "title", false, "", out.title, "map", error)) return false;
@@ -961,6 +988,24 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             out.objectives.push_back(std::move(objective));
         }
     }
+    const JsonValue* exits = root.member("exits");
+    out.exits.clear();
+    if (exits != nullptr) {
+        if (!exits->is_array()) {
+            error = "map.exits must be an array";
+            return false;
+        }
+        for (std::size_t i = 0; i < exits->items.size(); ++i) {
+            MapExit exit;
+            if (!parse_exit(exits->items[i], i, exit, error)) return false;
+            if (exit.destination == out.name) {
+                error = "exit " + exit.id + " cannot target its own map";
+                return false;
+            }
+            out.exits.push_back(std::move(exit));
+        }
+    }
+
     const JsonValue* scares = root.member("scares");
     if (scares != nullptr) {
         if (!scares->is_array()) {
@@ -1080,6 +1125,47 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     for (const MapView& view : out.views) {
         if (!check_duplicate(view.name, seen, "view", error)) return false;
         seen.push_back(view.name);
+    }
+    seen.clear();
+    for (const MapExit& exit : out.exits) {
+        if (!check_duplicate(exit.id, seen, "exit", error)) return false;
+        seen.push_back(exit.id);
+        const float cx = (exit.min[0] + exit.max[0]) * 0.5f;
+        const float cz = (exit.min[2] + exit.max[2]) * 0.5f;
+        bool inside_chunks = false;
+        for (const MapChunk& chunk : out.chunks) {
+            if (cx >= chunk.bounds_min[0] && cx <= chunk.bounds_max[0] &&
+                cz >= chunk.bounds_min[2] && cz <= chunk.bounds_max[2]) {
+                inside_chunks = true;
+                break;
+            }
+        }
+        if (!inside_chunks) {
+            error = "exit " + exit.id + " is outside the cooked map bounds";
+            return false;
+        }
+        for (const MapCollider& collider : out.colliders) {
+            if (exit.min[0] < collider.max[0] && exit.max[0] > collider.min[0] &&
+                exit.min[1] < collider.max[1] && exit.max[1] > collider.min[1] &&
+                exit.min[2] < collider.max[2] && exit.max[2] > collider.min[2]) {
+                error = "exit " + exit.id + " overlaps collider " + collider.id;
+                return false;
+            }
+        }
+        for (const MapDoor& door : out.doors) {
+            const float lo[3] = {door.closed_pos[0] + door.box_min[0],
+                                 door.closed_pos[1] + door.box_min[1],
+                                 door.closed_pos[2] + door.box_min[2]};
+            const float hi[3] = {door.closed_pos[0] + door.box_max[0],
+                                 door.closed_pos[1] + door.box_max[1],
+                                 door.closed_pos[2] + door.box_max[2]};
+            if (exit.min[0] < hi[0] && exit.max[0] > lo[0] &&
+                exit.min[1] < hi[1] && exit.max[1] > lo[1] &&
+                exit.min[2] < hi[2] && exit.max[2] > lo[2]) {
+                error = "exit " + exit.id + " overlaps door " + door.id;
+                return false;
+            }
+        }
     }
     if (!check_progression(out, error)) return false;
     return true;

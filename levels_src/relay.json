@@ -238,11 +238,30 @@
   }
  ],
  "triggers": [
-  {"id": "storage_entry", "min": [3.0, 0.0, 11.5], "max": [9.0, 3.0, 13.0], "message_key": "msg_test_area"}
+  {
+   "id": "storage_entry",
+   "min": [
+    3,
+    0,
+    11.5
+   ],
+   "max": [
+    9,
+    3,
+    13
+   ],
+   "message_key": "msg_test_area"
+  }
  ],
  "objectives": [
-  {"text_key": "objective_key", "done_flag": "has_key"},
-  {"text_key": "objective_switch", "done_flag": "switch_used"}
+  {
+   "text_key": "objective_key",
+   "done_flag": "has_key"
+  },
+  {
+   "text_key": "objective_switch",
+   "done_flag": "switch_used"
+  }
  ],
  "pickups": [
   {
@@ -323,7 +342,7 @@
    "kind": "note",
    "pos": [
     8.6,
-    1.0,
+    1,
     4.72
    ],
    "material": "paper",
@@ -335,14 +354,25 @@
    "kind": "note",
    "pos": [
     6,
-    1.0,
+    1,
     14.24
    ],
    "material": "paper",
    "text": "SHIFT LOG - STORAGE. BOTTLES BREAK WHERE THEY LAND. THE SOUND CARRIES FAR."
   },
-  {"id": "test_switch", "label": "SWITCH", "shape": "lever", "kind": "switch", "sets_flag": "switch_used",
-   "pos": [13.2, 0.02, 2.8], "material": "rust"}
+  {
+   "id": "test_switch",
+   "label": "SWITCH",
+   "shape": "lever",
+   "kind": "switch",
+   "sets_flag": "switch_used",
+   "pos": [
+    13.2,
+    0.02,
+    2.8
+   ],
+   "material": "rust"
+  }
  ],
  "props": [
   {
@@ -2320,7 +2350,7 @@
    "pos": [
     9,
     0,
-    4.0
+    4
    ],
    "hide_pos": [
     9,
@@ -2338,7 +2368,7 @@
    "pos": [
     14.5,
     0,
-    4.0
+    4
    ],
    "hide_pos": [
     14.5,
@@ -2367,6 +2397,22 @@
    "eye_height": 0.5,
    "yaw_limit_degrees": 55,
    "pitch_limit_degrees": 25
+  }
+ ],
+ "exits": [
+  {
+   "id": "east_return",
+   "destination": "annex",
+   "min": [
+    17.5,
+    0,
+    8
+   ],
+   "max": [
+    19,
+    2,
+    10
+   ]
   }
  ]
 }

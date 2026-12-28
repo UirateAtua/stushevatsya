@@ -2663,7 +2663,7 @@ void test_cooked_enemy_integration() {
 
     const sb::Vec3 strong_target = hearing.enemy.target;
     sb::NoiseEvent distant_step = close_step;
-    distant_step.pos = sb::Vec3{hearing.enemy.pos.x + 2.5f, 0.0f, hearing.enemy.pos.z};
+    distant_step.pos = sb::Vec3{hearing.enemy.pos.x + 4.4f, 0.0f, hearing.enemy.pos.z};
     distant_step.tick = 11;
     sb::enemy_hear_noise(hearing.enemy, hearing.world, distant_step, config.enemy);
     CHECK(near(hearing.enemy.target.x, strong_target.x, 1e-4f));

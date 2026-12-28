@@ -24,7 +24,10 @@ const char* sound_cue_name(SoundCue cue) {
 
 const char* sound_caption_key(SoundCue cue) {
     switch (cue) {
-        case SoundCue::Footstep: return "caption_footstep";
+        case SoundCue::Footstep:
+        case SoundCue::FootstepTile:
+        case SoundCue::FootstepMetal:
+        case SoundCue::FootstepWood: return "caption_footstep";
         case SoundCue::DoorSlide: return "caption_door_slide";
         case SoundCue::DoorClunk: return "caption_door_clunk";
         case SoundCue::EnemyStep: return "caption_enemy_step";

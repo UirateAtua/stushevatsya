@@ -680,3 +680,19 @@ cooked map. The negative fixture removes all colliders whose kind is wall.
 - 2026-12-28 (M14): The generated texture dictionary is the single source of truth for procedural model materials. New materials are worn_cloth, pale_skin, scuffed_leather and medical_plastic; the Blender/source checker rejects names without generated textures.
 - 2026-12-28 (M14): Default workwear, maintenance and patient characters are faceless static set-dressing meshes. The game remains first-person with no visible player body; live enemies keep their separate procedural animation and no skeletal animation system is introduced.
 - 2026-12-28 (M14): The static asset library contains 70 models / 820 authored primitives. Medical bed, wall oxygen console, overhead pipe tray and crash cart placements are added to the existing generic Relay/Annex fixtures; all are non-colliding set dressing.
+
+
+## 2026-12-28 storage doorway and audit
+
+The Relay storage slider moves parallel to the north wall into the adjacent wall bay.
+Its source door declares `pocket_face: "-z"`. The cooker validates that the full
+leaf-width pocket occupies a continuous wall row bounded by rooms, removes only the
+approach-side wall and shared doorway jamb faces, and adds a lattice-split blind-recess
+far side, floor and ceiling. The rear wall remains solid; the lighting bake retains the
+lintel and a thin rear occluder without filling the cavity.
+
+Every door's closed-to-open swept AABB is checked against all authored box and
+mesh-prop bounds. A visual prop intersecting a door path now fails the cook and reports
+both IDs, rather than silently overlapping a moving leaf. The Relay render views include
+`storage_door_approach`, aimed directly at the entrance from the hall, and CI requires
+and checks that capture on its Linux render job.

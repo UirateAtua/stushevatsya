@@ -57,7 +57,7 @@ python3 tools/check_assets.py --assets assets \
   --require-view lit_doorway --require-view lit_doorway_off \
   --require-view mixed_light --require-view joints \
   --require-view intake --require-view treatment \
-  --require-view storage --require-view hall \
+  --require-view storage --require-view storage_door_approach --require-view hall \
   --require-view menu --require-view overlay --require-view failed \
   --require-view enemy --require-view note
 ```
@@ -293,12 +293,13 @@ also walks to the intake table nook, hides, proves the look clamp and movement l
 back out, reads the intake note and re-closes it before the reload phase.
 
 ## Views and render check (Linux, needs xvfb, libgl1-mesa-dri and Python 3.10+)
-The map defines thirteen views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
-`intake`, `treatment`, `storage`, `hall`, `menu`, `overlay`, `failed`, `enemy` and `note`.
+The map defines fourteen views: `lit_doorway`, `lit_doorway_off`, `mixed_light`, `joints`,
+`intake`, `treatment`, `storage`, `storage_door_approach`, `hall`, `menu`, `overlay`,
+`failed`, `enemy` and `note`.
 ```
 cmake --build --preset linux-debug --target cook
 mkdir -p out
-for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage hall menu overlay failed note; do
+for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage storage_door_approach hall menu overlay failed note; do
   LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
     xvfb-run -a -s "-screen 0 1280x720x24" \
     ./build/linux-debug/bin/signal_below --view "$view" --noaudio \
@@ -313,7 +314,7 @@ LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
   --stats > out/stats_enemy.json 2> out/render_enemy.log
 python3 tools/check_views.py out/lit_doorway.png out/lit_doorway_off.png \
   out/mixed_light.png out/joints.png out/intake.png out/treatment.png \
-  out/storage.png out/hall.png out/menu.png out/overlay.png out/failed.png \
+  out/storage.png out/storage_door_approach.png out/hall.png out/menu.png out/overlay.png out/failed.png \
   out/enemy.png out/note.png \
   --ui-image out/failed.png --pair out/lit_doorway.png out/lit_doorway_off.png
 python3 tools/check_views.py --self-test
@@ -479,7 +480,8 @@ hints do not overlap at 240 px (720p and 4:3) or 216 px (1080p) heights.
 The relay level contains one physical storage key on the intake-room table. Aim at
 it from within 2 m and press `E` to collect it; the key mesh disappears and the
 inventory HUD changes from `EMPTY` to `STORAGE KEY`. The storage door displays a
-locked prompt and cannot open until the key is owned. Once acquired, the key remains
+locked prompt and cannot open until the key is owned. Its leaf slides into a shallow,
+hall-facing recess instead of passing through the adjacent wall. Once acquired, the key remains
 in the inventory when the door is opened or closed. The interaction ray respects
 world geometry, so walls and closed doors block pickups. Retrying after a catch or
 reloading the map resets both the key pickup and inventory.

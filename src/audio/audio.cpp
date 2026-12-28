@@ -43,6 +43,21 @@ void unload_content(AudioEngine& audio) {
         audio.buzz_pos[i][0] = audio.buzz_pos[i][1] = audio.buzz_pos[i][2] = 0.0f;
     }
     audio.buzz_count = 0;
+    for (int i = 0; i < audio.zone_count; ++i) {
+        if (IsMusicValid(audio.zone_music[i])) {
+            StopMusicStream(audio.zone_music[i]);
+            UnloadMusicStream(audio.zone_music[i]);
+        }
+        audio.zone_music[i] = Music{};
+        audio.zone_gain[i] = 0.0f;
+        audio.zone_volume[i] = 0.0f;
+        audio.zone_fade_distance[i] = 0.0f;
+        for (int axis = 0; axis < 3; ++axis) {
+            audio.zone_min[i][axis] = 0.0f;
+            audio.zone_max[i][axis] = 0.0f;
+        }
+    }
+    audio.zone_count = 0;
     for (SoundBank& bank : audio.banks) unload_bank(bank);
 }
 
@@ -107,6 +122,38 @@ bool load_content(AudioEngine& audio, const std::string& assets_root, const Runt
         }
         for (int axis = 0; axis < 3; ++axis) audio.buzz_pos[i][axis] = selected[i]->pos[axis];
         audio.buzz_count = i + 1;
+    }
+
+    for (std::size_t i = 0; i < map.ambient_zones.size(); ++i) {
+        const MapAmbientZone& zone = map.ambient_zones[i];
+        AudioLoop selected_loop = AudioLoop::ambient_drone;
+        bool loop_found = false;
+        for (const AudioLoopInfo& info : kAudioLoopCatalog) {
+            const std::string filename(info.filename);
+            const std::string identifier = filename.substr(0, filename.size() - 4u);
+            if (identifier == zone.loop) {
+                selected_loop = info.loop;
+                loop_found = true;
+                break;
+            }
+        }
+        if (!loop_found) {
+            error = "ambient zone " + zone.id + " uses an unknown audio loop: " + zone.loop;
+            unload_content(audio);
+            return false;
+        }
+        if (!load_music(audio_root + audio_loop_filename(selected_loop), audio.zone_music[i], error)) {
+            unload_content(audio);
+            return false;
+        }
+        for (int axis = 0; axis < 3; ++axis) {
+            audio.zone_min[i][axis] = zone.min[axis];
+            audio.zone_max[i][axis] = zone.max[axis];
+        }
+        audio.zone_volume[i] = zone.volume;
+        audio.zone_fade_distance[i] = zone.fade_distance;
+        audio.zone_gain[i] = 0.0f;
+        audio.zone_count = static_cast<int>(i + 1u);
     }
 
     for (const SoundCueInfo& info : kSoundCueCatalog) {
@@ -240,6 +287,31 @@ void audio_update(AudioEngine& audio, const Settings& settings, const SoundEvent
         SetMusicPan(audio.buzz[i], spatial.pan);
         SetMusicPitch(audio.buzz[i], 1.0f - 0.18f * spatial.muffle);
         UpdateMusicStream(audio.buzz[i]);
+    }
+
+    const float frame_blend = std::clamp(GetFrameTime() * 8.0f, 0.0f, 1.0f);
+    for (int i = 0; i < audio.zone_count; ++i) {
+        if (!IsMusicValid(audio.zone_music[i])) continue;
+        const float source_pos[3] = {
+            std::clamp(listener_pos.x, audio.zone_min[i][0], audio.zone_max[i][0]),
+            std::clamp(listener_pos.y, audio.zone_min[i][1], audio.zone_max[i][1]),
+            std::clamp(listener_pos.z, audio.zone_min[i][2], audio.zone_max[i][2]),
+        };
+        const float dx = listener_pos.x - source_pos[0];
+        const float dy = listener_pos.y - source_pos[1];
+        const float dz = listener_pos.z - source_pos[2];
+        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        const float fade = std::clamp(1.0f - distance / std::max(0.1f, audio.zone_fade_distance[i]), 0.0f, 1.0f);
+        const float eased_fade = fade * fade * (3.0f - 2.0f * fade);
+        const Vec3 source{source_pos[0], source_pos[1], source_pos[2]};
+        const float transmission = world_sound_transmission(world, listener_pos, source);
+        const float target_gain = eased_fade * (0.78f + 0.22f * transmission);
+        audio.zone_gain[i] += (target_gain - audio.zone_gain[i]) * frame_blend;
+        const SoundSpatial spatial = sound_spatialize(listener_pos, listener_yaw_degrees, source_pos, transmission);
+        SetMusicVolume(audio.zone_music[i], master * audio.zone_volume[i] * audio.zone_gain[i]);
+        SetMusicPan(audio.zone_music[i], spatial.pan * (distance > 1e-4f ? 1.0f : 0.0f));
+        SetMusicPitch(audio.zone_music[i], 1.0f - 0.07f * spatial.muffle);
+        UpdateMusicStream(audio.zone_music[i]);
     }
 
     const float effects = master * std::clamp(settings.effects_volume, 0.0f, 1.0f);

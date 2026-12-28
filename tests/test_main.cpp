@@ -1963,7 +1963,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 8") != std::string::npos);
+    CHECK(json.find("\"version\": 9") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -2026,9 +2026,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 8");
+    const std::size_t version_pos = bad_version.find("\"version\": 9");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 8").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 9").size(), "\"version\": 10");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -3057,6 +3057,7 @@ void test_hiding_spots_and_notes() {
     const std::size_t flashlight_index = battery_map.pickups.size() - 1u;
     hidden_battery.pickup_taken[flashlight_index] = 1u;
     hidden_battery.inventory.push_back("hand_light");
+    hidden_battery.flashlight_owned = true;
     hidden_battery.hiding_spot = 0;
     hidden_battery.player.pos = sb::Vec3{
         battery_map.hiding_spots[0].hide_pos[0],

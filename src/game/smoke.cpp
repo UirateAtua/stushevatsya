@@ -12,9 +12,12 @@ namespace sb {
 namespace {
 
 Vec3 exit_center(const MapExit& exit) {
-    return Vec3{(exit.min[0] + exit.max[0]) * 0.5f,
-                std::max(exit.min[1], 0.01f),
+    return Vec3{(exit.min[0] + exit.max[0]) * 0.5f, 0.0f,
                 (exit.min[2] + exit.max[2]) * 0.5f};
+}
+
+bool finite_position(Vec3 pos) {
+    return std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z);
 }
 
 const MapExit* find_exit_to(const RuntimeMap& map, const std::string& destination) {
@@ -101,7 +104,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         for (int tick = 0; tick < ticks; ++tick) {
             PlayerInput idle;
             game_tick(source, idle, config);
-            if (source.failed || !finite_vec3(source.player.pos) ||
+            if (source.failed || !finite_position(source.player.pos) ||
                 world_player_overlaps(source.world, source.player.pos, config.player.half_extent)) {
                 error = "smoke simulation left the player in an invalid state";
                 return false;
@@ -150,10 +153,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         error = "campaign inventory or flags did not carry to the destination map";
         return false;
     }
-    if (source_item_index < source.pickup_taken.size() && source.pickup_taken[source_item_index] != 0u &&
-        (source_item_index >= destination.map.pickups.size() || destination.pickup_taken.size() != destination.map.pickups.size())) {
-        // The item belongs to the source map. It must remain in the departed
-        // map snapshot rather than indexing into unrelated destination pickups.
+    if (source_item_index < source.pickup_taken.size() && source.pickup_taken[source_item_index] != 0u) {
         const CampaignMapState* departed = find_campaign_state(destination.level_states, source.map.name);
         if (departed == nullptr || source_item_index >= departed->pickup_taken.size() ||
             departed->pickup_taken[source_item_index] == 0u) {
@@ -166,7 +166,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
     for (int tick = 0; tick < ticks; ++tick) {
         PlayerInput tick_input;
         game_tick(destination, tick_input, config);
-        if (destination.failed || !finite_vec3(destination.player.pos) ||
+        if (destination.failed || !finite_position(destination.player.pos) ||
             world_player_overlaps(destination.world, destination.player.pos, config.player.half_extent)) {
             error = "destination smoke simulation left the player in an invalid state";
             return false;

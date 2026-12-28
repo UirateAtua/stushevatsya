@@ -4,23 +4,24 @@
 
 namespace sb {
 
-PlayerInput poll_player_input() {
+PlayerInput poll_player_input(const Settings& settings) {
     PlayerInput input;
     const Vector2 delta = GetMouseDelta();
     input.look_dx = delta.x;
     input.look_dy = delta.y;
-    if (IsKeyDown(KEY_W)) input.move_forward += 1.0f;
-    if (IsKeyDown(KEY_S)) input.move_forward -= 1.0f;
-    if (IsKeyDown(KEY_D)) input.move_right += 1.0f;
-    if (IsKeyDown(KEY_A)) input.move_right -= 1.0f;
-    input.faster = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-    input.interact = IsKeyPressed(KEY_E);
-    input.flashlight = IsKeyPressed(KEY_F) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    input.move_forward = IsKeyDown(settings_key_binding(settings, ControlAction::MoveForward)) ? 1.0f : 0.0f;
+    input.move_forward -= IsKeyDown(settings_key_binding(settings, ControlAction::MoveBackward)) ? 1.0f : 0.0f;
+    input.move_right = IsKeyDown(settings_key_binding(settings, ControlAction::MoveRight)) ? 1.0f : 0.0f;
+    input.move_right -= IsKeyDown(settings_key_binding(settings, ControlAction::MoveLeft)) ? 1.0f : 0.0f;
+    input.faster = IsKeyDown(settings_key_binding(settings, ControlAction::Sprint));
+    input.interact = IsKeyPressed(settings_key_binding(settings, ControlAction::Interact));
+    input.flashlight = IsKeyPressed(settings_key_binding(settings, ControlAction::Flashlight)) ||
+                       IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
     input.move_up = IsKeyDown(KEY_SPACE);
-    input.move_down = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) || IsKeyDown(KEY_C);
+    input.move_down = IsKeyDown(settings_key_binding(settings, ControlAction::Crouch));
     input.crouch = input.move_down;
-    input.use_battery = IsKeyPressed(KEY_R);
-    input.throw_item = IsKeyPressed(KEY_G);
+    input.use_battery = IsKeyPressed(settings_key_binding(settings, ControlAction::UseBattery));
+    input.throw_item = IsKeyPressed(settings_key_binding(settings, ControlAction::ThrowItem));
     input.retry = IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     return input;
 }
@@ -33,8 +34,8 @@ void capture_mouse(bool capture) {
     }
 }
 
-bool inventory_key_pressed() {
-    return IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_I);
+bool inventory_key_pressed(const Settings& settings) {
+    return IsKeyPressed(settings_key_binding(settings, ControlAction::Inventory));
 }
 
 DebugKeys poll_debug_keys() {
@@ -58,6 +59,7 @@ MenuInput poll_menu_input(float delta_seconds) {
     input.back = IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE);
     input.left_held = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
     input.right_held = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
+    input.key_pressed = GetKeyPressed();
     input.delta_seconds = delta_seconds;
     return input;
 }

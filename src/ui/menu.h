@@ -7,7 +7,7 @@
 
 namespace sb {
 
-enum class MenuPage { Closed, Main, Settings, Controls, Inventory };
+enum class MenuPage { Closed, Main, Settings, Controls, Calibration, Inventory };
 
 enum class SettingsRow : int {
     Category = 0,
@@ -19,6 +19,7 @@ enum class SettingsRow : int {
     FrameLimit,
     Fov,
     Brightness,
+    BrightnessCalibration,
     Gamma,
     Crt,
     Vignette,
@@ -29,6 +30,7 @@ enum class SettingsRow : int {
     Volume,
     EffectsVolume,
     InterfaceVolume,
+    SoundCaptions,
     Mute,
     // Controls
     Sensitivity,
@@ -64,6 +66,8 @@ struct MenuState {
     SettingsCategory category = SettingsCategory::Video;
     std::vector<InventoryEntry> inventory;
     int inventory_index = 0;
+    int control_index = 0;
+    bool awaiting_key_binding = false;
     std::string status_text;
     // Held left/right repeat on adjustable settings rows.
     int repeat_direction = 0;
@@ -77,6 +81,7 @@ struct MenuInput {
     bool right = false;
     bool confirm = false;
     bool back = false;
+    int key_pressed = 0;
     // Held state and frame delta let settings rows keep changing while held.
     bool left_held = false;
     bool right_held = false;

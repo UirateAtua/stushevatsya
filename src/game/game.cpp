@@ -193,6 +193,8 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.throwables = 0;
     game.projectiles.clear();
     game.message_item = -1;
+    game.message_trigger = -1;
+    game.trigger_fired.assign(game.map.triggers.size(), 0u);
     rng_seed(game.rng, seed);
     game.tick_count = 0;
     game.reload_count = 0;
@@ -279,6 +281,8 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.throwables = 0;
     game.projectiles.clear();
     game.message_item = -1;
+    game.message_trigger = -1;
+    game.trigger_fired.assign(game.map.triggers.size(), 0u);
     game.message = GameMessage::None;
     game.message_ticks = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
@@ -399,6 +403,38 @@ void leave_hiding_spot(GameState& game, const GameConfig& config) {
     emit_hide_noise(game, config, player.pos);
 }
 
+bool game_has_flag(const GameState& game, const std::string& flag) {
+    if (flag.empty()) return true;
+    for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
+        const bool used = (i < game.pickup_taken.size() && game.pickup_taken[i] != 0u) ||
+                          (i < game.note_read.size() && game.note_read[i] != 0u);
+        if (used && game.map.pickups[i].sets_flag == flag) return true;
+    }
+    for (std::size_t i = 0; i < game.map.triggers.size() && i < game.trigger_fired.size(); ++i) {
+        if (game.trigger_fired[i] != 0u && game.map.triggers[i].sets_flag == flag) return true;
+    }
+    return false;
+}
+
+const char* game_objective_key(const GameState& game) {
+    for (const MapObjective& objective : game.map.objectives) {
+        if (!game_has_flag(game, objective.done_flag)) return objective.text_key.c_str();
+    }
+    return nullptr;
+}
+
+void game_update_doors(GameState& game) {
+    for (std::size_t i = 0; i < game.map.doors.size() && i < game.world.doors.size(); ++i) {
+        const MapDoor& door = game.map.doors[i];
+        // A door with only a flag opens by itself to the player; one that also
+        // needs an item still waits for the player to use it.
+        if (game.world.doors[i].locked && door.required_item.empty() && !door.required_flag.empty() &&
+            game_has_flag(game, door.required_flag)) {
+            world_unlock_door(game.world, static_cast<int>(i));
+        }
+    }
+}
+
 const char* game_item_label(const GameState& game, const std::string& item_id) {
     for (const MapPickup& pickup : game.map.pickups) {
         if (pickup.id == item_id) return pickup.label.c_str();
@@ -417,6 +453,8 @@ const char* game_message_key(GameMessage message) {
         case GameMessage::NoThrowable: return "hud_no_throwable";
         case GameMessage::NoFlashlight: return "hud_no_flashlight";
         case GameMessage::FlashlightDead: return "hud_flashlight_dead";
+        case GameMessage::DoorSealed: return "hud_sealed";
+        case GameMessage::Trigger: break;  // the text comes from the trigger itself
         case GameMessage::None: break;
     }
     return nullptr;
@@ -455,7 +493,7 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
         if (ray_aabb(bounds, eye, basis.forward, config.interact_reach, distance, point, normal) &&
             distance < nearest - 1e-4f) {
             nearest = distance;
-            target.kind = InteractionKind::Pickup;
+            target.kind = pickup.kind == "switch" ? InteractionKind::Use : InteractionKind::Pickup;
             target.index = static_cast<int>(i);
             target.distance = distance;
         }
@@ -481,7 +519,8 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
         }
     }
 
-    if (target.kind == InteractionKind::Pickup || target.kind == InteractionKind::HidingSpot ||
+    if (target.kind == InteractionKind::Pickup || target.kind == InteractionKind::Use ||
+        target.kind == InteractionKind::HidingSpot ||
         !world_hit.hit || world_hit.door_index < 0) {
         return target;
     }
@@ -491,7 +530,8 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
     const DoorState& door = game.world.doors[door_index];
     target.index = world_hit.door_index;
     target.distance = world_hit.distance;
-    if (!map_door.required_item.empty() && !game_has_item(game, map_door.required_item)) {
+    if ((!map_door.required_item.empty() && !game_has_item(game, map_door.required_item)) ||
+        !game_has_flag(game, map_door.required_flag)) {
         target.kind = InteractionKind::DoorLocked;
     } else {
         target.kind = door.open_target ? InteractionKind::DoorClose : InteractionKind::DoorOpen;
@@ -686,6 +726,10 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         if (target.kind == InteractionKind::HidingSpot && target.index >= 0 &&
             static_cast<std::size_t>(target.index) < game.map.hiding_spots.size()) {
             enter_hiding_spot(game, config, target.index);
+        } else if (target.kind == InteractionKind::Use && target.index >= 0 &&
+                   static_cast<std::size_t>(target.index) < game.pickup_taken.size()) {
+            game.pickup_taken[static_cast<std::size_t>(target.index)] = 1u;
+            push_ui_click(game);
         } else if (target.kind == InteractionKind::Pickup && target.index >= 0 &&
                    static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
             const std::size_t pickup_index = static_cast<std::size_t>(target.index);
@@ -733,7 +777,9 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             }
         } else if (target.kind == InteractionKind::DoorLocked) {
             game.message_item = required_pickup(game, target.index);
-            set_message(game, GameMessage::DoorLocked, 150);
+            const std::string& item = game.map.doors[static_cast<std::size_t>(target.index)].required_item;
+            const bool needs_item = !item.empty() && !game_has_item(game, item);
+            set_message(game, needs_item ? GameMessage::DoorLocked : GameMessage::DoorSealed, 150);
             push_ui_click(game);
         } else if ((target.kind == InteractionKind::DoorOpen || target.kind == InteractionKind::DoorClose) &&
                    target.index >= 0) {
@@ -748,6 +794,29 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             }
         }
     }
+
+    for (std::size_t i = 0; i < game.map.triggers.size() && i < game.trigger_fired.size(); ++i) {
+        const MapTrigger& trigger = game.map.triggers[i];
+        if (game.trigger_fired[i] != 0u || !contains_point(trigger.min, trigger.max, player.pos) ||
+            !game_has_flag(game, trigger.requires_flag) ||
+            (!trigger.requires_item.empty() && !game_has_item(game, trigger.requires_item))) {
+            continue;
+        }
+        game.trigger_fired[i] = 1u;
+        if (!trigger.message_key.empty()) {
+            game.message_trigger = static_cast<int>(i);
+            set_message(game, GameMessage::Trigger, 240);
+        }
+        if (trigger.noise_radius > 0.0f) {
+            NoiseEvent noise;
+            noise.kind = NoiseKind::Scare;
+            noise.pos = player.pos;
+            noise.radius = trigger.noise_radius;
+            noise.tick = static_cast<uint32_t>(game.tick_count);
+            noise_log_push(game.noise_log, noise);
+        }
+    }
+    game_update_doors(game);
 
     // Environmental beats are authored as small trigger volumes in the source
     // level. A trigger entered during another scare's presentation is latched
@@ -853,6 +922,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     PlayerVisibility visibility;
     visibility.crouched = player.crouched;
     visibility.light_on = player.flashlight;
+    visibility.hidden_spot = game.hiding_spot;
     visibility.hidden = game.hiding_spot >= 0;
     enemy_tick(game.enemy, game.world, player.pos, game.rng, enemy_config, enemy_result, visibility);
     if (enemy_result.emit_step) {

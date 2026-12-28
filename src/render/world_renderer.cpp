@@ -1005,7 +1005,7 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
 
     for (std::size_t pickup_index = 0; pickup_index < scene.pickups.size(); ++pickup_index) {
         if (pickup_taken != nullptr && pickup_index < pickup_taken->size() &&
-            (*pickup_taken)[pickup_index] != 0u) {
+            (*pickup_taken)[pickup_index] != 0u && map.pickups[pickup_index].kind != "switch") {
             continue;
         }
         const GpuPickup& pickup = scene.pickups[pickup_index];

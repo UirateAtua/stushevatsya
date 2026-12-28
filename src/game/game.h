@@ -86,6 +86,7 @@ struct PlayerState {
 
 enum class InteractionKind {
     None,
+    Use,  // a switch
     Pickup,
     DoorOpen,
     DoorClose,
@@ -111,6 +112,8 @@ enum class GameMessage {
     NoThrowable,
     NoFlashlight,
     FlashlightDead,
+    DoorSealed,
+    Trigger,
 };
 
 struct GameState {
@@ -126,6 +129,8 @@ struct GameState {
     bool failed = false;
     bool noclip = false;
     std::vector<uint8_t> pickup_taken;
+    std::vector<uint8_t> trigger_fired;
+    int message_trigger = -1;          // trigger whose text is showing
     std::vector<uint8_t> note_read;    // notes stay in the world; reading is latched
     int reading_note = -1;             // pickup index shown in the note overlay, or -1
     int hiding_spot = -1;               // hiding_spots index while hidden, or -1
@@ -176,6 +181,12 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
 bool game_has_item(const GameState& game, const std::string& item_id);
 bool game_has_flashlight(const GameState& game);
 bool game_is_hidden(const GameState& game);
+// Flags are derived from used pickups, read notes and fired triggers.
+bool game_has_flag(const GameState& game, const std::string& flag);
+// String key of the current objective, or nullptr when there is none.
+const char* game_objective_key(const GameState& game);
+// Unlocks doors that wait only for a flag which is now set.
+void game_update_doors(GameState& game);
 // Display label of the pickup with this id, or nullptr.
 const char* game_item_label(const GameState& game, const std::string& item_id);
 const char* game_message_key(GameMessage message);

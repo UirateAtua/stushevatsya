@@ -591,3 +591,10 @@ before/after classify identically under `check_views.py`; the new `enemy` view
 under render regression coverage. The smoke route was extended to walk to the
 intake nook, hide, prove the clamp/movement lock, step out, and read/close the
 intake note; its tick budget moved from 600 to 900 and ctest/CI/README follow.
+
+## M9 story events
+- Flags are derived from used pickups, read notes and fired triggers. Save version 7.
+- A searching enemy checks a nook near the last contact with `hide_check_chance` (0.35).
+  It does not know whether the nook is occupied.
+- Fixed: saving treated the enemy as 0.25 m half-wide instead of 0.22 m.
+- Crawler and heavy speed multipliers moved into `EnemyConfig`.

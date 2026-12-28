@@ -617,6 +617,11 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             }
             ui.hud.has_flashlight = sb::game_has_flashlight(game);
             ui.hud.message_key = sb::game_message_key(game.message);
+            if (game.message == sb::GameMessage::Trigger && game.message_trigger >= 0 &&
+                static_cast<std::size_t>(game.message_trigger) < game.map.triggers.size()) {
+                ui.hud.message_key = game.map.triggers[static_cast<std::size_t>(game.message_trigger)].message_key.c_str();
+            }
+            ui.hud.objective_key = sb::game_objective_key(game);
             const bool names_item = game.message == sb::GameMessage::KeyAcquired ||
                                     game.message == sb::GameMessage::DoorLocked ||
                                     game.message == sb::GameMessage::DoorUnlocked ||
@@ -642,6 +647,12 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                             game.map.pickups[static_cast<std::size_t>(target.index)];
                         if (pickup.kind == "note") ui.hud.prompt_key = "hud_read";
                         ui.hud.prompt_item_label = pickup.label.c_str();
+                    }
+                    break;
+                case sb::InteractionKind::Use:
+                    ui.hud.prompt_key = "hud_use";
+                    if (target.index >= 0 && static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
+                        ui.hud.prompt_item_label = game.map.pickups[static_cast<std::size_t>(target.index)].label.c_str();
                     }
                     break;
                 case sb::InteractionKind::DoorOpen: ui.hud.prompt_key = "hud_open"; break;

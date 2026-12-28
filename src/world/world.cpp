@@ -115,7 +115,7 @@ bool world_init(const RuntimeMap& map, World& out, std::string& error) {
         }
         door.speed = source.speed;
         door.open_target = false;
-        door.locked = !source.required_item.empty();
+        door.locked = !source.required_item.empty() || !source.required_flag.empty();
         door.progress = 0.0f;
         door.prev_progress = 0.0f;
         out.doors.push_back(door);

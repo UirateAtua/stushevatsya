@@ -31,6 +31,7 @@ struct HudInfo {
     float awareness = 0.0f;  // how close the enemy is to spotting the player
     bool hunted = false;
     int fps = 0;  // 0 hides the counter
+    const char* objective_key = nullptr;
 };
 
 // The readable-note overlay. Draws into the internal target after post, like

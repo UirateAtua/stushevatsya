@@ -93,6 +93,11 @@ struct EnemyConfig {
     float prediction_seconds = 1.0f;
     // A chasing enemy this close to a nook still finds the hidden player, metres.
     float hide_find_distance = 0.9f;
+    // Chance per search that a nook near the last contact gets checked (0..1).
+    float hide_check_chance = 0.35f;
+    // Speed multipliers for the body variants.
+    float crawler_speed_scale = 1.08f;
+    float heavy_speed_scale = 0.72f;
 };
 
 // What the enemy can perceive about the player besides position.
@@ -100,6 +105,7 @@ struct PlayerVisibility {
     bool crouched = false;
     bool light_on = true;
     bool hidden = false;  // inside a hiding nook; no sight unless it is already chasing
+    int hidden_spot = -1;  // nook in use; only matters if the enemy checks it
 };
 
 struct EnemyState {
@@ -130,6 +136,9 @@ struct EnemyState {
     float prev_gait_phase = 0.0f;
     Vec3 last_known{};
     std::vector<Vec3> search_visited;
+    std::vector<Vec3> hides;        // stand positions of the map's hiding nooks
+    int hide_target = -1;           // nook the enemy is on its way to check
+    uint32_t hides_considered = 0;  // one bit per nook, cleared for each search
     float awareness = 0.0f;  // 0..1; a chase starts at 1
     float alert_timer = 0.0f;
     bool was_seen = false;  // seen on the previous tick

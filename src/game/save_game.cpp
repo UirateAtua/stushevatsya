@@ -145,6 +145,7 @@ uint32_t map_signature(const RuntimeMap& map) {
     for (const MapDoor& door : map.doors) {
         hash_string(hash, door.id);
         hash_string(hash, door.required_item);
+        hash_string(hash, door.required_flag);
         hash_vec3(hash, door.closed_pos);
         hash_vec3(hash, door.open_pos);
         hash_vec3(hash, door.box_min);
@@ -158,6 +159,7 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_vec3(hash, pickup.bounds_min);
         hash_vec3(hash, pickup.bounds_max);
         hash_string(hash, pickup.kind);
+        hash_string(hash, pickup.sets_flag);
     }
     hash_byte(hash, 0xfcu);
     for (const MapScare& scare : map.scares) {
@@ -175,6 +177,14 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_float(hash, scare.flicker_strength);
     }
     hash_byte(hash, 0xf9u);
+    for (const MapTrigger& trigger : map.triggers) {
+        hash_string(hash, trigger.id);
+        hash_string(hash, trigger.requires_item);
+        hash_string(hash, trigger.requires_flag);
+        hash_string(hash, trigger.sets_flag);
+        hash_vec3(hash, trigger.min);
+        hash_vec3(hash, trigger.max);
+    }
     for (const MapHidingSpot& spot : map.hiding_spots) {
         hash_string(hash, spot.id);
         hash_vec3(hash, spot.pos);
@@ -308,7 +318,8 @@ bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& e
         !std::isfinite(enemy.step_distance) || !std::isfinite(enemy.awareness) ||
         !std::isfinite(enemy.alert_timer) || !finite_vec3(enemy.last_seen_velocity) ||
         enemy.path.size() > kMaxSavedPathPoints ||
-        enemy.search_visited.size() > kMaxSavedSearchPoints || enemy.path_index > enemy.path.size() ||
+        enemy.search_visited.size() > kMaxSavedSearchPoints || enemy.hide_target < -1 ||
+        enemy.hide_target >= static_cast<int>(enemy.hides.size()) || enemy.path_index > enemy.path.size() ||
         std::any_of(enemy.path.begin(), enemy.path.end(), [](Vec3 p) { return !finite_vec3(p); }) ||
         std::any_of(enemy.search_visited.begin(), enemy.search_visited.end(),
                     [](Vec3 p) { return !finite_vec3(p); })) {
@@ -343,6 +354,8 @@ bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& e
     out += std::string("    \"was_seen\": ") + (enemy.was_seen ? "true" : "false") + ",\n";
     out += "    \"last_seen_velocity\": "; append_vec3(out, enemy.last_seen_velocity); out += ",\n";
     out += "    \"last_known\": "; append_vec3(out, enemy.last_known); out += ",\n";
+    out += "    \"hide_target\": " + std::to_string(enemy.hide_target) + ",\n";
+    out += "    \"hides_considered\": " + std::to_string(enemy.hides_considered) + ",\n";
     out += "    \"search_visited\": [";
     for (std::size_t i = 0; i < enemy.search_visited.size(); ++i) {
         if (i != 0u) out += ",";
@@ -385,6 +398,14 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
         !read_vec3_array(root, "search_visited", enemy.search_visited, kMaxSavedSearchPoints, error)) {
         return false;
     }
+    int64_t hide_target = -1;
+    int64_t hides_considered = 0;
+    if (!read_integer(root, "hide_target", -1, static_cast<int64_t>(enemy.hides.size()) - 1, hide_target, error) ||
+        !read_integer(root, "hides_considered", 0, std::numeric_limits<uint32_t>::max(), hides_considered, error)) {
+        return false;
+    }
+    enemy.hide_target = static_cast<int>(hide_target);
+    enemy.hides_considered = static_cast<uint32_t>(hides_considered);
     if (active != map.has_enemy || enemy.path_index > enemy.path.size() ||
         patrol_index >= static_cast<int64_t>(std::max<std::size_t>(1u, enemy.patrol.size())) ||
         enemy.yaw_degrees < -3600.0f || enemy.yaw_degrees > 3600.0f ||
@@ -474,7 +495,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     if (game.note_read.size() != game.map.pickups.size()) {
         return fail(error, "note reading state does not match the map pickups");
     }
-    if (game.enemy.active && world_player_overlaps(game.world, game.enemy.pos, 0.25f)) {
+    if (game.enemy.active && world_player_overlaps(game.world, game.enemy.pos, kNavAgentHalfExtent)) {
         return fail(error, "enemy position overlaps a collider");
     }
     std::set<std::string> owned_items;
@@ -565,6 +586,16 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         out += "{\"id\":" + json_string(game.map.pickups[i].id) + ",\"taken\":";
         out += game.pickup_taken[i] != 0u ? "true" : "false";
         out += "}";
+    }
+    out += "],\n";
+
+    if (game.trigger_fired.size() != game.map.triggers.size()) {
+        return fail(error, "trigger state does not match the map");
+    }
+    out += "  \"triggers\": [";
+    for (std::size_t i = 0; i < game.trigger_fired.size(); ++i) {
+        if (i != 0u) out += ",";
+        out += game.trigger_fired[i] != 0u ? "true" : "false";
     }
     out += "],\n";
 
@@ -729,6 +760,15 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         if (map.pickups[i].kind == "note" && taken) {
             return fail(error, "notes stay in the world and can never be collected");
         }
+    }
+
+    const JsonValue* triggers = member(root, "triggers", error);
+    if (triggers == nullptr || !triggers->is_array() || triggers->items.size() != map.triggers.size()) {
+        return fail(error, "saved trigger list does not match the current map");
+    }
+    for (std::size_t i = 0; i < triggers->items.size(); ++i) {
+        if (!triggers->items[i].is_bool()) return fail(error, "saved trigger state must be true or false");
+        restored.trigger_fired[i] = triggers->items[i].boolean ? 1u : 0u;
     }
 
     // Note reading state: every note pickup appears exactly once.
@@ -913,8 +953,15 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
             (door.open_target || door.progress > 0.0001f)) {
             return fail(error, "saved locked door is open or partially open without its required item");
         }
-        if (has_required_item) world_unlock_door(restored.world, static_cast<int>(i));
+        if (!game_has_flag(restored, map.doors[i].required_flag) &&
+            (door.open_target || door.progress > 0.0001f)) {
+            return fail(error, "saved sealed door is open without its flag");
+        }
+        if (has_required_item && game_has_flag(restored, map.doors[i].required_flag)) {
+            world_unlock_door(restored.world, static_cast<int>(i));
+        }
     }
+    game_update_doors(restored);
     for (std::size_t i = 0; i < map.scares.size(); ++i) {
         if (restored.scare_pending[i] == 0u) continue;
         const MapScare& pending_scare = map.scares[i];

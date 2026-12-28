@@ -28,6 +28,7 @@ struct MapCollider {
 struct MapDoor {
     std::string id;
     std::string required_item;  // empty for an ordinary door; otherwise a pickup id
+    std::string required_flag;  // optional: stays sealed until this progress flag is set
     std::vector<MapPart> parts;
     float closed_pos[3] = {0.0f, 0.0f, 0.0f};
     float open_pos[3] = {0.0f, 0.0f, 0.0f};
@@ -40,7 +41,8 @@ struct MapDoor {
 struct MapPickup {
     std::string id;       // also the inventory item id
     std::string label;    // display label for the inventory and interaction prompt
-    std::string kind = "key";  // "key", "battery", "throwable", "flashlight" or "note"
+    std::string kind = "key";  // "key", "battery", "throwable", "flashlight", "note" or "switch"
+    std::string sets_flag;     // optional progress flag set by collecting, reading or using it
     // Readable note text; empty unless kind is "note". Level-authored fixture
     // content, never story prose.
     std::string text;
@@ -112,6 +114,25 @@ struct MapScare {
     float flicker_strength = 1.0f;
 };
 
+// A one-shot floor volume. It fires when the player is inside and has every
+// requirement, then sets a flag, shows a message and/or makes a noise.
+struct MapTrigger {
+    std::string id;
+    float min[3] = {0.0f, 0.0f, 0.0f};
+    float max[3] = {0.0f, 0.0f, 0.0f};
+    std::string requires_item;
+    std::string requires_flag;
+    std::string sets_flag;
+    std::string message_key;
+    float noise_radius = 0.0f;
+};
+
+// Shown in order: the current objective is the first whose flag is not set.
+struct MapObjective {
+    std::string text_key;
+    std::string done_flag;
+};
+
 struct RuntimeMap {
     std::string name;
     std::string title;  // may be empty; main falls back to name
@@ -128,6 +149,8 @@ struct RuntimeMap {
     std::vector<MapHidingSpot> hiding_spots;
     std::vector<MapLight> lights;
     std::vector<MapView> views;
+    std::vector<MapTrigger> triggers;
+    std::vector<MapObjective> objectives;
     std::vector<MapScare> scares;
     bool has_enemy = false;
     MapEnemy enemy;

@@ -96,6 +96,9 @@ Cooked output is ignored by git; never hand-edit it.
 ```
 
 ## Controls and settings
+M9 adds switches (`E`), trigger zones, an on-screen objective and sealed doors, all set up in the
+level file. The demo content is placeholder. Saves use version 7; **older saves are not loaded**.
+
 Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare battery,
 `G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
 it flies from the eye along the view direction, arcs under gravity, breaks against the

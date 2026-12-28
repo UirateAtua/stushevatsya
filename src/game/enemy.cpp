@@ -76,6 +76,7 @@ void clear_path(EnemyState& enemy) {
 }
 
 void enter_investigate(EnemyState& enemy, Vec3 pos) {
+    enemy.hide_target = -1;
     enemy.mode = EnemyMode::Investigate;
     enemy.target = Vec3{pos.x, 0.0f, pos.z};
     enemy.last_known = enemy.target;
@@ -87,6 +88,8 @@ void enter_investigate(EnemyState& enemy, Vec3 pos) {
 }
 
 void enter_search(EnemyState& enemy, const EnemyConfig& config) {
+    enemy.hide_target = -1;
+    enemy.hides_considered = 0;
     enemy.mode = EnemyMode::Search;
     enemy.search_timer = config.search_duration;
     enemy.target_active = false;
@@ -98,6 +101,7 @@ void enter_search(EnemyState& enemy, const EnemyConfig& config) {
 }
 
 void enter_patrol(EnemyState& enemy) {
+    enemy.hide_target = -1;
     enemy.mode = EnemyMode::Patrol;
     enemy.target_active = false;
     enemy.pause_timer = 0.0f;
@@ -111,6 +115,7 @@ void enter_patrol(EnemyState& enemy) {
 }
 
 void enter_chase(EnemyState& enemy, Vec3 player_pos) {
+    enemy.hide_target = -1;
     enemy.mode = EnemyMode::Chase;
     enemy.target = Vec3{player_pos.x, 0.0f, player_pos.z};
     enemy.last_known = enemy.target;
@@ -223,6 +228,33 @@ void choose_search_point(EnemyState& enemy, const World& world, Rng& rng, const 
     }
 }
 
+// While searching, maybe open a hiding spot near the last contact. The enemy
+// does not know whether it is occupied.
+bool choose_hide_to_check(EnemyState& enemy, const World& world, Rng& rng, const EnemyConfig& config) {
+    for (std::size_t i = 0; i < enemy.hides.size() && i < 32u; ++i) {
+        const uint32_t bit = 1u << i;
+        if ((enemy.hides_considered & bit) != 0u ||
+            distance_xz(enemy.hides[i], enemy.last_known) > config.search_radius) {
+            continue;
+        }
+        enemy.hides_considered |= bit;
+        if (rng_next_float(rng) >= config.hide_check_chance) continue;
+        std::vector<Vec3> path;
+        if (!world_find_path(world, enemy.pos, enemy.hides[i], path) || path.empty() ||
+            distance_xz(path.back(), enemy.hides[i]) > config.catch_distance) {
+            continue;
+        }
+        enemy.hide_target = static_cast<int>(i);
+        enemy.target = enemy.hides[i];
+        enemy.target_active = true;
+        enemy.repath_timer = 0.0f;
+        enemy.path = std::move(path);
+        enemy.path_index = 0;
+        return true;
+    }
+    return false;
+}
+
 void open_nearby_doors(World& world, Vec3 pos) {
     for (std::size_t i = 0; i < world.doors.size(); ++i) {
         DoorState& door = world.doors[i];
@@ -244,8 +276,8 @@ float speed_for_mode(EnemyMode mode, EnemyArchetype archetype, const EnemyConfig
     }
     // Crawler movement is quick and low; the heavy variant deliberately lumbers.
     // Even the crawler's default chase speed stays below the player's 2.8 m/s sprint.
-    if (archetype == EnemyArchetype::Crawler) speed *= 1.08f;
-    else if (archetype == EnemyArchetype::Heavy) speed *= 0.72f;
+    if (archetype == EnemyArchetype::Crawler) speed *= config.crawler_speed_scale;
+    else if (archetype == EnemyArchetype::Heavy) speed *= config.heavy_speed_scale;
     return speed;
 }
 
@@ -311,6 +343,7 @@ bool enemy_init(const RuntimeMap& map, const World& world, const EnemyConfig& co
         }
     }
     enemy_reset_from_map(data, config, out);
+    for (const MapHidingSpot& spot : map.hiding_spots) out.hides.push_back(Vec3{spot.pos[0], 0.0f, spot.pos[2]});
     out.active = true;
     return true;
 }
@@ -483,7 +516,8 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
 
     if (!skip_move) {
         if (enemy.mode == EnemyMode::Patrol && !enemy.target_active) choose_next_patrol(enemy);
-        if (enemy.mode == EnemyMode::Search && !enemy.target_active) {
+        if (enemy.mode == EnemyMode::Search && !enemy.target_active &&
+            !choose_hide_to_check(enemy, world, rng, config)) {
             choose_search_point(enemy, world, rng, config);
         }
         if (enemy.target_active) {
@@ -589,6 +623,18 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
         }
     }
 
+    if (enemy.hide_target >= 0 && enemy.mode == EnemyMode::Search &&
+        distance_xz(enemy.pos, enemy.hides[static_cast<std::size_t>(enemy.hide_target)]) <= config.catch_distance) {
+        if (visibility.hidden_spot == enemy.hide_target) {
+            result.caught_player = true;
+        } else {
+            enemy.hide_target = -1;
+            enemy.target_active = false;
+            enemy.pause_timer = config.search_point_pause;
+            clear_path(enemy);
+        }
+    }
+
     const float flat_distance = distance_xz(enemy.pos, player_pos);
     if (visibility.hidden) {
         // A chasing enemy that reaches the nook still finds the hidden player.
@@ -626,6 +672,9 @@ bool enemy_set_tuning(EnemyConfig& config, const std::string& name, float value)
         {"alert_duration", &EnemyConfig::alert_duration},
         {"prediction_seconds", &EnemyConfig::prediction_seconds},
         {"hide_find_distance", &EnemyConfig::hide_find_distance},
+        {"hide_check_chance", &EnemyConfig::hide_check_chance},
+        {"crawler_speed_scale", &EnemyConfig::crawler_speed_scale},
+        {"heavy_speed_scale", &EnemyConfig::heavy_speed_scale},
     };
     for (const Field& field : kFields) {
         if (name == field.name) {

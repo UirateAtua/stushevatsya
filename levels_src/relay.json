@@ -237,8 +237,16 @@
    "required_item": "storage_key"
   }
  ],
+ "triggers": [
+  {"id": "storage_entry", "min": [3.0, 0.0, 11.5], "max": [9.0, 3.0, 13.0], "message_key": "msg_test_area"}
+ ],
+ "objectives": [
+  {"text_key": "objective_key", "done_flag": "has_key"},
+  {"text_key": "objective_switch", "done_flag": "switch_used"}
+ ],
  "pickups": [
   {
+   "sets_flag": "has_key",
    "id": "storage_key",
    "label": "STORAGE KEY",
    "shape": "key",
@@ -332,7 +340,9 @@
    ],
    "material": "paper",
    "text": "SHIFT LOG - STORAGE. BOTTLES BREAK WHERE THEY LAND. THE SOUND CARRIES FAR."
-  }
+  },
+  {"id": "test_switch", "label": "SWITCH", "shape": "lever", "kind": "switch", "sets_flag": "switch_used",
+   "pos": [13.2, 0.02, 2.8], "material": "rust"}
  ],
  "props": [
   {
@@ -2087,6 +2097,9 @@
   }
  ],
  "strings": {
+  "msg_test_area": "TEST TRIGGER",
+  "objective_key": "FIND THE KEY",
+  "objective_switch": "USE THE SWITCH",
   "failed_title": "SIGNAL LOST",
   "failed_body": "Something heard you. It found you."
  },

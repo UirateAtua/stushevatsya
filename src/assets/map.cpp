@@ -267,7 +267,10 @@ bool parse_door(const JsonValue& value, std::size_t index, MapDoor& out, std::st
         if (error.empty()) error = context + ".id must not be empty";
         return false;
     }
-    if (!get_string(value, "required_item", false, "", out.required_item, context, error)) return false;
+    if (!get_string(value, "required_item", false, "", out.required_item, context, error) ||
+        !get_string(value, "required_flag", false, "", out.required_flag, context, error)) {
+        return false;
+    }
     if (!parse_parts(value, context, out.parts, error)) return false;
     const float zero[3] = {0.0f, 0.0f, 0.0f};
     if (!get_vec3(value, "closed_pos", true, zero, out.closed_pos, context, error) ||
@@ -318,8 +321,13 @@ bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std
         return false;
     }
     if (!get_string(value, "kind", false, "key", out.kind, context, error)) return false;
+    if (!get_string(value, "sets_flag", false, "", out.sets_flag, context, error)) return false;
+    if (out.kind == "switch" && out.sets_flag.empty()) {
+        error = context + ".sets_flag is required for a switch";
+        return false;
+    }
     if (out.kind != "key" && out.kind != "battery" && out.kind != "throwable" && out.kind != "flashlight" &&
-        out.kind != "note") {
+        out.kind != "note" && out.kind != "switch") {
         error = context + ".kind is not a supported item kind";
         return false;
     }
@@ -545,6 +553,81 @@ bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error) {
             }
             out.tuning[name] = number;
         }
+    }
+    return true;
+}
+
+bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, std::string& error) {
+    const std::string context = "triggers[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    double radius = 0.0;
+    if (!get_string(value, "id", true, "", out.id, context, error) ||
+        !get_string(value, "requires_item", false, "", out.requires_item, context, error) ||
+        !get_string(value, "requires_flag", false, "", out.requires_flag, context, error) ||
+        !get_string(value, "sets_flag", false, "", out.sets_flag, context, error) ||
+        !get_string(value, "message_key", false, "", out.message_key, context, error) ||
+        !get_vec3(value, "min", true, zero, out.min, context, error) ||
+        !get_vec3(value, "max", true, zero, out.max, context, error) ||
+        !get_number(value, "noise_radius", false, 0.0, radius, context, error) ||
+        !check_bounds(out.min, out.max, context, error)) {
+        return false;
+    }
+    if (out.id.empty() || radius < 0.0 || radius > 1000.0) {
+        error = context + " has an empty id or an out-of-range noise_radius";
+        return false;
+    }
+    out.noise_radius = static_cast<float>(radius);
+    return true;
+}
+
+// Every flag something waits for must be set by something, or the game softlocks.
+bool check_progression(const RuntimeMap& map, std::string& error) {
+    const auto produced = [&](const std::string& flag) {
+        for (const MapPickup& pickup : map.pickups) {
+            if (pickup.sets_flag == flag) return true;
+        }
+        for (const MapTrigger& trigger : map.triggers) {
+            if (trigger.sets_flag == flag) return true;
+        }
+        return false;
+    };
+    const auto need = [&](const std::string& flag, const std::string& who) {
+        if (flag.empty() || produced(flag)) return true;
+        error = who + " waits for a flag nothing sets: " + flag;
+        return false;
+    };
+    for (const MapDoor& door : map.doors) {
+        if (!need(door.required_flag, "door " + door.id)) return false;
+    }
+    for (std::size_t i = 0; i < map.triggers.size(); ++i) {
+        const MapTrigger& trigger = map.triggers[i];
+        if (!need(trigger.requires_flag, "trigger " + trigger.id)) return false;
+        for (std::size_t j = 0; j < i; ++j) {
+            if (map.triggers[j].id == trigger.id) {
+                error = "duplicate trigger id: " + trigger.id;
+                return false;
+            }
+        }
+        if (trigger.requires_item.empty()) continue;
+        bool found = false;
+        for (const MapPickup& pickup : map.pickups) {
+            found = found || (pickup.id == trigger.requires_item && pickup.kind == "key");
+        }
+        if (!found) {
+            error = "trigger " + trigger.id + " requires missing key item " + trigger.requires_item;
+            return false;
+        }
+    }
+    for (const MapObjective& objective : map.objectives) {
+        if (objective.text_key.empty() || objective.done_flag.empty()) {
+            error = "objectives need text_key and done_flag";
+            return false;
+        }
+        if (!need(objective.done_flag, "objective " + objective.text_key)) return false;
     }
     return true;
 }
@@ -783,6 +866,37 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             out.hiding_spots.push_back(std::move(spot));
         }
     }
+    const JsonValue* triggers = root.member("triggers");
+    out.triggers.clear();
+    if (triggers != nullptr) {
+        if (!triggers->is_array()) {
+            error = "map.triggers must be an array";
+            return false;
+        }
+        for (std::size_t t = 0; t < triggers->items.size(); ++t) {
+            MapTrigger trigger;
+            if (!parse_trigger(triggers->items[t], t, trigger, error)) return false;
+            out.triggers.push_back(std::move(trigger));
+        }
+    }
+    const JsonValue* objectives = root.member("objectives");
+    out.objectives.clear();
+    if (objectives != nullptr) {
+        if (!objectives->is_array()) {
+            error = "map.objectives must be an array";
+            return false;
+        }
+        for (const JsonValue& item : objectives->items) {
+            MapObjective objective;
+            if (!item.is_object() ||
+                !get_string(item, "text_key", true, "", objective.text_key, "objectives", error) ||
+                !get_string(item, "done_flag", true, "", objective.done_flag, "objectives", error)) {
+                if (error.empty()) error = "map.objectives entries must be objects";
+                return false;
+            }
+            out.objectives.push_back(std::move(objective));
+        }
+    }
     const JsonValue* scares = root.member("scares");
     if (scares != nullptr) {
         if (!scares->is_array()) {
@@ -910,6 +1024,7 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
         if (!check_duplicate(view.name, seen, "view", error)) return false;
         seen.push_back(view.name);
     }
+    if (!check_progression(out, error)) return false;
     return true;
 }
 

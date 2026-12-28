@@ -1201,6 +1201,107 @@ void test_thrown_object_flight() {
     }
 }
 
+void test_flags_switches_triggers_and_nook_checks() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::MapPickup item;
+    item.id = "lever";
+    item.label = "LEVER";
+    item.kind = "switch";
+    item.sets_flag = "powered";
+    item.pos[0] = 2.0f;
+    item.pos[1] = 1.5f;
+    item.pos[2] = 1.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        item.bounds_min[axis] = -0.2f;
+        item.bounds_max[axis] = 0.2f;
+    }
+    map.pickups.push_back(item);
+    sb::MapPickup note = item;
+    note.id = "note";
+    note.kind = "note";
+    note.sets_flag.clear();
+    note.text = "body";
+    note.sets_flag = "read";
+    note.pos[0] = 1.0f;
+    note.pos[2] = 2.0f;
+    map.pickups.push_back(note);
+    map.doors[0].required_flag = "powered";
+    sb::MapTrigger trigger;
+    trigger.id = "t";
+    trigger.requires_flag = "powered";
+    trigger.sets_flag = "entered";
+    trigger.message_key = "msg";
+    for (int axis = 0; axis < 3; ++axis) {
+        trigger.min[axis] = -1.0f;
+        trigger.max[axis] = 5.0f;
+    }
+    map.triggers.push_back(trigger);
+    map.objectives.push_back({"first", "powered"});
+    map.objectives.push_back({"second", "never"});
+
+    const sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 2u, config, error));
+    CHECK(game.world.doors[0].locked);
+    CHECK(std::string(sb::game_objective_key(game)) == "first");
+    const sb::PlayerInput idle;
+    sb::game_tick(game, idle, config);
+    CHECK(game.trigger_fired[0] == 0u);  // its flag is not set yet
+
+    sb::PlayerInput use;
+    use.interact = true;
+    sb::game_tick(game, use, config);  // the switch straight ahead
+    CHECK(sb::game_has_flag(game, "powered") && sb::game_has_flag(game, "entered"));
+    CHECK(!game.world.doors[0].locked && game.inventory.empty());
+    CHECK(game.message == sb::GameMessage::Trigger && game.message_trigger == 0);
+    CHECK(std::string(sb::game_objective_key(game)) == "second");
+    CHECK(sb::game_interaction_target(game, config).kind != sb::InteractionKind::Use);
+
+    game.player.yaw_degrees = 270.0f;
+    sb::game_tick(game, use, config);
+    CHECK(game.reading_note == 1 && sb::game_has_flag(game, "read"));  // reading a note sets its flag
+    sb::game_tick(game, use, config);
+    CHECK(game.reading_note == -1);
+
+    std::string json;
+    CHECK(sb::game_save_to_json(game, json, error));
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(sb::game_has_flag(restored, "entered") && !restored.world.doors[0].locked);
+
+
+    // A searching enemy may check a nook near the last contact; an empty one is left alone.
+    sb::World world;
+    CHECK(sb::world_init(map, world, error));
+    sb::Rng rng;
+    sb::rng_seed(rng, 4u);
+    sb::EnemyConfig enemy_config;
+    const auto caught_in_nook = [&](float chance, int hidden_spot) {
+        enemy_config.hide_check_chance = chance;
+        sb::EnemyState enemy;
+        enemy.active = true;
+        enemy.mode = sb::EnemyMode::Search;
+        enemy.pos = sb::Vec3{0.6f, 0.0f, 1.0f};
+        enemy.search_timer = 30.0f;
+        enemy.last_known = sb::Vec3{3.0f, 0.0f, 1.0f};
+        enemy.hides.push_back(sb::Vec3{3.0f, 0.0f, 1.0f});
+        sb::PlayerVisibility visibility;
+        visibility.hidden = true;
+        visibility.hidden_spot = hidden_spot;
+        for (int tick = 0; tick < 600; ++tick) {
+            sb::EnemyTickResult result;
+            sb::enemy_tick(enemy, world, sb::Vec3{3.4f, 0.0f, 1.6f}, rng, enemy_config, result, visibility);
+            if (result.caught_player) return true;
+        }
+        return false;
+    };
+    CHECK(caught_in_nook(1.0f, 0));
+    CHECK(!caught_in_nook(0.0f, 0));
+    CHECK(!caught_in_nook(1.0f, 1));
+}
+
 void test_inventory_menu_and_settings_pages() {
     sb::Settings settings = sb::settings_defaults();
     sb::MenuState menu;
@@ -1780,7 +1881,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 6") != std::string::npos);
+    CHECK(json.find("\"version\": 7") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -1843,9 +1944,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 6");
+    const std::size_t version_pos = bad_version.find("\"version\": 7");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 6").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 7").size(), "\"version\": 9");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2774,7 +2875,6 @@ void test_hiding_spots_and_notes() {
     CHECK(!sb::game_is_hidden(game));
 
     // A hidden player is invisible to the ordinary sight check.
-    sb::PlayerVisibility not_hidden;
     sb::EnemyState seer;
     seer.active = true;
     seer.pos = sb::Vec3{1.5f, 0.0f, 3.0f};
@@ -3039,6 +3139,7 @@ int main() {
     test_enemy_awareness_and_stealth();
     test_items_battery_and_throwing();
     test_thrown_object_flight();
+    test_flags_switches_triggers_and_nook_checks();
     test_inventory_menu_and_settings_pages();
     test_game_scare_director();
     test_game_sequenced_scares();

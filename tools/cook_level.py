@@ -57,6 +57,11 @@ PICKUP_SHAPES = {
         "bounds_min": [-0.12, -0.02, -0.12],
         "bounds_max": [0.12, 0.3, 0.12],
     },
+    "lever": {
+        "boxes": [(-0.08, 0.0, -0.05, 0.08, 0.06, 0.05), (-0.015, 0.06, -0.015, 0.015, 0.2, 0.015)],
+        "bounds_min": [-0.13, -0.03, -0.1],
+        "bounds_max": [0.13, 0.25, 0.1],
+    },
     "small_box": {
         "boxes": [
             (-0.09, 0.0, -0.075, 0.09, 0.11, 0.075),
@@ -1049,6 +1054,9 @@ def main():
         required_item = raw.get("required_item", "")
         if not isinstance(required_item, str):
             fail(f"doors[{index}].required_item must be a string")
+        required_flag = raw.get("required_flag", "")
+        if required_flag:
+            need_identifier(required_flag, f"doors[{index}].required_flag")
         half_x, half_z = size[0] / 2.0, size[2] / 2.0
         local_min = (-half_x, 0.0, -half_z)
         local_max = (half_x, size[1], half_z)
@@ -1083,6 +1091,7 @@ def main():
             "open_pos": open_pos,
             "speed": speed,
             "required_item": required_item,
+            "required_flag": required_flag,
             "probe": v_add(closed_pos, (0.0, size[1] * 0.5, 0.0)),
         })
 
@@ -1261,6 +1270,7 @@ def main():
             "speed": round_out(door["speed"]),
             "tint": [round_out(c) for c in tint],
             **({"required_item": door["required_item"]} if door["required_item"] else {}),
+            **({"required_flag": door["required_flag"]} if door["required_flag"] else {}),
         })
 
     # ---- dynamic pickups ----
@@ -1280,8 +1290,13 @@ def main():
         seen_pickups.add(pid)
         label = need_str(raw.get("label"), f"pickups[{index}].label")
         kind = raw.get("kind", "key")
-        if kind not in ("key", "battery", "throwable", "flashlight", "note"):
+        if kind not in ("key", "battery", "throwable", "flashlight", "note", "switch"):
             fail(f"pickups[{index}].kind is not a supported item kind")
+        sets_flag = raw.get("sets_flag", "")
+        if sets_flag:
+            need_identifier(sets_flag, f"pickups[{index}].sets_flag")
+        if kind == "switch" and not sets_flag:
+            fail(f"pickups[{index}].sets_flag is required for a switch")
         text = raw.get("text", "")
         if not isinstance(text, str):
             fail(f"pickups[{index}].text must be a string")
@@ -1316,6 +1331,7 @@ def main():
             "label": label,
             "kind": kind,
             **({"text": text} if kind == "note" else {}),
+            **({"sets_flag": sets_flag} if sets_flag else {}),
             "parts": [{"texture": f"textures/{material}.png", "mesh": mesh_rel}],
             "pos": [round_out(v) for v in pos],
             "bounds_min": shape_spec["bounds_min"],
@@ -1503,6 +1519,60 @@ def main():
             fail(f"strings[{key!r}] must be a string")
         strings_out[key] = value
 
+    # ---- progression: flags, triggers, objectives ----
+    flags_set = {p["sets_flag"] for p in pickups_out if p.get("sets_flag")}
+    raw_triggers = level.get("triggers", [])
+    raw_objectives = level.get("objectives", [])
+    if not isinstance(raw_triggers, list) or not isinstance(raw_objectives, list):
+        fail("triggers and objectives must be arrays")
+    triggers_out = []
+    seen_triggers = set()
+    for index, raw in enumerate(raw_triggers):
+        if not isinstance(raw, dict):
+            fail(f"triggers[{index}] must be an object")
+        tid = need_identifier(raw.get("id"), f"triggers[{index}].id")
+        if tid in seen_triggers:
+            fail(f"duplicate trigger id: {tid}")
+        seen_triggers.add(tid)
+        entry = {"id": tid}
+        for bound in ("min", "max"):
+            entry[bound] = [round_out(v) for v in need_vec3(raw.get(bound), f"triggers[{index}].{bound}")]
+        if any(a > b for a, b in zip(entry["min"], entry["max"])):
+            fail(f"trigger {tid} has min above max")
+        for field in ("requires_item", "requires_flag", "sets_flag"):
+            if raw.get(field):
+                entry[field] = need_identifier(raw[field], f"triggers[{index}].{field}")
+        item = entry.get("requires_item")
+        if item and not any(p["id"] == item and p["kind"] == "key" for p in pickups_out):
+            fail(f"trigger {tid} requires missing key item {item}")
+        if raw.get("message_key"):
+            if raw["message_key"] not in strings_out:
+                fail(f"trigger {tid} uses a missing string: {raw['message_key']}")
+            entry["message_key"] = raw["message_key"]
+        radius = raw.get("noise_radius", 0)
+        if not is_num(radius) or not 0 <= radius <= 1000:
+            fail(f"trigger {tid} noise_radius must be between 0 and 1000")
+        entry["noise_radius"] = radius
+        if entry.get("sets_flag"):
+            flags_set.add(entry["sets_flag"])
+        triggers_out.append(entry)
+
+    def need_flag(flag, who):
+        if flag and flag not in flags_set:
+            fail(f"{who} waits for a flag nothing sets: {flag}")
+
+    for door in doors_out:
+        need_flag(door.get("required_flag"), f"door {door['id']}")
+    for entry in triggers_out:
+        need_flag(entry.get("requires_flag"), f"trigger {entry['id']}")
+    objectives_out = []
+    for index, raw in enumerate(raw_objectives):
+        if not isinstance(raw, dict) or raw.get("text_key") not in strings_out:
+            fail(f"objectives[{index}].text_key must name a string")
+        flag = need_identifier(raw.get("done_flag"), f"objectives[{index}].done_flag")
+        need_flag(flag, f"objectives[{index}]")
+        objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
+
     enemy_out = None
     raw_enemy = level.get("enemy")
     if raw_enemy is not None:
@@ -1568,6 +1638,8 @@ def main():
         ],
         "views": views_out,
         "strings": strings_out,
+        "triggers": triggers_out,
+        "objectives": objectives_out,
         **({"enemy": enemy_out} if enemy_out is not None else {}),
     }
     staged_map_path = os.path.join(staging_map_dir, "map.json")

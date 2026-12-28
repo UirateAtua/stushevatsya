@@ -54,6 +54,14 @@ No story, setting, characters or final design exist yet. Until the user supplies
 - Placeholder names must say what the thing is (`KEY`, `BATTERY`), not tell a story.
 
 ## How to add things
+**Story events** need no C++. In the level file:
+- a pickup of kind `switch` (`sets_flag`); any pickup or note may set a flag.
+- `triggers`: a floor box with `requires_item`/`requires_flag`, then `sets_flag`,
+  `message_key`, `noise_radius`.
+- `doors.required_flag` seals a door; `objectives` list `text_key` and `done_flag`.
+- Flags are derived from used pickups, read notes and fired triggers. Never store them.
+- The cooker and loader reject flags that nothing sets.
+
 **An item kind** (current: `key`, `battery`, `throwable`, `flashlight`): extend the check in
 `assets/map.cpp` and `tools/cook_level.py`; add a shape in `PICKUP_SHAPES`; add limits to
 `ItemConfig`; handle collect and use in `game.cpp`; validate, save and load it in
@@ -115,7 +123,7 @@ covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
   output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).
 
-## Current systems (M8)
+## Current systems (M9)
 Enemy awareness meter, crouch/light-aware sight, escape prediction and alertness;
 crouching; collectible flashlight with battery charge; spare batteries and throwables
 with a full deterministic flight model (release, ballistics, surface contact, landing
@@ -129,7 +137,9 @@ below tabletops so notes remain targetable), a hidden sight rule (a hidden playe
 invisible unless a chasing enemy is within `hide_find_distance`, tunable per level
 via `enemy.tuning`), a look clamp inside the authored cone, and note pickups of kind
 `note` whose level-authored `text` opens a modal paper overlay; notes stay in the
-world and reading latches per note. Saves are version 6. The enemy rigs and thrown
+world and reading latches per note. M9 adds switches, triggers, objectives and
+flag-sealed doors; a searching enemy may check a nook near its last contact
+(`hide_check_chance`). Saves are version 7. Proposed next steps: `docs/ROADMAP.md`. The enemy rigs and thrown
 bottles render through one dynamic triangle-soup `DrawMesh` in the world shader
 instead of ~40 immediate draws. The smoke route hides, proves the clamp and lock,
 steps out, and reads/closes the intake note. Two new required views: `enemy`

@@ -375,6 +375,11 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
         draw_text(font, text(map, "hud_no_flashlight"), static_cast<float>(bar_x), panel_y,
                   kBodyText, kDimText, 1.0f);
     }
+    if (info.objective_key != nullptr) {
+        const char* objective = text(map, info.objective_key);
+        const Vector2 size = text_size(font, objective, kBodyText, 1.0f);
+        draw_text(font, objective, w - 8.0f - size.x, 6.0f, kBodyText, kDimText, 1.0f);
+    }
     if (info.crouched) {
         draw_text(font, text(map, "hud_crouched"), 12.0f, panel_y - 14.0f, kBodyText, kDimText, 1.0f);
     }

@@ -115,5 +115,7 @@
   "settings_effects_volume": "Effects volume",
   "settings_interface_volume": "Interface volume",
   "settings_crouch_toggle": "Toggle crouch",
-  "settings_reset": "Reset this category"
+  "settings_reset": "Reset this category",
+  "hud_sealed": "SEALED",
+  "hud_use": "[E] USE"
 }

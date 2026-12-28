@@ -29,12 +29,20 @@ Keyboard rebinding with duplicate/reserved-key validation, optional directional 
 for important sounds, and a brightness calibration screen. Existing FOV and head-bob
 settings remain available. Settings use version 4 and migrate version 1–3 files.
 
-### M13: feel and content tools
-- Animations for hiding and leaving a nook; more nook types (locker, under a bed).
-- Footstep sound and noise radius by floor material.
-- Ambient sound zones.
-- Place the unused asset-library props in the test levels.
-- Tune timings from real play: detection time, `hide_check_chance`, battery life.
+### M13: feel and content tools — implemented
+Hiding/exit camera transitions now interpolate position and look, with a duck/stand
+motion and a movement lock until leaving is complete. Room floor materials cook into
+non-overlapping concrete/tile/metal/wood footstep zones with separate crouch/walk/sprint
+noise radii and distinct one-shot timbres. Authored 3D ambient zones stream pipe, drip
+or ventilation loops with distance fade and wall transmission.
+
+Expanded the Y-up low-poly source library from 53 to 66 models: a faceless default
+workwear character, maintenance/patient variants, improved creature source meshes and
+reusable industrial/medical props. Selected new geometry is placed in both generic test
+maps and passes the same source-asset validation/cook pipeline.
+
+The defaults are initial authored values; real Windows/Linux play sessions should still
+tune detection, hide-search chance, battery life, footstep radii and ambient balance.
 
 ## Housekeeping, between updates
 - Play on a real Windows PC and check frame rate, mouse feel and readability.

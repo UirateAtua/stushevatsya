@@ -354,6 +354,38 @@ void test_map_validation() {
     CHECK(map.scares[0].after_scare.empty() && near(map.scares[0].flicker_strength, 1.0f));
     CHECK(map.lights.size() == 1 && near(map.lights[0].radius, 5.0f));
     CHECK(map.views.size() == 1 && map.views[0].ui == sb::ViewUi::Overlay);
+    CHECK(map.footstep_zones.empty() && map.ambient_zones.empty());
+
+    std::string authored_audio_zones = kValidMap;
+    const std::string zone_anchor = R"JSON("views": [)JSON";
+    const std::size_t zone_anchor_pos = authored_audio_zones.find(zone_anchor);
+    CHECK(zone_anchor_pos != std::string::npos);
+    if (zone_anchor_pos != std::string::npos) {
+        authored_audio_zones.insert(zone_anchor_pos, R"JSON(
+  "footstep_zones": [{
+    "id": "metal_hall", "min": [0, 0], "max": [2, 4], "surface": "metal",
+    "walk_radius": 9, "sprint_radius": 15, "crouch_radius": 3.5
+  }],
+  "ambient_zones": [{
+    "id": "pipe_hum", "loop": "pipe_hum", "min": [0, 0, 0], "max": [2, 2.5, 4],
+    "volume": 0.4, "fade_distance": 2
+  }],
+)JSON");
+        sb::RuntimeMap audio_zones;
+        CHECK(parse_map(authored_audio_zones, audio_zones, error));
+        CHECK(audio_zones.footstep_zones.size() == 1);
+        CHECK(audio_zones.footstep_zones[0].surface == "metal");
+        CHECK(near(audio_zones.footstep_zones[0].sprint_radius, 15.0f));
+        CHECK(sb::map_footstep_zone_at(audio_zones, 1.0f, 2.0f) == &audio_zones.footstep_zones[0]);
+        CHECK(sb::map_footstep_zone_at(audio_zones, 2.0f, 2.0f) == nullptr);
+        CHECK(audio_zones.ambient_zones.size() == 1);
+        CHECK(audio_zones.ambient_zones[0].loop == "pipe_hum");
+        CHECK(near(audio_zones.ambient_zones[0].volume, 0.4f));
+        CHECK(rejects_map_edit(authored_audio_zones, "\\"surface\\": \\"metal\\"", "\\"surface\\": \\"stone\\""));
+        CHECK(rejects_map_edit(authored_audio_zones, "\\"loop\\": \\"pipe_hum\\"", "\\"loop\\": \\"unknown\\""));
+        CHECK(rejects_map_edit(authored_audio_zones, "\\"volume\\": 0.4", "\\"volume\\": 1.2"));
+        CHECK(rejects_map_edit(authored_audio_zones, "\\"crouch_radius\\": 3.5", "\\"crouch_radius\\": 16"));
+    }
 
     // Enemy archetypes are authored per map; old content without the field defaults to stalker.
     std::string typed_enemy_map = kValidMap;
@@ -3191,6 +3223,12 @@ void test_hiding_spots_and_notes() {
     CHECK(game.player.yaw_degrees == 180.0f);
     CHECK(!game.player.flashlight);
     CHECK(sb::game_is_hidden(game));
+    CHECK(game.hide_transition_valid);
+    sb::PlayerInput idle_transition;
+    for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle_transition, config);
+    sb::FrameCamera entering_camera = sb::game_camera(game, config, 1.0f);
+    CHECK(entering_camera.pos.z > 2.0f && entering_camera.pos.z < 2.9f);
+    CHECK(entering_camera.yaw_degrees > 0.0f && entering_camera.yaw_degrees < 180.0f);
     // Movement is locked and look is clamped to the authored cone.
     sb::PlayerInput walk;
     walk.move_forward = 1.0f;
@@ -3229,6 +3267,9 @@ void test_hiding_spots_and_notes() {
     CHECK(game.hiding_spot == -1);
     CHECK(game.player.pos.x == 1.5f && game.player.pos.z == 1.5f);
     CHECK(!sb::game_is_hidden(game));
+    for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle_transition, config);
+    sb::FrameCamera leaving_camera = sb::game_camera(game, config, 1.0f);
+    CHECK(leaving_camera.pos.z > 1.5f && leaving_camera.pos.z < 2.0f);
 
     // A hidden player is invisible to the ordinary sight check.
     sb::EnemyState seer;

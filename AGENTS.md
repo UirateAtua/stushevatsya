@@ -63,3 +63,9 @@ objects (for example, KEY), not story. Avoid setting-specific art, words and log
   after integer upscale. Keep 216 px and 240 px layouts overlap-free.
 - CRT amount 0.00 remains a clean pass; test 0.00, 0.30 and 1.00 when changing it.
 - One gate per session: pass it, commit when Git metadata is available, report and stop.
+
+## GitHub milestone workflow
+- Start each milestone from the latest `main`; never continue from a stale or divergent milestone branch.
+- Keep milestone PRs focused and target `main`.
+- A push or open PR is not integration: mark a milestone complete only after it is merged into `main` and CI passes on the merged result.
+- Before starting another milestone, verify the current `main` SHA and the latest Actions result.

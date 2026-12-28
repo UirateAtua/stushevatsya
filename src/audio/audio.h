@@ -14,6 +14,7 @@ namespace sb {
 
 constexpr int kAudioVoiceCount = 4;
 constexpr int kMaxBuzzSources = 4;
+constexpr int kMaxAmbientZones = 8;
 
 
 
@@ -31,6 +32,13 @@ struct AudioEngine {
     Music buzz[kMaxBuzzSources]{};
     int buzz_count = 0;
     float buzz_pos[kMaxBuzzSources][3] = {};
+    Music zone_music[kMaxAmbientZones]{};
+    int zone_count = 0;
+    float zone_min[kMaxAmbientZones][3] = {};
+    float zone_max[kMaxAmbientZones][3] = {};
+    float zone_volume[kMaxAmbientZones] = {};
+    float zone_fade_distance[kMaxAmbientZones] = {};
+    float zone_gain[kMaxAmbientZones] = {};
     SoundBank banks[static_cast<int>(SoundCue::Count)]{};
     uint32_t next_game_sequence = 0;
     uint32_t next_ui_sequence = 0;

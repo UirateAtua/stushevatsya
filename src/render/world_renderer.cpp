@@ -419,6 +419,24 @@ void draw_stalker_creature(const EnemyRenderState& enemy, float animation_time, 
                            0.0f, y + 0.10f, z + 0.09f, 0.045f, raised);
     }
 
+    // Layered rib ridges and tendon seams give the silhouette a more deliberate,
+    // irregular anatomy while keeping the same one-draw low-poly actor soup.
+    for (int rib = 0; rib < 4; ++rib) {
+        const float y = 1.18f - static_cast<float>(rib) * 0.13f;
+        const float z = -0.155f - lean * 0.72f;
+        const float spread = 0.17f - static_cast<float>(rib) * 0.012f;
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -spread, y, z,
+                           -0.025f, y - 0.045f, z - 0.045f, 0.028f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, spread, y, z,
+                           0.025f, y - 0.045f, z - 0.045f, 0.028f, raised);
+    }
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -0.13f, 0.91f, -0.16f,
+                       0.13f, 0.91f, -0.16f, 0.025f, tendon);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -0.24f, 1.30f, -0.04f,
+                       -0.18f, 1.18f, -0.13f, 0.045f, hide);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.24f, 1.30f, -0.04f,
+                       0.18f, 1.18f, -0.13f, 0.045f, hide);
+
     // Long arms swing opposite the legs; the failed-state pose reaches forward.
     for (int side_index = 0; side_index < 2; ++side_index) {
         const float side = side_index == 0 ? -1.0f : 1.0f;
@@ -502,6 +520,22 @@ void draw_crawler_creature(const EnemyRenderState& enemy, float animation_time, 
     draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, -0.045f, 0.595f + head_nod, -0.70f,
                        0.045f, 0.595f + head_nod, -0.70f, 0.012f, cut);
 
+    // A segmented carapace catches the lamp on raised ridges; dark gaps
+    // between plates keep the crawler readable in silhouette.
+    for (int segment = 0; segment < 4; ++segment) {
+        const float z = -0.22f + static_cast<float>(segment) * 0.145f;
+        const float y = 0.55f - static_cast<float>(segment) * 0.018f;
+        for (int side = -1; side <= 1; side += 2) {
+            const float x = static_cast<float>(side);
+            draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob,
+                               x * 0.12f, y, z, x * 0.24f, y + 0.055f, z + 0.035f,
+                               0.042f, raised);
+            draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob,
+                               x * 0.22f, 0.34f, z, x * 0.30f, 0.29f, z + 0.055f,
+                               0.028f, tendon);
+        }
+    }
+
     for (int leg = 0; leg < 4; ++leg) {
         const float side = (leg & 1) == 0 ? -1.0f : 1.0f;
         const bool front = leg < 2;
@@ -583,6 +617,22 @@ void draw_heavy_creature(const EnemyRenderState& enemy, float animation_time, bo
                       head_z - 0.145f, 0.023f, socket);
     draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, sway * 0.35f + 0.06f, head_y + 0.01f,
                       head_z - 0.145f, 0.023f, socket);
+
+    // Deep stacked chest folds and shoulder plates break up the heavy's
+    // broad front without using bright emissive or fantasy armour shapes.
+    for (int rib = 0; rib < 3; ++rib) {
+        const float y = 1.02f - static_cast<float>(rib) * 0.13f;
+        const float width = 0.22f - static_cast<float>(rib) * 0.015f;
+        const float z = -0.22f - lean * 0.70f;
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -width, y, z,
+                           0.0f, y - 0.035f, z - 0.035f, 0.045f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, width, y, z,
+                           0.0f, y - 0.035f, z - 0.035f, 0.045f, raised);
+    }
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -0.35f, 1.26f, -lean * 0.72f,
+                       -0.22f, 1.38f, -lean * 0.9f, 0.08f, hide);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.35f, 1.26f, -lean * 0.72f,
+                       0.22f, 1.38f, -lean * 0.9f, 0.08f, hide);
 
     for (int side_index = 0; side_index < 2; ++side_index) {
         const float side = side_index == 0 ? -1.0f : 1.0f;

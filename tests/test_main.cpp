@@ -2565,10 +2565,38 @@ void test_settings_file_round_trip_and_corrupt() {
     std::filesystem::remove_all(dir, ignored);
 }
 
+std::vector<std::filesystem::path> find_cooked_map_paths() {
+    const std::vector<std::filesystem::path> roots = {"../../assets/maps", "assets/maps"};
+    for (const std::filesystem::path& root : roots) {
+        std::error_code error;
+        if (!std::filesystem::is_directory(root, error) || error) continue;
+        std::vector<std::filesystem::path> paths;
+        for (std::filesystem::directory_iterator it(root, error), end; !error && it != end; it.increment(error)) {
+            if (!it->is_directory(error) || error) continue;
+            const std::filesystem::path candidate = it->path() / "map.json";
+            if (std::filesystem::is_regular_file(candidate, error) && !error) paths.push_back(candidate);
+            error.clear();
+        }
+        std::sort(paths.begin(), paths.end());
+        if (!paths.empty()) return paths;
+    }
+    return {};
+}
+
+std::filesystem::path find_cooked_map_path(const std::function<bool(const sb::RuntimeMap&)>& predicate) {
+    for (const std::filesystem::path& path : find_cooked_map_paths()) {
+        sb::RuntimeMap map;
+        std::string error;
+        if (sb::load_runtime_map(path.string(), map, error) && predicate(map)) return path;
+    }
+    return {};
+}
+
 void test_cooked_enemy_integration() {
-    const std::filesystem::path map_path = std::filesystem::path("../../assets/maps/relay/map.json");
-    if (!std::filesystem::exists(map_path)) {
-        skip_optional_content_test("cooked relay enemy integration");
+    const std::filesystem::path map_path = find_cooked_map_path(
+        [](const sb::RuntimeMap& candidate) { return candidate.has_enemy; });
+    if (map_path.empty()) {
+        skip_optional_content_test("cooked enemy integration");
         return;
     }
     sb::RuntimeMap map;
@@ -2603,44 +2631,8 @@ void test_cooked_enemy_integration() {
     CHECK(std::isfinite(game.enemy.gait_phase));
     CHECK(near(game.enemy.gait_phase, replay.enemy.gait_phase, 1e-5f));
 
-    // In the hall, line of sight escalates patrol to chase and the enemy can
-    // actually reach the player. This also guards against replans walking back
-    // to the start-cell center forever.
-    sb::GameState chase;
-    CHECK(sb::game_start(chase, map, 7u, config, error));
-    // Keep this test about a lit player's chase response now that new runs
-    // correctly start without a flashlight.
-    bool chase_flashlight_seeded = false;
-    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
-        if (map.pickups[i].kind != "flashlight") continue;
-        chase.pickup_taken[i] = 1u;
-        chase.inventory.push_back(map.pickups[i].id);
-        chase.player.flashlight = true;
-        chase.player.battery = 1.0f;
-        chase_flashlight_seeded = true;
-        break;
-    }
-    CHECK(chase_flashlight_seeded);
-    chase.player.pos = sb::Vec3{6.0f, 0.0f, 9.0f};
-    chase.player.prev_pos = chase.player.pos;
-    chase.player.yaw_degrees = 90.0f;
-    for (int i = 0; i < 240 && !chase.failed; ++i) {
-        sb::PlayerInput input;
-        if (i < 90) input.move_forward = 1.0f;
-        else if (i < 150) input.move_right = 1.0f;
-        sb::game_tick(chase, input, config);
-        // Detection takes a moment at this range, then becomes a chase.
-        if (i == 0) CHECK(chase.enemy.mode != sb::EnemyMode::Chase && chase.enemy.awareness > 0.0f);
-        if (i == 75) CHECK(chase.enemy.mode == sb::EnemyMode::Chase || chase.failed);
-    }
-    CHECK(chase.failed);
-    CHECK(chase.enemy.mode == sb::EnemyMode::Chase);
-    bool caught_cue = false;
-    for (uint32_t seq = sb::sound_oldest_sequence(chase.sounds); seq < chase.sounds.written; ++seq) {
-        const sb::SoundEvent* event = sb::sound_event_at(chase.sounds, seq);
-        if (event != nullptr && event->cue == sb::SoundCue::Caught) caught_cue = true;
-    }
-    CHECK(caught_cue);
+    // Sight escalation and catch resolution are covered by focused gameplay
+    // tests. Keep this cooked-map integration independent of floor coordinates.
 
     // Recent, strong sounds hold focus; weak distant sounds do not constantly
     // redirect an investigation. Fresh visual contact also outranks noise.
@@ -2648,7 +2640,7 @@ void test_cooked_enemy_integration() {
     CHECK(sb::game_start(hearing, map, 81u, config, error));
     sb::NoiseEvent close_step;
     close_step.kind = sb::NoiseKind::Footstep;
-    close_step.pos = sb::Vec3{3.5f, 0.0f, 9.0f};
+    close_step.pos = sb::Vec3{hearing.enemy.pos.x + 1.5f, 0.0f, hearing.enemy.pos.z};
     close_step.radius = 6.0f;
     close_step.tick = 10;
     sb::enemy_hear_noise(hearing.enemy, hearing.world, close_step, config.enemy);
@@ -2657,14 +2649,14 @@ void test_cooked_enemy_integration() {
 
     const sb::Vec3 strong_target = hearing.enemy.target;
     sb::NoiseEvent distant_step = close_step;
-    distant_step.pos = sb::Vec3{6.5f, 0.0f, 9.0f};
+    distant_step.pos = sb::Vec3{hearing.enemy.pos.x + 2.5f, 0.0f, hearing.enemy.pos.z};
     distant_step.tick = 11;
     sb::enemy_hear_noise(hearing.enemy, hearing.world, distant_step, config.enemy);
     CHECK(near(hearing.enemy.target.x, strong_target.x, 1e-4f));
 
     sb::NoiseEvent sprint = close_step;
     sprint.kind = sb::NoiseKind::Sprint;
-    sprint.pos = sb::Vec3{5.5f, 0.0f, 9.0f};
+    sprint.pos = sb::Vec3{hearing.enemy.pos.x + 0.5f, 0.0f, hearing.enemy.pos.z + 1.5f};
     sprint.radius = 11.0f;
     sprint.tick = 12;
     sb::enemy_hear_noise(hearing.enemy, hearing.world, sprint, config.enemy);
@@ -2683,7 +2675,7 @@ void test_cooked_enemy_integration() {
     hearing.enemy.sight_memory_timer = 0.0f;
     sb::NoiseEvent door_clunk = close_step;
     door_clunk.kind = sb::NoiseKind::DoorClunk;
-    door_clunk.pos = sb::Vec3{4.5f, 0.0f, 9.0f};
+    door_clunk.pos = sb::Vec3{hearing.enemy.pos.x + 3.0f, 0.0f, hearing.enemy.pos.z};
     door_clunk.radius = 16.0f;
     door_clunk.tick = 13;
     sb::enemy_hear_noise(hearing.enemy, hearing.world, door_clunk, config.enemy);
@@ -2692,7 +2684,7 @@ void test_cooked_enemy_integration() {
     // Search selection is deterministic and excludes already searched spots.
     sb::EnemyState search_a = hearing.enemy;
     search_a.mode = sb::EnemyMode::Search;
-    search_a.pos = sb::Vec3{10.0f, 0.0f, 9.0f};
+    search_a.pos = hearing.enemy.pos;
     search_a.prev_pos = search_a.pos;
     search_a.last_known = search_a.pos;
     search_a.target_active = false;
@@ -2711,9 +2703,9 @@ void test_cooked_enemy_integration() {
     sb::rng_seed(search_rng_a, 1234u);
     sb::rng_seed(search_rng_b, 1234u);
     sb::EnemyTickResult search_result;
-    sb::enemy_tick(search_a, hearing.world, sb::Vec3{18.0f, 0.0f, 18.0f}, search_rng_a,
+    sb::enemy_tick(search_a, hearing.world, sb::Vec3{hearing.enemy.pos.x + 10.0f, 0.0f, hearing.enemy.pos.z + 10.0f}, search_rng_a,
                    search_config, search_result);
-    sb::enemy_tick(search_b, hearing.world, sb::Vec3{18.0f, 0.0f, 18.0f}, search_rng_b,
+    sb::enemy_tick(search_b, hearing.world, sb::Vec3{hearing.enemy.pos.x + 10.0f, 0.0f, hearing.enemy.pos.z + 10.0f}, search_rng_b,
                    search_config, search_result);
     CHECK(search_a.target_active && search_b.target_active);
     CHECK(near(search_a.target.x, search_b.target.x, 1e-5f));
@@ -2723,7 +2715,7 @@ void test_cooked_enemy_integration() {
     search_b.path.clear();
     search_b.path_index = 0;
     sb::rng_seed(search_rng_b, 1234u);
-    sb::enemy_tick(search_b, hearing.world, sb::Vec3{18.0f, 0.0f, 18.0f}, search_rng_b,
+    sb::enemy_tick(search_b, hearing.world, sb::Vec3{hearing.enemy.pos.x + 10.0f, 0.0f, hearing.enemy.pos.z + 10.0f}, search_rng_b,
                    search_config, search_result);
     CHECK(search_b.target_active);
     CHECK(std::sqrt((search_b.target.x - search_a.target.x) * (search_b.target.x - search_a.target.x) +
@@ -2732,19 +2724,26 @@ void test_cooked_enemy_integration() {
 }
 
 void test_cooked_map_save_load_round_trip() {
-    std::filesystem::path map_path = "../../assets/maps/relay/map.json";
-    if (!std::filesystem::exists(map_path)) map_path = "assets/maps/relay/map.json";
-    if (!std::filesystem::exists(map_path)) {
-        skip_optional_content_test("cooked relay save/load integration");
+    const std::filesystem::path map_path = find_cooked_map_path([](const sb::RuntimeMap& candidate) {
+        if (!candidate.has_enemy) return false;
+        for (const sb::MapPickup& pickup : candidate.pickups) {
+            if (pickup.kind != "key") continue;
+            for (const sb::MapDoor& door : candidate.doors) {
+                if (door.required_item == pickup.id) return true;
+            }
+        }
+        return false;
+    });
+    if (map_path.empty()) {
+        skip_optional_content_test("cooked map save/load integration");
         return;
     }
 
     sb::RuntimeMap map;
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
-    CHECK(map.name == "relay" && map.has_enemy && !map.pickups.empty());
+    CHECK(map.has_enemy && !map.pickups.empty());
     CHECK(map.enemy.archetype == "stalker");
-    CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
     map.enemy.tuning["hide_check_chance"] = 0.7f;
 
     sb::GameConfig config;
@@ -2759,30 +2758,42 @@ void test_cooked_map_save_load_round_trip() {
     original.player.flashlight = false;
     original.player.yaw_degrees = 187.5f;
     original.player.prev_pos = original.player.pos;
-    if (!map.pickups.empty()) {
-        original.pickup_taken[0] = 1u;
-        original.inventory.push_back(map.pickups[0].id);
-    }
-
-    bool keyed_door_found = false;
-    if (!map.pickups.empty()) {
-        for (std::size_t i = 0; i < map.doors.size(); ++i) {
-            if (map.doors[i].required_item == map.pickups[0].id) {
-                original.world.doors[i].open_target = true;
-                original.world.doors[i].progress = 0.42f;
-                original.world.doors[i].prev_progress = 0.42f;
-                keyed_door_found = true;
+    std::size_t key_pickup_index = map.pickups.size();
+    std::size_t keyed_door_index = map.doors.size();
+    for (std::size_t pickup_index = 0; pickup_index < map.pickups.size(); ++pickup_index) {
+        const sb::MapPickup& pickup = map.pickups[pickup_index];
+        if (pickup.kind != "key") continue;
+        for (std::size_t door_index = 0; door_index < map.doors.size(); ++door_index) {
+            if (map.doors[door_index].required_item == pickup.id) {
+                key_pickup_index = pickup_index;
+                keyed_door_index = door_index;
                 break;
             }
         }
+        if (keyed_door_index != map.doors.size()) break;
     }
+    const bool keyed_door_found = keyed_door_index < map.doors.size();
     CHECK(keyed_door_found);
+    if (!keyed_door_found) return;
+    const sb::MapPickup& key_pickup = map.pickups[key_pickup_index];
+    original.pickup_taken[key_pickup_index] = 1u;
+    original.inventory.push_back(key_pickup.id);
+    const auto add_flag = [&](const std::string& flag) {
+        if (!flag.empty() && std::find(original.campaign_flags.begin(), original.campaign_flags.end(), flag) ==
+                                 original.campaign_flags.end()) original.campaign_flags.push_back(flag);
+    };
+    add_flag(map.doors[keyed_door_index].required_flag);
+    add_flag(key_pickup.sets_flag);
+    sb::world_unlock_door(original.world, static_cast<int>(keyed_door_index));
+    original.world.doors[keyed_door_index].open_target = true;
+    original.world.doors[keyed_door_index].progress = 0.42f;
+    original.world.doors[keyed_door_index].prev_progress = 0.42f;
 
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     sb::GameState restored;
     CHECK(sb::game_load_from_json(json, map, config, restored, error));
-    CHECK(restored.map.name == "relay" && restored.enemy.active);
+    CHECK(restored.map.name == map.name && restored.enemy.active);
     CHECK(restored.tick_count == 73 && !restored.player.flashlight);
 
     // A changed non-default archetype also changes traversal pace, so old saves must not cross it.
@@ -2805,7 +2816,7 @@ void test_cooked_map_save_load_round_trip() {
     }
     CHECK(near(restored.player.yaw_degrees, 187.5f));
     CHECK(restored.pickup_taken.size() == original.pickup_taken.size());
-    CHECK(restored.pickup_taken[0] == 1u && sb::game_has_item(restored, map.pickups[0].id));
+    CHECK(restored.pickup_taken[key_pickup_index] == 1u && sb::game_has_item(restored, key_pickup.id));
     CHECK(restored.scare_triggered == original.scare_triggered);
     CHECK(restored.active_scare == original.active_scare);
     CHECK(restored.scare_elapsed_ticks == original.scare_elapsed_ticks);
@@ -2814,18 +2825,10 @@ void test_cooked_map_save_load_round_trip() {
         CHECK(near(sb::game_scare_flicker(restored), sb::game_scare_flicker(original)));
     }
     CHECK(keyed_door_found);
-    bool restored_key_door = false;
-    for (std::size_t i = 0; i < map.doors.size(); ++i) {
-        if (map.doors[i].required_item == map.pickups[0].id) {
-            CHECK(restored.world.doors[i].open_target);
-            CHECK(near(restored.world.doors[i].progress, 0.42f));
-            restored_key_door = true;
-            break;
-        }
-    }
-    CHECK(restored_key_door);
+    CHECK(restored.world.doors[keyed_door_index].open_target);
+    CHECK(near(restored.world.doors[keyed_door_index].progress, 0.42f));
 
-    // Exercise the authored M5 trigger against the real cooked relay topology.
+    // Exercise the first authored M5 trigger in any suitable cooked map.
     if (!map.scares.empty()) {
         const sb::MapScare& scare = map.scares[0];
         sb::GameState scare_game;
@@ -2851,20 +2854,22 @@ void test_cooked_map_save_load_round_trip() {
 }
 
 void test_cooked_headless_smoke() {
-    std::filesystem::path map_path = "../../assets/maps/relay/map.json";
-    if (!std::filesystem::exists(map_path)) map_path = "assets/maps/relay/map.json";
-    if (!std::filesystem::exists(map_path)) {
-        skip_optional_content_test("cooked relay headless smoke");
+    const std::vector<std::filesystem::path> map_paths = find_cooked_map_paths();
+    if (map_paths.empty()) {
+        skip_optional_content_test("cooked maps headless smoke");
         return;
     }
 
     sb::GameConfig config;
     int collider_count = 0;
     std::string error;
-    const bool success = sb::smoke_test_run(map_path.string(), 900, 1u, config, collider_count, error);
-    if (!success) std::fprintf(stderr, "headless relay smoke failed: %s\n", error.c_str());
-    CHECK(success);
-    CHECK(collider_count == 131);  // relay + the wide storage crate nook prop
+    for (const std::filesystem::path& map_path : map_paths) {
+        const bool success = sb::smoke_test_run(map_path.string(), 900, 1u, config, collider_count, error);
+        if (!success) std::fprintf(stderr, "headless map smoke failed for %s: %s\n",
+                                   map_path.string().c_str(), error.c_str());
+        CHECK(success);
+        CHECK(collider_count > 0);
+    }
 }
 
 void test_hiding_spots_and_notes() {

@@ -2856,22 +2856,9 @@ void test_hiding_spots_and_notes() {
     note.tint[0] = 1.0f; note.tint[1] = 1.0f; note.tint[2] = 1.0f;
     map.pickups.push_back(note);
     const int note_index = static_cast<int>(map.pickups.size() - 1);
-    sb::MapPickup flashlight;
-    flashlight.id = "hand_light";
-    flashlight.label = "FLASHLIGHT";
-    flashlight.kind = "flashlight";
-    flashlight.bounds_min[0] = flashlight.bounds_min[1] = flashlight.bounds_min[2] = -0.1f;
-    flashlight.bounds_max[0] = flashlight.bounds_max[1] = flashlight.bounds_max[2] = 0.1f;
-    map.pickups.push_back(flashlight);
-    const std::size_t flashlight_index = map.pickups.size() - 1u;
-
     sb::GameConfig config;
     sb::GameState game;
     CHECK(sb::game_start(game, map, 11u, config, error));
-    game.pickup_taken[flashlight_index] = 1u;
-    game.inventory.push_back("hand_light");
-    game.player.battery = 0.35f;
-    game.batteries = 1;
 
     // Stand south of the nook, aim down at its centre and hide. The eye at
     // 1.6 m needs a steep pitch to reach under the 0.8 m nook box.
@@ -2890,11 +2877,6 @@ void test_hiding_spots_and_notes() {
     CHECK(game.player.yaw_degrees == 180.0f);
     CHECK(!game.player.flashlight);
     CHECK(sb::game_is_hidden(game));
-    sb::PlayerInput use_battery;
-    use_battery.use_battery = true;
-    sb::game_tick(game, use_battery, config);
-    CHECK(game.batteries == 1 && near(game.player.battery, 0.35f));
-
     // Movement is locked and look is clamped to the authored cone.
     sb::PlayerInput walk;
     walk.move_forward = 1.0f;
@@ -3008,6 +2990,32 @@ void test_hiding_spots_and_notes() {
     bad_note.replace(note_pos, std::string("\"reading_note\": ").size() + std::to_string(note_index).size(),
                      "\"reading_note\": 0");
     CHECK(!sb::game_load_from_json(bad_note, map, config, restored, error));
+
+    // Battery replacement is a modal action and must be ignored while hidden.
+    sb::RuntimeMap battery_map = map;
+    sb::MapPickup flashlight;
+    flashlight.id = "hand_light";
+    flashlight.label = "FLASHLIGHT";
+    flashlight.kind = "flashlight";
+    flashlight.bounds_min[0] = flashlight.bounds_min[1] = flashlight.bounds_min[2] = -0.1f;
+    flashlight.bounds_max[0] = flashlight.bounds_max[1] = flashlight.bounds_max[2] = 0.1f;
+    battery_map.pickups.push_back(flashlight);
+    sb::GameState hidden_battery;
+    CHECK(sb::game_start(hidden_battery, battery_map, 17u, config, error));
+    const std::size_t flashlight_index = battery_map.pickups.size() - 1u;
+    hidden_battery.pickup_taken[flashlight_index] = 1u;
+    hidden_battery.inventory.push_back("hand_light");
+    hidden_battery.hiding_spot = 0;
+    hidden_battery.player.pos = battery_map.hiding_spots[0].hide_pos;
+    hidden_battery.player.prev_pos = hidden_battery.player.pos;
+    hidden_battery.player.hide_blend = 1.0f;
+    hidden_battery.player.battery = 0.35f;
+    hidden_battery.batteries = 1;
+    sb::PlayerInput use_battery;
+    use_battery.use_battery = true;
+    sb::game_tick(hidden_battery, use_battery, config);
+    CHECK(sb::game_is_hidden(hidden_battery));
+    CHECK(hidden_battery.batteries == 1 && near(hidden_battery.player.battery, 0.35f));
 }
 
 void test_map_hiding_and_note_validation() {

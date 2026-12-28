@@ -494,7 +494,8 @@ void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, 
     const Font font = GetFontDefault();
     const float box_w = std::min(640.0f, static_cast<float>(width) - 24.0f);
     const float line_h = 22.0f;
-    const float box_h = 46.0f + 20.0f * line_h + 8.0f;
+    const int enemy_lines = std::clamp(info.enemy_count, 0, 8);
+    const float box_h = 46.0f + static_cast<float>(20 + enemy_lines) * line_h + 8.0f;
     const float x0 = 12.0f;
     const float y0 = 12.0f;
 
@@ -559,6 +560,10 @@ void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, 
     std::snprintf(buffer, sizeof(buffer), "%.0f", static_cast<double>(info.fov));
     row(text(map, "overlay_fov"), buffer);
     row(text(map, "overlay_four_three"), toggle_text(map, info.four_three_mode));
+    for (int i = 0; i < enemy_lines; ++i) {
+        draw_text(font, info.enemy_lines[i], label_x, y, text_size_value, kAccent, 1.0f);
+        y += line_h;
+    }
     (void)height;
 }
 

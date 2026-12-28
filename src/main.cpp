@@ -637,14 +637,17 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         debug.enemy = sb::enemy_render_state(game.enemy, alpha);
         debug.animation_time = (static_cast<float>(game.tick_count) + alpha) / 60.0f;
         debug.enemy_lunge = game.failed;
-        sb::game_projectile_render_states(game, alpha, debug.projectiles);
-        if (show_colliders) {
-            debug.show_colliders = true;
-            debug.world = &game.world;
-            debug.player_pos = sb::game_player_render_position(game, alpha);
-            debug.player_half_extent = config.player.half_extent;
-            debug.player_height = config.player.height;
+        debug.world = &game.world;
+        debug.player_pos = sb::game_player_render_position(game, alpha);
+        debug.player_half_extent = config.player.half_extent;
+        debug.player_height = config.player.height;
+        debug.show_colliders = show_colliders;
+        debug.show_enemy_sensors = overlay_visible;
+        for (const sb::EnemyState& enemy : game.additional_enemies) {
+            if (debug.additional_enemy_count >= 7u) break;
+            debug.additional_enemies[debug.additional_enemy_count++] = sb::enemy_render_state(enemy, alpha);
         }
+        sb::game_projectile_render_states(game, alpha, debug.projectiles);
 
         sb::RenderSettings render_settings = render_settings_for_preset(user_settings, preset_index);
         if (view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
@@ -678,6 +681,37 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         overlay.fov = render_settings.fov_y_degrees;
         overlay.post_enabled = render_settings.post_enabled;
         overlay.four_three_mode = user_settings.four_three_mode;
+        const auto append_enemy_debug = [&](const sb::EnemyState& enemy) {
+            if (overlay.enemy_count >= 8) return;
+            char* line = overlay.enemy_lines[overlay.enemy_count++];
+            if (enemy.target_active && enemy.has_last_noise) {
+                std::snprintf(line, sizeof(overlay.enemy_lines[0]),
+                              "%s  %s  awareness %.0f%%  target %.1f,%.1f  noise %s %.1f,%.1f",
+                              enemy.id.c_str(), sb::enemy_mode_name(enemy.mode),
+                              static_cast<double>(enemy.awareness * 100.0f),
+                              static_cast<double>(enemy.target.x), static_cast<double>(enemy.target.z),
+                              sb::noise_kind_name(enemy.last_noise_kind),
+                              static_cast<double>(enemy.last_noise_pos.x), static_cast<double>(enemy.last_noise_pos.z));
+            } else if (enemy.target_active) {
+                std::snprintf(line, sizeof(overlay.enemy_lines[0]),
+                              "%s  %s  awareness %.0f%%  target %.1f,%.1f",
+                              enemy.id.c_str(), sb::enemy_mode_name(enemy.mode),
+                              static_cast<double>(enemy.awareness * 100.0f),
+                              static_cast<double>(enemy.target.x), static_cast<double>(enemy.target.z));
+            } else if (enemy.has_last_noise) {
+                std::snprintf(line, sizeof(overlay.enemy_lines[0]),
+                              "%s  %s  awareness %.0f%%  noise %s %.1f,%.1f",
+                              enemy.id.c_str(), sb::enemy_mode_name(enemy.mode),
+                              static_cast<double>(enemy.awareness * 100.0f), sb::noise_kind_name(enemy.last_noise_kind),
+                              static_cast<double>(enemy.last_noise_pos.x), static_cast<double>(enemy.last_noise_pos.z));
+            } else {
+                std::snprintf(line, sizeof(overlay.enemy_lines[0]), "%s  %s  awareness %.0f%%",
+                              enemy.id.c_str(), sb::enemy_mode_name(enemy.mode),
+                              static_cast<double>(enemy.awareness * 100.0f));
+            }
+        };
+        if (game.enemy.active) append_enemy_debug(game.enemy);
+        for (const sb::EnemyState& enemy : game.additional_enemies) append_enemy_debug(enemy);
 
         sb::UiFrame ui;
         ui.menu = &menu;
@@ -713,6 +747,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             ui.hud.hidden = sb::game_is_hidden(game);
             ui.hud.awareness = game.enemy.awareness;
             ui.hud.hunted = game.enemy.mode == sb::EnemyMode::Chase;
+            for (const sb::EnemyState& enemy : game.additional_enemies) {
+                ui.hud.awareness = std::max(ui.hud.awareness, enemy.awareness);
+                ui.hud.hunted = ui.hud.hunted || enemy.mode == sb::EnemyMode::Chase;
+            }
             ui.hud.fps = user_settings.show_fps ? GetFPS() : 0;
             const sb::InteractionTarget target = sb::game_interaction_target(game, config);
             switch (target.kind) {

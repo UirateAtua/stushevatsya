@@ -63,6 +63,8 @@ struct OverlayInfo {
     float fov = 70.0f;
     bool post_enabled = true;
     bool four_three_mode = false;
+    int enemy_count = 0;
+    char enemy_lines[8][128]{};
 };
 
 // Both draw with raylib's default 2D shader. The menu draws into the internal

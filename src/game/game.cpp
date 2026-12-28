@@ -1131,7 +1131,18 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         const NoiseEvent* noise = noise_log_at(game.noise_log, game.noise_cursor++);
         if (noise != nullptr) {
             for_each_enemy([&](EnemyState& enemy, const MapEnemy& definition) {
+                const EnemyMode previous_mode = enemy.mode;
                 enemy_hear_noise(enemy, game.world, *noise, tuned_config(definition));
+                if (previous_mode == EnemyMode::Patrol && enemy.mode == EnemyMode::Investigate) {
+                    SoundEvent cue;
+                    cue.cue = SoundCue::EnemySuspicious;
+                    cue.spatial = true;
+                    cue.pos[0] = enemy.pos.x;
+                    cue.pos[1] = enemy.pos.y + 1.0f;
+                    cue.pos[2] = enemy.pos.z;
+                    cue.volume = 0.9f;
+                    sound_push(game.sounds, cue);
+                }
             });
         }
     }

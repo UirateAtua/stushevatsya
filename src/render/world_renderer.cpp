@@ -1021,8 +1021,11 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
     // and drawn with a single world-shader DrawMesh instead of ~40 immediate
     // Draw* calls: fog, flashlight and vertex snapping still apply.
     actor_soup.clear();
-    if (debug.enemy.active) {
-        draw_enemy_creature(debug.enemy, debug.animation_time, debug.enemy_lunge);
+    if (debug.enemy.active) draw_enemy_creature(debug.enemy, debug.animation_time, debug.enemy_lunge);
+    for (std::size_t i = 0; i < std::min<std::size_t>(debug.additional_enemy_count, 7u); ++i) {
+        if (debug.additional_enemies[i].active) {
+            draw_enemy_creature(debug.additional_enemies[i], debug.animation_time, debug.enemy_lunge);
+        }
     }
     if (!debug.projectiles.empty()) {
         for (const ProjectileRenderState& projectile : debug.projectiles) {
@@ -1037,7 +1040,7 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         stats.triangles += soup_triangles;
     }
 
-    if (debug.show_colliders && debug.world != nullptr) {
+    if ((debug.show_colliders || debug.show_enemy_sensors) && debug.world != nullptr) {
         rlDisableDepthTest();
         // DrawMesh left the world shader bound; debug lines use raylib's default
         // unlit shader and the white default texture.
@@ -1046,10 +1049,52 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         const Color static_color{80, 255, 120, 255};
         const Color door_color{255, 210, 70, 255};
         const Color player_color{90, 210, 255, 255};
-        for (const ColliderBox& box : debug.world->static_boxes) {
+        const auto draw_enemy_sensors = [&](const EnemyRenderState& enemy) {
+            if (!enemy.active) return;
+            Color sensor_color{95, 155, 255, 235};
+            if (enemy.mode == EnemyMode::Investigate) sensor_color = Color{255, 210, 85, 235};
+            else if (enemy.mode == EnemyMode::Search) sensor_color = Color{255, 150, 70, 235};
+            else if (enemy.mode == EnemyMode::Chase) sensor_color = Color{255, 65, 65, 245};
+            const float yaw = enemy.yaw_degrees * (3.14159265358979323846f / 180.0f);
+            const float half_angle = std::clamp(enemy.sight_half_angle_degrees, 1.0f, 89.0f) *
+                                     (3.14159265358979323846f / 180.0f);
+            const Vector3 origin{enemy.pos.x, enemy.pos.y + 1.35f, enemy.pos.z};
+            constexpr int segments = 16;
+            Vector3 previous{};
+            for (int i = 0; i <= segments; ++i) {
+                const float angle = yaw - half_angle + (2.0f * half_angle * static_cast<float>(i) /
+                                                        static_cast<float>(segments));
+                const Vector3 endpoint{origin.x + std::sin(angle) * enemy.sight_range,
+                                       origin.y,
+                                       origin.z - std::cos(angle) * enemy.sight_range};
+                if (i > 0) DrawLine3D(previous, endpoint, sensor_color);
+                if (i == 0 || i == segments || i == segments / 2) DrawLine3D(origin, endpoint, sensor_color);
+                previous = endpoint;
+            }
+            if (enemy.target_active) {
+                DrawLine3D(origin, Vector3{enemy.target.x, enemy.target.y + 0.15f, enemy.target.z},
+                           Color{255, 230, 100, 255});
+            }
+            if (enemy.has_last_noise) {
+                const Vector3 noise{enemy.last_noise_pos.x, enemy.last_noise_pos.y + 0.08f,
+                                    enemy.last_noise_pos.z};
+                constexpr float marker = 0.16f;
+                DrawLine3D(Vector3{noise.x - marker, noise.y, noise.z},
+                           Vector3{noise.x + marker, noise.y, noise.z}, Color{255, 135, 75, 255});
+                DrawLine3D(Vector3{noise.x, noise.y, noise.z - marker},
+                           Vector3{noise.x, noise.y, noise.z + marker}, Color{255, 135, 75, 255});
+            }
+        };
+        if (debug.show_enemy_sensors) {
+            draw_enemy_sensors(debug.enemy);
+            for (std::size_t i = 0; i < std::min<std::size_t>(debug.additional_enemy_count, 7u); ++i) {
+                draw_enemy_sensors(debug.additional_enemies[i]);
+            }
+        }
+        if (debug.show_colliders) for (const ColliderBox& box : debug.world->static_boxes) {
             draw_wire_aabb(box.bounds, static_color);
         }
-        for (std::size_t i = 0; i < debug.world->doors.size(); ++i) {
+        if (debug.show_colliders) for (std::size_t i = 0; i < debug.world->doors.size(); ++i) {
             const DoorState& door = debug.world->doors[i];
             Vec3 position{door.closed_pos[0], door.closed_pos[1], door.closed_pos[2]};
             if (door_positions != nullptr && i < scene.doors.size()) position = door_positions[i];
@@ -1059,6 +1104,7 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
             box.min[2] += position.z; box.max[2] += position.z;
             draw_wire_aabb(box, door_color);
         }
+        if (debug.show_colliders) {
         Aabb player_box;
         player_box.min[0] = debug.player_pos.x - debug.player_half_extent;
         player_box.max[0] = debug.player_pos.x + debug.player_half_extent;
@@ -1067,6 +1113,7 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         player_box.min[2] = debug.player_pos.z - debug.player_half_extent;
         player_box.max[2] = debug.player_pos.z + debug.player_half_extent;
         draw_wire_aabb(player_box, player_color);
+        }
         rlEnableDepthTest();
     }
 

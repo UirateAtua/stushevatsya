@@ -116,6 +116,9 @@ struct DebugRenderState {
     float player_half_extent = 0.3f;
     float player_height = 1.75f;
     EnemyRenderState enemy{};
+    EnemyRenderState additional_enemies[7]{};
+    std::size_t additional_enemy_count = 0;
+    bool show_enemy_sensors = false;
     float animation_time = 0.0f;
     bool enemy_lunge = false;
     std::vector<ProjectileRenderState> projectiles{};  // interpolated in-flight bottles

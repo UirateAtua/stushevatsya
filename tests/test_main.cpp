@@ -3569,8 +3569,9 @@ void test_game_noclip_sounds_and_events() {
     }
     CHECK(metal_footsteps >= 1);
     bool heard_metal_sprint = false;
-    for (uint32_t seq = sb::noise_log_oldest_sequence(metal_walk.noise_log);
-         seq < metal_walk.noise_log.written; ++seq) {
+    const uint32_t oldest_noise = metal_walk.noise_log.written > sb::kNoiseLogCapacity
+        ? metal_walk.noise_log.written - sb::kNoiseLogCapacity : 0u;
+    for (uint32_t seq = oldest_noise; seq < metal_walk.noise_log.written; ++seq) {
         const sb::NoiseEvent* noise = sb::noise_log_at(metal_walk.noise_log, seq);
         if (noise != nullptr && noise->kind == sb::NoiseKind::Sprint && near(noise->radius, 15.0f)) {
             heard_metal_sprint = true;

@@ -57,6 +57,7 @@ bool adjust_choice(float& value, std::initializer_list<float> choices, int direc
 bool* toggle_for(Settings& settings, SettingsRow row) {
     switch (row) {
         case SettingsRow::Mute: return &settings.muted;
+        case SettingsRow::SoundCaptions: return &settings.sound_captions;
         case SettingsRow::InvertY: return &settings.invert_y;
         case SettingsRow::Fullscreen: return &settings.fullscreen;
         case SettingsRow::Vsync: return &settings.vsync;
@@ -127,12 +128,14 @@ bool reset_category(Settings& settings, SettingsCategory category) {
             next.effects_volume = defaults.effects_volume;
             next.interface_volume = defaults.interface_volume;
             next.muted = defaults.muted;
+            next.sound_captions = defaults.sound_captions;
             break;
         case SettingsCategory::Controls:
             next.mouse_sensitivity = defaults.mouse_sensitivity;
             next.invert_y = defaults.invert_y;
             next.head_bob = defaults.head_bob;
             next.crouch_toggle = defaults.crouch_toggle;
+            next.bindings = defaults.bindings;
             break;
         case SettingsCategory::Count:
             break;
@@ -164,10 +167,10 @@ const std::vector<SettingsRow>& settings_rows(SettingsCategory category) {
     using R = SettingsRow;
     static const std::vector<R> video = {
         R::Category, R::Fullscreen, R::WindowSize, R::RenderHeight, R::Vsync, R::FrameLimit,
-        R::Fov, R::Brightness, R::Gamma, R::Crt, R::Vignette, R::VertexSnap,
+        R::Fov, R::Brightness, R::BrightnessCalibration, R::Gamma, R::Crt, R::Vignette, R::VertexSnap,
         R::FourThree, R::ShowFps, R::Reset, R::Back};
     static const std::vector<R> audio = {
-        R::Category, R::Volume, R::EffectsVolume, R::InterfaceVolume, R::Mute, R::Reset, R::Back};
+        R::Category, R::Volume, R::EffectsVolume, R::InterfaceVolume, R::SoundCaptions, R::Mute, R::Reset, R::Back};
     static const std::vector<R> controls = {
         R::Category, R::Sensitivity, R::InvertY, R::HeadBob, R::CrouchToggle, R::Reset, R::Back};
     if (category == SettingsCategory::Audio) return audio;
@@ -203,6 +206,8 @@ void menu_open(MenuState& menu, bool title_screen, bool save_available) {
     menu.save_available = save_available;
     menu.main_index = 0;
     menu.settings_index = 0;
+    menu.control_index = 0;
+    menu.awaiting_key_binding = false;
     menu.status_text.clear();
     reset_repeat(menu);
 }
@@ -253,6 +258,83 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
         return result;
     }
 
+    if (menu.page == MenuPage::Controls) {
+        if (menu.awaiting_key_binding) {
+            if (input.back || input.key_pressed == 256) {
+                menu.awaiting_key_binding = false;
+                menu.status_text = "controls_binding_cancelled";
+                result.click = true;
+            } else if (input.key_pressed > 0) {
+                std::string error;
+                if (settings_set_key_binding(settings, static_cast<ControlAction>(menu.control_index),
+                                             input.key_pressed, error)) {
+                    menu.awaiting_key_binding = false;
+                    menu.status_text.clear();
+                    result.changed = true;
+                } else {
+                    menu.status_text = settings_key_bindable(input.key_pressed)
+                                           ? "controls_key_duplicate"
+                                           : "controls_key_invalid";
+                }
+                result.click = true;
+            }
+            return result;
+        }
+        if (input.back) {
+            menu.page = MenuPage::Main;
+            menu.status_text.clear();
+            result.click = true;
+            return result;
+        }
+        if (input.up || input.down) {
+            menu.control_index = wrap(menu.control_index + (input.down ? 1 : -1),
+                                      static_cast<int>(kControlActionCount));
+            menu.status_text.clear();
+            result.click = true;
+        }
+        if (input.confirm) {
+            menu.awaiting_key_binding = true;
+            menu.status_text.clear();
+            result.click = true;
+        }
+        return result;
+    }
+
+    if (menu.page == MenuPage::Calibration) {
+        if (input.back || input.confirm) {
+            menu.page = MenuPage::Settings;
+            reset_repeat(menu);
+            result.click = true;
+            return result;
+        }
+        int direction = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        bool repeated = false;
+        if (direction != 0) {
+            menu.repeat_direction = direction;
+            menu.repeat_timer = kHoldRepeatDelay;
+        } else {
+            const int held = (input.right_held ? 1 : 0) - (input.left_held ? 1 : 0);
+            if (held == 0) {
+                reset_repeat(menu);
+            } else if (menu.repeat_direction != held) {
+                menu.repeat_direction = held;
+                menu.repeat_timer = kHoldRepeatDelay;
+            } else {
+                menu.repeat_timer -= std::clamp(input.delta_seconds, 0.0f, 0.1f);
+                if (menu.repeat_timer <= 0.0f) {
+                    direction = held;
+                    repeated = true;
+                    menu.repeat_timer = kHoldRepeatInterval;
+                }
+            }
+        }
+        if (direction != 0) {
+            result.changed = adjust_float(settings.brightness, 0.05f, 0.5f, 2.0f, direction);
+            result.click = result.changed && !repeated;
+        }
+        return result;
+    }
+
     const int row_count = static_cast<int>(settings_rows(menu.category).size());
 
     if (input.up) {
@@ -293,15 +375,6 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
     }
 
     const int edge_direction = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-
-    if (menu.page == MenuPage::Controls) {
-        reset_repeat(menu);
-        if (input.confirm) {
-            result.click = true;
-            menu.page = MenuPage::Main;
-        }
-        return result;
-    }
 
     if (menu.page == MenuPage::Main) {
         reset_repeat(menu);
@@ -355,6 +428,14 @@ MenuResult menu_handle(MenuState& menu, const MenuInput& input, Settings& settin
 
     const SettingsRow row =
         settings_rows(menu.category)[static_cast<std::size_t>(wrap(menu.settings_index, row_count))];
+    if (row == SettingsRow::BrightnessCalibration) {
+        reset_repeat(menu);
+        if (input.confirm) {
+            menu.page = MenuPage::Calibration;
+            result.click = true;
+        }
+        return result;
+    }
     if (row == SettingsRow::Back || row == SettingsRow::Reset) {
         reset_repeat(menu);
         if (input.confirm) {

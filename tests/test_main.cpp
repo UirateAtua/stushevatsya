@@ -1521,7 +1521,7 @@ void test_inventory_menu_and_settings_pages() {
     const std::size_t added = text.find(",\n  \"effects_volume\"");
     CHECK(added != std::string::npos);
     std::string old = text.substr(0, added) + "\n}\n";
-    old.replace(old.find("\"version\": 3"), std::string("\"version\": 3").size(), "\"version\": 2");
+    old.replace(old.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 2");
     sb::Settings parsed;
     CHECK(sb::settings_from_json(old, parsed, error));
     CHECK(near(parsed.gamma, 1.0f) && !parsed.show_fps);
@@ -2560,6 +2560,92 @@ void test_atomic_file_concurrent_writes() {
     std::filesystem::remove_all(dir, ignored);
 }
 
+
+void test_accessibility_controls() {
+    sb::Settings settings = sb::settings_defaults();
+    std::string error;
+    CHECK(settings.sound_captions);
+    CHECK(sb::settings_key_binding(settings, sb::ControlAction::Crouch) == 341);
+    CHECK(sb::settings_key_bindable(66));
+    CHECK(sb::settings_key_bindable(262));
+    CHECK(!sb::settings_key_bindable(256));
+    CHECK(sb::settings_set_key_binding(settings, sb::ControlAction::MoveForward, 66, error));
+    CHECK(sb::settings_key_binding(settings, sb::ControlAction::MoveForward) == 66);
+    CHECK(!sb::settings_set_key_binding(settings, sb::ControlAction::MoveBackward, 66, error));
+    CHECK(!error.empty());
+    CHECK(!sb::settings_set_key_binding(settings, sb::ControlAction::Interact, 256, error));
+    CHECK(!sb::settings_set_key_binding(settings, static_cast<sb::ControlAction>(sb::kControlActionCount), 65, error));
+    sb::Settings duplicate = sb::settings_defaults();
+    duplicate.bindings.keys[1] = duplicate.bindings.keys[0];
+    CHECK(!sb::settings_validate(duplicate, error));
+
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::Footstep)) == "caption_footstep");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::EnemySuspicious)) == "caption_enemy_suspicious");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::EnemySearching)) == "caption_enemy_searching");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::EnemyLost)) == "caption_enemy_lost_player");
+    CHECK(sb::sound_caption_key(sb::SoundCue::UiClick) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::Count) == nullptr);
+
+    sb::MenuState menu;
+    sb::menu_open(menu, false, false);
+    menu.main_index = 4;
+    sb::MenuInput input;
+    input.confirm = true;
+    sb::MenuResult result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Controls);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.awaiting_key_binding);
+    input = sb::MenuInput{};
+    input.key_pressed = 73;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.awaiting_key_binding && !result.changed);
+    CHECK(menu.status_text == "controls_key_duplicate");
+    input = sb::MenuInput{};
+    input.key_pressed = 66;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && !menu.awaiting_key_binding);
+    CHECK(sb::settings_key_binding(settings, sb::ControlAction::MoveForward) == 66);
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Main);
+
+    sb::menu_select_setting(menu, sb::SettingsRow::SoundCaptions);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && !settings.sound_captions);
+    menu.category = sb::SettingsCategory::Audio;
+    menu.page = sb::MenuPage::Settings;
+    menu.settings_index = 6;  // Audio category Reset row (Category, volume, effects, interface, captions, mute, Reset).
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && settings.sound_captions);
+
+    CHECK(sb::settings_set_key_binding(settings, sb::ControlAction::MoveForward, 66, error));
+    menu.category = sb::SettingsCategory::Controls;
+    menu.page = sb::MenuPage::Settings;
+    menu.settings_index = 5;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed);
+    CHECK(sb::settings_key_binding(settings, sb::ControlAction::MoveForward) == 87);
+
+    sb::menu_select_setting(menu, sb::SettingsRow::BrightnessCalibration);
+    input = sb::MenuInput{};
+    input.confirm = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Calibration);
+    input = sb::MenuInput{};
+    input.right = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.changed && near(settings.brightness, 1.05f));
+    input = sb::MenuInput{};
+    input.back = true;
+    result = sb::menu_handle(menu, input, settings);
+    CHECK(result.click && menu.page == sb::MenuPage::Settings);
+}
+
 void test_settings_file_round_trip_and_corrupt() {
     std::string error;
     sb::Settings defaults = sb::settings_defaults();
@@ -2568,7 +2654,7 @@ void test_settings_file_round_trip_and_corrupt() {
 
     std::string text;
     CHECK(sb::settings_to_json(defaults, text, error));
-    CHECK(text.find("\"version\": 3") != std::string::npos);
+    CHECK(text.find("\"version\": 4") != std::string::npos);
     sb::Settings parsed;
     CHECK(sb::settings_from_json(text, parsed, error));
     CHECK(near(parsed.master_volume, defaults.master_volume));
@@ -2608,9 +2694,35 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(near(parsed.vertex_snap_amount, 0.4f));
     CHECK(parsed.four_three_mode);
 
+    custom.sound_captions = false;
+    CHECK(sb::settings_set_key_binding(custom, sb::ControlAction::MoveForward, 66, error));
+    CHECK(sb::settings_to_json(custom, text, error));
+    CHECK(sb::settings_from_json(text, parsed, error));
+    CHECK(!parsed.sound_captions);
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::MoveForward) == 66);
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Crouch) == 341);
+
+    // A version-3 file lacks the new properties and loads their defaults.
+    std::string version_three = text;
+    const std::size_t v4_fields = version_three.find("  \"sound_captions\":");
+    CHECK(v4_fields != std::string::npos);
+    if (v4_fields != std::string::npos) {
+        const std::size_t preceding_comma = version_three.rfind(',', v4_fields);
+        CHECK(preceding_comma != std::string::npos);
+        if (preceding_comma != std::string::npos) {
+            version_three.erase(preceding_comma);
+            version_three += "\n}\n";
+        }
+    }
+    version_three.replace(version_three.find("\"version\": 4"),
+                          std::string("\"version\": 4").size(), "\"version\": 3");
+    CHECK(sb::settings_from_json(version_three, parsed, error));
+    CHECK(parsed.sound_captions);
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::MoveForward) == 87);
+
     // Unknown version, malformed JSON, missing fields and out-of-range values fail.
     std::string bad = text;
-    bad.replace(bad.find("\"version\": 3"), std::string("\"version\": 3").size(), "\"version\": 4");
+    bad.replace(bad.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 5");
     CHECK(!sb::settings_from_json(bad, parsed, error));
     CHECK(!error.empty());
     CHECK(!sb::settings_from_json("{not json", parsed, error));
@@ -2629,6 +2741,15 @@ void test_settings_file_round_trip_and_corrupt() {
     bad = text;
     bad.replace(bad.find("0.7500"), 6, "1e300");
     CHECK(!sb::settings_from_json(bad, parsed, error));
+    bad = text;
+    const std::size_t binding_array = bad.find("\"key_bindings\": [");
+    CHECK(binding_array != std::string::npos);
+    if (binding_array != std::string::npos) {
+        const std::size_t first_key = bad.find("66", binding_array);
+        CHECK(first_key != std::string::npos);
+        if (first_key != std::string::npos) bad.replace(first_key, 2, "83");
+        CHECK(!sb::settings_from_json(bad, parsed, error));
+    }
 
     // Version 1 settings migrate with the default CRT amount.
     std::string legacy = text;
@@ -2636,7 +2757,7 @@ void test_settings_file_round_trip_and_corrupt() {
     const std::size_t crt_offset = legacy.find(crt_line);
     CHECK(crt_offset != std::string::npos);
     legacy.erase(crt_offset, crt_line.size());
-    legacy.replace(legacy.find("\"version\": 3"), std::string("\"version\": 3").size(), "\"version\": 1");
+    legacy.replace(legacy.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 1");
     CHECK(sb::settings_from_json(legacy, parsed, error));
     CHECK(near(parsed.crt_amount, defaults.crt_amount));
 
@@ -3446,6 +3567,7 @@ int main() {
     test_game_sequenced_scares();
     test_game_save_load_round_trip_and_rejection();
     test_atomic_file_concurrent_writes();
+    test_accessibility_controls();
     test_settings_file_round_trip_and_corrupt();
     test_sound_queue_and_spatialization();
     test_menu_model();

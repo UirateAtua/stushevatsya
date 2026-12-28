@@ -22,6 +22,28 @@ const char* sound_cue_name(SoundCue cue) {
     return "";
 }
 
+const char* sound_caption_key(SoundCue cue) {
+    switch (cue) {
+        case SoundCue::Footstep: return "caption_footstep";
+        case SoundCue::DoorSlide: return "caption_door_slide";
+        case SoundCue::DoorClunk: return "caption_door_clunk";
+        case SoundCue::EnemyStep: return "caption_enemy_step";
+        case SoundCue::EnemySuspicious: return "caption_enemy_suspicious";
+        case SoundCue::EnemySearching: return "caption_enemy_searching";
+        case SoundCue::EnemyLost: return "caption_enemy_lost_player";
+        case SoundCue::Caught: return "caption_caught";
+        case SoundCue::BottleImpact: return "caption_bottle_impact";
+        case SoundCue::ScareStinger:
+        case SoundCue::ScareMonitorPop:
+        case SoundCue::ScareMetalRattle: return "caption_scare";
+        case SoundCue::HideRustle: return "caption_hide_rustle";
+        case SoundCue::NoteRustle: return "caption_note_rustle";
+        case SoundCue::UiClick:
+        case SoundCue::Count: return nullptr;
+    }
+    return nullptr;
+}
+
 bool sound_cue_is_scare_name(const std::string& name) {
     for (const SoundCueInfo& info : kSoundCueCatalog) {
         if (name == info.identifier) return info.scare;

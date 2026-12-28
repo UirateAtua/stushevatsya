@@ -3,25 +3,15 @@
 A small first-person horror game in a PSX / early-3D style, for Windows and Linux.
 C++17 and raylib 6.2. The title is temporary.
 
-**Status:** M2 enemy/noise/fail gameplay, M3 inventory/key puzzle, M4 enemy-AI polish
-and versioned single-slot save/load, the M5 content/art pipeline, the M7 thrown-bottle
-flight model, the M8 hiding nooks and readable notes, the M9 progression system, and
-the M10 multi-map campaign loop are implemented. M5 includes three
-ordered environmental scares, room-specific props/materials, a Blender-to-cooker
-static-mesh interchange workflow and the configurable CRT post pass. M7 replaces the
-instant throw noise with a deterministic fixed-tick ballistic bottle: it is released at the
-eye along the view direction, flies under gravity, is swept against walls, props and
-doors, and emits its impact noise and cue only where and when it lands. M8 adds crouch
-nooks under the room tables (aim and press E to hide; a hidden player is invisible to the
-enemy unless it is chasing at arm's length), note pickups that open a paper overlay
-(E to read, notes stay in the world), and a batched actor draw that renders the enemy
-rigs and in-flight bottles in a single world-shader draw call. The GitHub Actions
-workflow defines Windows and Linux release artifacts with cooked assets and shaders.
-Gamepad support is deferred. Two connected cooked test maps (`relay` and the small generic `annex`)
-has intake, treatment and storage rooms off an L-shaped hall, three sliding doors,
-props, lights, synthesized audio, a startup main menu and pause/settings menu with
-saved settings, fullscreen by default, head bob, 4:3 mode, and F1/F2/F3/F4/F5 debug
-controls.
+**Status:** M10 multi-map campaign progression and save/restore, M11 multi-enemy
+AI with adaptive patrol pacing and investigation/search/lost-sight audio cues, and M12
+keyboard rebinding, directional sound captions and brightness calibration are implemented.
+The game retains the PSX-style rendering and content pipeline, deterministic fixed-tick
+simulation, environmental scares, hiding and note overlays, and the two connected
+generic test maps (`relay` and `annex`). FOV, head bob, crouch and other existing
+options remain available; settings are stored as version 4 and migrate older settings
+files. Gamepad support remains deferred. GitHub Actions builds Windows and Linux
+release artifacts with cooked assets and shaders.
 
 ## Get a build without installing anything
 Open the repository's **Actions** tab, pick the latest successful run, and download
@@ -98,9 +88,9 @@ Cooked output is ignored by git; never hand-edit it.
 
 ## Controls and settings
 M9 adds switches (`E`), trigger zones, an on-screen objective and sealed doors, all set up in the
-level file. The demo content is placeholder. Saves use version 9; **older saves are not loaded**.
+level file. The demo content is placeholder. Saves use version 10; **older saves are not loaded**.
 
-Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare battery,
+Added in M6: `Left Ctrl` crouch by default (hold, or toggle in settings; controls can be rebound), `R` use a spare battery,
 `G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
 it flies from the eye along the view direction, arcs under gravity, breaks against the
 first wall, prop, door or the floor, and only then emits its noise and the bottle impact
@@ -115,9 +105,11 @@ collect the flashlight pickup in the intake room to obtain it with a full charge
 right mouse to toggle it; `R` recharges it afterward. Spare batteries can be collected first,
 but cannot be used until the flashlight is owned.
 Settings are split into Video, Audio and Controls pages, each with a reset row; video adds
-window size, render resolution, frame limit, gamma, vignette and an FPS counter. Settings
-use file version 3 (older files still load). Saves use version 9; **older saves are not
-loaded**. A bar at the top of the screen fills as the enemy notices you.
+window size, render resolution, frame limit, gamma, vignette, a brightness calibration
+screen and an FPS counter. Audio includes optional directional sound captions. Use the
+main-menu Controls page to rebind gameplay keys; duplicate and reserved keys are rejected.
+Settings use file version 4 (versions 1–3 still load). Saves use version 10; **older saves
+are not loaded**. A bar at the top of the screen fills as the enemy notices you.
 
 The game starts at the title menu (Start Game, Continue when a valid save exists,
 Settings, Controls, Quit to desktop) with the mouse free; Esc does not dismiss it. Starting the game captures the mouse.
@@ -141,8 +133,7 @@ as versioned JSON in
 `%APPDATA%\SignalBelow\settings.json` on Windows, or
 `$XDG_DATA_HOME/signalbelow/settings.json` (else
 `~/.local/share/signalbelow/settings.json`) on Linux. Missing files use defaults;
-version-1 settings are migrated with the default CRT amount; corrupt or unknown-version
-files warn and fall back to defaults.
+settings versions 1–3 migrate with default new controls/captions (and version 1 also uses the default CRT amount); corrupt or unknown-version files warn and fall back to defaults.
 
 Debug keys: `F1` toggles the overlay (FPS, frame ms, tick, draw calls, visible
 triangles, loaded meshes/textures, player position, map, noclip, post settings including

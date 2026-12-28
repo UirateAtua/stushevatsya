@@ -40,6 +40,22 @@ bool read_bool(const JsonValue& root, const char* key, bool& out, std::string& e
     return true;
 }
 
+bool read_key_bindings(const JsonValue& root, KeyBindings& out, std::string& error) {
+    const JsonValue* keys = root.member("key_bindings");
+    if (keys == nullptr || !keys->is_array() || keys->items.size() != kControlActionCount) {
+        return fail(error, "key_bindings must contain exactly " + std::to_string(kControlActionCount) + " key codes");
+    }
+    for (std::size_t i = 0; i < kControlActionCount; ++i) {
+        const JsonValue& value = keys->items[i];
+        if (!value.is_number() || !std::isfinite(value.number) ||
+            std::floor(value.number) != value.number || value.number < 0.0 || value.number > 512.0) {
+            return fail(error, "key_bindings entries must be integer key codes");
+        }
+        out.keys[i] = static_cast<int>(value.number);
+    }
+    return true;
+}
+
 std::string number_text(float value) {
     char buffer[32];
     std::snprintf(buffer, sizeof(buffer), "%.4f", static_cast<double>(value));
@@ -54,8 +70,40 @@ Settings settings_defaults() {
     return Settings{};
 }
 
+int settings_key_binding(const Settings& settings, ControlAction action) {
+    const std::size_t index = static_cast<std::size_t>(action);
+    return index < settings.bindings.keys.size() ? settings.bindings.keys[index] : -1;
+}
+
+bool settings_key_bindable(int key) {
+    // Avoid Escape, Enter, Tab and function keys reserved for menus/debug tools.
+    return (key >= 48 && key <= 57) || (key >= 65 && key <= 90) || key == 32 ||
+           key == 340 || key == 341 || key == 342 || key == 344 || key == 345 || key == 346 ||
+           (key >= 262 && key <= 265);
+}
+
+bool settings_set_key_binding(Settings& settings, ControlAction action, int key, std::string& error) {
+    error.clear();
+    const std::size_t index = static_cast<std::size_t>(action);
+    if (index >= settings.bindings.keys.size()) return fail(error, "unknown control action");
+    if (!settings_key_bindable(key)) return fail(error, "that key is reserved or unsupported");
+    for (std::size_t i = 0; i < settings.bindings.keys.size(); ++i) {
+        if (i != index && settings.bindings.keys[i] == key) {
+            return fail(error, "that key is already assigned");
+        }
+    }
+    settings.bindings.keys[index] = key;
+    return true;
+}
+
 bool settings_validate(const Settings& s, std::string& error) {
     error.clear();
+    for (std::size_t i = 0; i < s.bindings.keys.size(); ++i) {
+        if (!settings_key_bindable(s.bindings.keys[i])) return fail(error, "key binding is reserved or unsupported");
+        for (std::size_t j = i + 1u; j < s.bindings.keys.size(); ++j) {
+            if (s.bindings.keys[i] == s.bindings.keys[j]) return fail(error, "key bindings must be unique");
+        }
+    }
     if (!std::isfinite(s.master_volume) || s.master_volume < 0.0f || s.master_volume > 1.0f) {
         return fail(error, "master_volume out of range");
     }
@@ -123,7 +171,14 @@ bool settings_to_json(const Settings& s, std::string& output, std::string& error
     out += "  \"render_height\": " + number_text(s.render_height) + ",\n";
     out += "  \"window_height\": " + number_text(s.window_height) + ",\n";
     out += "  \"show_fps\": " + std::string(s.show_fps ? "true" : "false") + ",\n";
-    out += "  \"crouch_toggle\": " + std::string(s.crouch_toggle ? "true" : "false") + "\n";
+    out += "  \"crouch_toggle\": " + std::string(s.crouch_toggle ? "true" : "false") + ",\n";
+    out += "  \"sound_captions\": " + std::string(s.sound_captions ? "true" : "false") + ",\n";
+    out += "  \"key_bindings\": [";
+    for (std::size_t i = 0; i < s.bindings.keys.size(); ++i) {
+        if (i != 0u) out += ", ";
+        out += std::to_string(s.bindings.keys[i]);
+    }
+    out += "]\n";
     out += "}\n";
     output = out;
     return true;
@@ -136,7 +191,7 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
     if (!root.is_object()) return fail(error, "settings root must be an object");
     const JsonValue* version = root.member("version");
     if (version == nullptr || !version->is_number() || !std::isfinite(version->number) ||
-        (version->number != 1.0 && version->number != 2.0 &&
+        (version->number != 1.0 && version->number != 2.0 && version->number != 3.0 &&
          version->number != static_cast<double>(kSettingsVersion))) {
         return fail(error, "unsupported settings version");
     }
@@ -169,6 +224,9 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
          !read_bool(root, "crouch_toggle", parsed.crouch_toggle, error))) {
         return false;
     }
+    if (file_version >= 4 &&
+        (!read_bool(root, "sound_captions", parsed.sound_captions, error) ||
+         !read_key_bindings(root, parsed.bindings, error))) return false;
     if (!settings_validate(parsed, error)) return false;
     out = parsed;
     return true;

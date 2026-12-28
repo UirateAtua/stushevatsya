@@ -1,14 +1,41 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace sb {
 
-constexpr int kSettingsVersion = 3;
+constexpr int kSettingsVersion = 4;
 
 // User settings persisted as versioned JSON. All fields are validated on load;
 // a corrupt file or an unknown version is discarded for defaults.
+enum class ControlAction : uint8_t {
+    MoveForward = 0,
+    MoveBackward,
+    MoveLeft,
+    MoveRight,
+    Interact,
+    Flashlight,
+    Sprint,
+    Crouch,
+    UseBattery,
+    ThrowItem,
+    Inventory,
+    Count,
+};
+
+constexpr std::size_t kControlActionCount = static_cast<std::size_t>(ControlAction::Count);
+
+struct KeyBindings {
+    // Raylib/GLFW key codes; kept as integers so game_core stays platform-free.
+    std::array<int, kControlActionCount> keys{{87, 83, 65, 68, 69, 70, 340, 341, 82, 71, 73}};
+};
+
 struct Settings {
+    KeyBindings bindings{};
+    bool sound_captions = true;
     float master_volume = 0.8f;         // 0..1
     bool muted = false;
     float mouse_sensitivity = 0.12f;    // degrees per pixel
@@ -34,6 +61,9 @@ struct Settings {
 };
 
 Settings settings_defaults();
+int settings_key_binding(const Settings& settings, ControlAction action);
+bool settings_key_bindable(int key);
+bool settings_set_key_binding(Settings& settings, ControlAction action, int key, std::string& error);
 
 bool settings_validate(const Settings& settings, std::string& error);
 bool settings_to_json(const Settings& settings, std::string& output, std::string& error);

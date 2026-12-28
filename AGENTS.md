@@ -3,14 +3,16 @@
 Read `docs/SPEC.md` in full before changing code. It is the design contract; it wins
 if this summary and the spec disagree.
 
-## Current implementation (M10)
+## Current implementation (M12)
 Fixed-tick first-person movement, doors, pickups/inventory, flashlight batteries,
 deterministic thrown bottles, three enemy archetypes, awareness/perception, hiding
-nooks, readable notes, one-shot triggers, progress flags, objectives, flag-sealed doors
-and authored multi-map exits are implemented. Campaign state carries inventory and
-flags, retains each visited map's progress, and saves the active map plus checkpoints.
-Game saves are version 9. The relay and annex are replaceable test fixtures, not
-established story canon.
+nooks, readable notes, one-shot triggers, progress flags, objectives, flag-sealed doors,
+authored multi-map exits, multiple enemies and adaptive patrol pacing are implemented.
+Campaign state carries inventory and flags, retains each visited map's progress, and
+saves the active map plus checkpoints. Directional sound captions, validated keyboard
+rebinding and brightness calibration are available. Game saves are version 10; settings
+are version 4 and migrate versions 1–3. The relay and annex are replaceable test
+fixtures, not established story canon.
 
 ## Story and design are undecided
 Never invent plot, names, lore, dialogue, documents, puzzle solutions, factions,
@@ -61,3 +63,9 @@ objects (for example, KEY), not story. Avoid setting-specific art, words and log
   after integer upscale. Keep 216 px and 240 px layouts overlap-free.
 - CRT amount 0.00 remains a clean pass; test 0.00, 0.30 and 1.00 when changing it.
 - One gate per session: pass it, commit when Git metadata is available, report and stop.
+
+## GitHub milestone workflow
+- Start each milestone from the latest `main`; never continue from a stale or divergent milestone branch.
+- Keep milestone PRs focused and target `main`.
+- A push or open PR is not integration: mark a milestone complete only after it is merged into `main` and CI passes on the merged result.
+- Before starting another milestone, verify the current `main` SHA and the latest Actions result.

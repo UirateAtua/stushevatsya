@@ -7,7 +7,7 @@ namespace sb {
 
 // Samples keyboard/mouse once per rendered frame into the PlayerInput seam.
 // Button edges are one-frame events; the game latches them until a tick runs.
-PlayerInput poll_player_input();
+PlayerInput poll_player_input(const Settings& settings);
 void capture_mouse(bool capture);
 
 struct DebugKeys {
@@ -20,7 +20,7 @@ struct DebugKeys {
 };
 
 DebugKeys poll_debug_keys();
-bool inventory_key_pressed();
+bool inventory_key_pressed(const Settings& settings);
 
 // Keyboard navigation for the pause/settings menu. Esc is reported as `back`.
 // Held left/right state and delta time drive key-repeat on settings values.

@@ -1353,7 +1353,6 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
     }
     camera.pos.y += eye;
     camera.flashlight = player.flashlight;
-    camera.flashlight = player.flashlight;
     if (config.head_bob) {
         const float phase = player.prev_bob_phase + (player.bob_phase - player.prev_bob_phase) * a;
         const float weight = player.prev_bob_weight + (player.bob_weight - player.prev_bob_weight) * a;

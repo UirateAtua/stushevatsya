@@ -855,8 +855,8 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         tick_input.throw_item = false;
         tick_input.use_battery = false;
     }
-    if (game.hiding_spot >= 0) {
-        if (input.interact &&
+    if (game.hiding_spot >= 0 || (game.hide_transition_valid && player.hide_blend > 0.0f)) {
+        if (game.hiding_spot >= 0 && input.interact &&
             static_cast<std::size_t>(game.hiding_spot) < game.map.hiding_spots.size()) {
             leave_hiding_spot(game, config);
         }

@@ -1662,42 +1662,68 @@ def main():
         objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
     validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out)
 
-    enemy_out = None
-    raw_enemy = level.get("enemy")
-    if raw_enemy is not None:
+    def cook_enemy(raw_enemy, prefix, enemy_id):
         if not isinstance(raw_enemy, dict):
-            fail("enemy must be an object")
+            fail(f"{prefix} must be an object")
         archetype = raw_enemy.get("archetype", "stalker")
         if archetype not in ("stalker", "crawler", "heavy"):
-            fail("enemy.archetype must be stalker, crawler or heavy")
+            fail(f"{prefix}.archetype must be stalker, crawler or heavy")
         spawn = raw_enemy.get("spawn")
         if not isinstance(spawn, dict):
-            fail("enemy.spawn must be an object")
-        enemy_pos = need_vec3(spawn.get("pos"), "enemy.spawn.pos")
+            fail(f"{prefix}.spawn must be an object")
+        enemy_pos = need_vec3(spawn.get("pos"), f"{prefix}.spawn.pos")
         enemy_yaw = spawn.get("yaw_degrees", 0.0)
         if not is_num(enemy_yaw):
-            fail("enemy.spawn.yaw_degrees must be a number")
+            fail(f"{prefix}.spawn.yaw_degrees must be a number")
         raw_patrol = raw_enemy.get("patrol")
         if not isinstance(raw_patrol, list) or not raw_patrol:
-            fail("enemy.patrol must be a non-empty array")
+            fail(f"{prefix}.patrol must be a non-empty array")
         patrol_out = []
         for index, point in enumerate(raw_patrol):
             if not isinstance(point, dict):
-                fail(f"enemy.patrol[{index}] must be an object")
+                fail(f"{prefix}.patrol[{index}] must be an object")
             pos = point.get("pos")
             if not isinstance(pos, list) or len(pos) != 2 or not all(is_num(v) for v in pos):
-                fail(f"enemy.patrol[{index}].pos must be [x, z]")
+                fail(f"{prefix}.patrol[{index}].pos must be [x, z]")
             wait = point.get("wait", 0.0)
             if not is_num(wait) or wait < 0.0:
-                fail(f"enemy.patrol[{index}].wait must be a non-negative number")
+                fail(f"{prefix}.patrol[{index}].wait must be a non-negative number")
             patrol_out.append({"pos": [round_out(v) for v in pos], "wait": round_out(wait)})
         tuning = raw_enemy.get("tuning", {})
         if not isinstance(tuning, dict) or not all(is_num(v) and 0 < v <= 1000 for v in tuning.values()):
-            fail("enemy.tuning must be an object of positive numbers up to 1000")
-        enemy_out = {"archetype": archetype,
-                     "spawn": {"pos": [round_out(v) for v in enemy_pos],
-                               "yaw_degrees": round_out(enemy_yaw)}, "patrol": patrol_out,
-                     **({"tuning": tuning} if tuning else {})}
+            fail(f"{prefix}.tuning must be an object of positive numbers up to 1000")
+        result = {
+            "id": enemy_id,
+            "archetype": archetype,
+            "spawn": {"pos": [round_out(v) for v in enemy_pos],
+                      "yaw_degrees": round_out(enemy_yaw)},
+            "patrol": patrol_out,
+        }
+        if tuning:
+            result["tuning"] = {key: round_out(value) for key, value in sorted(tuning.items())}
+        return result
+
+    enemy_out = None
+    enemies_out = None
+    raw_enemy = level.get("enemy")
+    raw_enemies = level.get("enemies")
+    if raw_enemy is not None and raw_enemies is not None:
+        fail("define either enemy or enemies, not both")
+    if raw_enemy is not None:
+        enemy_out = cook_enemy(raw_enemy, "enemy", "enemy")
+    elif raw_enemies is not None:
+        if not isinstance(raw_enemies, list) or not 1 <= len(raw_enemies) <= 8:
+            fail("enemies must be an array containing between 1 and 8 enemy definitions")
+        enemies_out = []
+        enemy_ids = set()
+        for index, raw in enumerate(raw_enemies):
+            if not isinstance(raw, dict):
+                fail(f"enemies[{index}] must be an object")
+            enemy_id = need_identifier(raw.get("id"), f"enemies[{index}].id")
+            if enemy_id in enemy_ids:
+                fail(f"duplicate enemy id: {enemy_id}")
+            enemy_ids.add(enemy_id)
+            enemies_out.append(cook_enemy(raw, f"enemies[{index}]", enemy_id))
 
     runtime_map = {
         "version": 1,
@@ -1731,6 +1757,7 @@ def main():
         "objectives": objectives_out,
         "exits": exits_out,
         **({"enemy": enemy_out} if enemy_out is not None else {}),
+        **({"enemies": enemies_out} if enemies_out is not None else {}),
     }
     staged_map_path = os.path.join(staging_map_dir, "map.json")
     with open(staged_map_path, "w", encoding="utf-8", newline="\n") as handle:

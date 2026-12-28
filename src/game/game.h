@@ -54,6 +54,24 @@ struct ProjectileRenderState {
     Vec3 velocity;
 };
 
+// Progress retained when leaving a map. IDs and kinds accompany state arrays
+// so a later visit can reject incompatible level data.
+struct CampaignMapState {
+    std::string map_name;
+    std::vector<std::string> door_ids;
+    std::vector<uint8_t> door_open_target;
+    std::vector<float> door_progress;
+    std::vector<std::string> pickup_ids;
+    std::vector<std::string> pickup_kinds;
+    std::vector<uint8_t> pickup_taken;
+    std::vector<uint8_t> note_read;
+    std::vector<std::string> trigger_ids;
+    std::vector<uint8_t> trigger_fired;
+    std::vector<std::string> scare_ids;
+    std::vector<uint8_t> scare_triggered;
+    std::vector<uint8_t> scare_pending;
+};
+
 struct GameConfig {
     PlayerConfig player;
     EnemyConfig enemy;
@@ -128,6 +146,10 @@ struct GameState {
     int fail_count = 0;
     bool failed = false;
     bool noclip = false;
+    bool flashlight_owned = false;  // persists even when this map has no flashlight pickup
+    std::vector<std::string> campaign_flags;
+    std::vector<CampaignMapState> level_states;  // snapshots of maps visited earlier
+    std::string requested_level;  // destination requested by a map exit
     std::vector<uint8_t> pickup_taken;
     std::vector<uint8_t> trigger_fired;
     int message_trigger = -1;          // trigger whose text is showing
@@ -158,6 +180,14 @@ struct GameState {
 
 bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const GameConfig& config,
                 std::string& error);
+
+// Enter a different map without discarding campaign inventory, flags or
+// previously visited level state. out is unchanged if initialization fails.
+bool game_enter_level(const GameState& current, const RuntimeMap& next_map, const GameConfig& config,
+                      GameState& out, std::string& error);
+const CampaignMapState* find_campaign_state(const std::vector<CampaignMapState>& states,
+                                            const std::string& map_name);
+CampaignMapState campaign_capture_map(const GameState& game);
 
 // Rebuilds the world from `map`. Keeps the player position if it is still free
 // (otherwise uses spawn), preserves look, resets doors closed, pickups/inventory

@@ -54,6 +54,29 @@ bool contains_point(const float bounds_min[3], const float bounds_max[3], Vec3 p
            point.z >= bounds_min[2] && point.z <= bounds_max[2];
 }
 
+void add_campaign_flag(GameState& game, const std::string& flag) {
+    if (!flag.empty() && std::find(game.campaign_flags.begin(), game.campaign_flags.end(), flag) ==
+                             game.campaign_flags.end()) {
+        game.campaign_flags.push_back(flag);
+    }
+}
+
+std::vector<std::string> available_campaign_flags(const GameState& game) {
+    std::vector<std::string> flags = game.campaign_flags;
+    const auto add = [&](const std::string& flag) {
+        if (!flag.empty() && std::find(flags.begin(), flags.end(), flag) == flags.end()) flags.push_back(flag);
+    };
+    for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
+        const bool used = (i < game.pickup_taken.size() && game.pickup_taken[i] != 0u) ||
+                          (i < game.note_read.size() && game.note_read[i] != 0u);
+        if (used) add(game.map.pickups[i].sets_flag);
+    }
+    for (std::size_t i = 0; i < game.map.triggers.size() && i < game.trigger_fired.size(); ++i) {
+        if (game.trigger_fired[i] != 0u) add(game.map.triggers[i].sets_flag);
+    }
+    return flags;
+}
+
 int required_pickup(const GameState& game, int door_index) {
     const std::string& id = game.map.doors[static_cast<std::size_t>(door_index)].required_item;
     for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
@@ -180,6 +203,10 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.player.pitch_degrees = 0.0f;
     game.player.flashlight = false;
     game.player.battery = 0.0f;
+    game.flashlight_owned = false;
+    game.campaign_flags.clear();
+    game.level_states.clear();
+    game.requested_level.clear();
     game.player.crouched = false;
     game.player.crouch_blend = 0.0f;
     game.player.prev_crouch_blend = 0.0f;
@@ -225,6 +252,153 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
     fresh.map = map;
     if (!initialize_owned_map(fresh, seed, config, error)) return false;
     game = std::move(fresh);
+    return true;
+}
+
+const CampaignMapState* find_campaign_state(const std::vector<CampaignMapState>& states,
+                                            const std::string& map_name) {
+    for (const CampaignMapState& state : states) {
+        if (state.map_name == map_name) return &state;
+    }
+    return nullptr;
+}
+
+CampaignMapState campaign_capture_map(const GameState& game) {
+    CampaignMapState state;
+    state.map_name = game.map.name;
+    for (std::size_t i = 0; i < game.map.doors.size() && i < game.world.doors.size(); ++i) {
+        state.door_ids.push_back(game.map.doors[i].id);
+        state.door_open_target.push_back(game.world.doors[i].open_target ? 1u : 0u);
+        state.door_progress.push_back(game.world.doors[i].progress);
+    }
+    state.pickup_taken = game.pickup_taken;
+    state.note_read = game.note_read;
+    for (const MapPickup& pickup : game.map.pickups) {
+        state.pickup_ids.push_back(pickup.id);
+        state.pickup_kinds.push_back(pickup.kind);
+    }
+    state.trigger_fired = game.trigger_fired;
+    for (const MapTrigger& trigger : game.map.triggers) state.trigger_ids.push_back(trigger.id);
+    state.scare_triggered = game.scare_triggered;
+    state.scare_pending = game.scare_pending;
+    for (const MapScare& scare : game.map.scares) state.scare_ids.push_back(scare.id);
+    return state;
+}
+
+bool game_enter_level(const GameState& current, const RuntimeMap& next_map, const GameConfig& config,
+                      GameState& out, std::string& error) {
+    error.clear();
+    if (current.failed || current.noclip || current.hiding_spot >= 0 || current.reading_note >= 0) {
+        error = "cannot change levels while the player is in a modal or failed state";
+        return false;
+    }
+    if (next_map.name.empty() || next_map.name == current.map.name) {
+        error = "destination map must have a different non-empty name";
+        return false;
+    }
+
+    GameState next;
+    next.map = next_map;
+    if (!initialize_owned_map(next, current.seed, config, error)) return false;
+    next.inventory = current.inventory;
+    next.batteries = current.batteries;
+    next.throwables = current.throwables;
+    next.flashlight_owned = current.flashlight_owned;
+    next.player.battery = current.player.battery;
+    next.player.flashlight = current.player.flashlight && next.flashlight_owned && next.player.battery > 0.0f;
+    next.campaign_flags = available_campaign_flags(current);
+    next.level_states = current.level_states;
+    next.rng.state = current.rng.state;
+    next.tick_count = current.tick_count;
+    next.reload_count = current.reload_count;
+    next.fail_count = current.fail_count;
+
+    CampaignMapState departed = campaign_capture_map(current);
+    auto old_state = std::find_if(next.level_states.begin(), next.level_states.end(),
+        [&](const CampaignMapState& state) { return state.map_name == departed.map_name; });
+    if (old_state == next.level_states.end()) next.level_states.push_back(std::move(departed));
+    else *old_state = std::move(departed);
+
+    const CampaignMapState* saved = find_campaign_state(next.level_states, next.map.name);
+    if (saved != nullptr) {
+        if (saved->door_ids.size() != next.map.doors.size() ||
+            saved->door_open_target.size() != next.map.doors.size() ||
+            saved->door_progress.size() != next.map.doors.size() ||
+            saved->pickup_ids.size() != next.map.pickups.size() ||
+            saved->pickup_kinds.size() != next.map.pickups.size() ||
+            saved->pickup_taken.size() != next.map.pickups.size() ||
+            saved->note_read.size() != next.map.pickups.size() ||
+            saved->trigger_ids.size() != next.map.triggers.size() ||
+            saved->trigger_fired.size() != next.map.triggers.size() ||
+            saved->scare_ids.size() != next.map.scares.size() ||
+            saved->scare_triggered.size() != next.map.scares.size() ||
+            saved->scare_pending.size() != next.map.scares.size()) {
+            error = "saved progress for destination map has incompatible array sizes";
+            return false;
+        }
+        for (std::size_t i = 0; i < next.map.doors.size(); ++i) {
+            if (saved->door_ids[i] != next.map.doors[i].id ||
+                !std::isfinite(saved->door_progress[i]) || saved->door_progress[i] < 0.0f ||
+                saved->door_progress[i] > 1.0f || saved->door_open_target[i] > 1u) {
+                error = "saved progress for destination map has incompatible door data";
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < next.map.pickups.size(); ++i) {
+            if (saved->pickup_ids[i] != next.map.pickups[i].id ||
+                saved->pickup_kinds[i] != next.map.pickups[i].kind ||
+                saved->pickup_taken[i] > 1u || saved->note_read[i] > 1u ||
+                (saved->note_read[i] != 0u && next.map.pickups[i].kind != "note")) {
+                error = "saved progress for destination map has incompatible pickup data";
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < next.map.triggers.size(); ++i) {
+            if (saved->trigger_ids[i] != next.map.triggers[i].id || saved->trigger_fired[i] > 1u) {
+                error = "saved progress for destination map has incompatible trigger data";
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < next.map.scares.size(); ++i) {
+            if (saved->scare_ids[i] != next.map.scares[i].id ||
+                saved->scare_triggered[i] > 1u || saved->scare_pending[i] > 1u ||
+                (saved->scare_triggered[i] != 0u && saved->scare_pending[i] != 0u)) {
+                error = "saved progress for destination map has incompatible scare data";
+                return false;
+            }
+        }
+        next.pickup_taken = saved->pickup_taken;
+        next.note_read = saved->note_read;
+        next.trigger_fired = saved->trigger_fired;
+        next.scare_triggered = saved->scare_triggered;
+        next.scare_pending = saved->scare_pending;
+        for (std::size_t i = 0; i < next.world.doors.size(); ++i) {
+            DoorState& door = next.world.doors[i];
+            door.open_target = saved->door_open_target[i] != 0u;
+            door.progress = saved->door_progress[i];
+            door.prev_progress = door.progress;
+            const bool has_key = next.map.doors[i].required_item.empty() ||
+                                 game_has_item(next, next.map.doors[i].required_item);
+            const bool has_flag = game_has_flag(next, next.map.doors[i].required_flag);
+            if (!has_key || !has_flag) {
+                if (door.open_target || door.progress > 0.0001f) {
+                    error = "saved destination door is open without its required campaign state";
+                    return false;
+                }
+            } else {
+                world_unlock_door(next.world, static_cast<int>(i));
+            }
+        }
+    }
+
+    game_update_doors(next);
+    next.door_target_before.resize(next.world.doors.size());
+    next.door_progress_before.resize(next.world.doors.size());
+    for (std::size_t i = 0; i < next.world.doors.size(); ++i) {
+        next.door_target_before[i] = next.world.doors[i].open_target ? 1u : 0u;
+        next.door_progress_before[i] = next.world.doors[i].progress;
+    }
+    out = std::move(next);
     return true;
 }
 
@@ -336,10 +510,7 @@ bool game_has_item(const GameState& game, const std::string& item_id) {
 }
 
 bool game_has_flashlight(const GameState& game) {
-    for (const MapPickup& pickup : game.map.pickups) {
-        if (pickup.kind == "flashlight" && game_has_item(game, pickup.id)) return true;
-    }
-    return false;
+    return game.flashlight_owned;
 }
 
 bool game_is_hidden(const GameState& game) {
@@ -405,6 +576,9 @@ void leave_hiding_spot(GameState& game, const GameConfig& config) {
 
 bool game_has_flag(const GameState& game, const std::string& flag) {
     if (flag.empty()) return true;
+    if (std::find(game.campaign_flags.begin(), game.campaign_flags.end(), flag) != game.campaign_flags.end()) {
+        return true;
+    }
     for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
         const bool used = (i < game.pickup_taken.size() && game.pickup_taken[i] != 0u) ||
                           (i < game.note_read.size() && game.note_read[i] != 0u);
@@ -730,6 +904,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         } else if (target.kind == InteractionKind::Use && target.index >= 0 &&
                    static_cast<std::size_t>(target.index) < game.pickup_taken.size()) {
             game.pickup_taken[static_cast<std::size_t>(target.index)] = 1u;
+            add_campaign_flag(game, game.map.pickups[static_cast<std::size_t>(target.index)].sets_flag);
             push_ui_click(game);
         } else if (target.kind == InteractionKind::Pickup && target.index >= 0 &&
                    static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
@@ -739,6 +914,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 // Notes stay in the world; reading opens the overlay and latches.
                 game.reading_note = static_cast<int>(pickup_index);
                 if (pickup_index < game.note_read.size()) game.note_read[pickup_index] = 1u;
+                add_campaign_flag(game, pickup.sets_flag);
                 SoundEvent rustle;
                 rustle.cue = SoundCue::NoteRustle;
                 rustle.spatial = true;
@@ -768,10 +944,12 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                         game.inventory.push_back(pickup.id);
                     }
                     if (pickup.kind == "flashlight") {
+                        game.flashlight_owned = true;
                         player.flashlight = false;
                         player.battery = 1.0f;
                     }
                     if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
+                    add_campaign_flag(game, pickup.sets_flag);
                     set_message(game, GameMessage::KeyAcquired, 180);
                 }
                 push_ui_click(game);
@@ -804,6 +982,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             continue;
         }
         game.trigger_fired[i] = 1u;
+        add_campaign_flag(game, trigger.sets_flag);
         if (!trigger.message_key.empty()) {
             game.message_trigger = static_cast<int>(i);
             set_message(game, GameMessage::Trigger, 240);
@@ -947,6 +1126,15 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         caught.pos[2] = game.enemy.pos.z;
         caught.volume = 1.0f;
         sound_push(game.sounds, caught);
+    }
+    if (game.requested_level.empty() && !game.failed && !game.noclip &&
+        game.hiding_spot < 0 && game.reading_note < 0) {
+        for (const MapExit& exit : game.map.exits) {
+            if (contains_point(exit.min, exit.max, player.pos)) {
+                game.requested_level = exit.destination;
+                break;
+            }
+        }
     }
     ++game.tick_count;
 }

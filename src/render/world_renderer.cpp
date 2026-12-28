@@ -299,7 +299,8 @@ void draw_crawler_creature(const EnemyRenderState& enemy, float animation_time, 
     constexpr float kPi = 3.14159265358979323846f;
     const bool chasing = enemy.mode == EnemyMode::Chase;
     const bool searching = enemy.mode == EnemyMode::Search || enemy.mode == EnemyMode::Investigate;
-    const float phase = enemy.moving ? enemy.gait_phase * 1.55f :
+    // The simulation already scales gait phase by this archetype's stride length.
+    const float phase = enemy.moving ? enemy.gait_phase :
                         animation_time * (searching ? 2.2f : 1.15f);
     const float body_bob = enemy.moving ? 0.012f + std::fabs(std::sin(phase * 2.0f)) * 0.022f
                                         : 0.009f * std::sin(animation_time * 2.0f);
@@ -376,7 +377,8 @@ void draw_crawler_creature(const EnemyRenderState& enemy, float animation_time, 
 void draw_heavy_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
     const bool chasing = enemy.mode == EnemyMode::Chase;
     const bool searching = enemy.mode == EnemyMode::Search || enemy.mode == EnemyMode::Investigate;
-    const float phase = enemy.moving ? enemy.gait_phase * 0.72f :
+    // Use the distance-scaled gait phase directly so foot cadence matches traversal pace.
+    const float phase = enemy.moving ? enemy.gait_phase :
                         animation_time * (searching ? 1.45f : 0.72f);
     const float stride = enemy.moving ? std::sin(phase) : 0.035f * std::sin(animation_time);
     const float bob = enemy.moving ? 0.025f + std::fabs(std::sin(phase * 2.0f)) * (chasing ? 0.075f : 0.045f)

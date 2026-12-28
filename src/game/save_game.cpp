@@ -161,6 +161,11 @@ uint32_t map_signature(const RuntimeMap& map) {
     }
     hash_byte(hash, 0xfbu);
     if (map.has_enemy) {
+        // Preserve the historic signature for the default stalker; alternate rigs also change pace.
+        if (map.enemy.archetype != "stalker") {
+            hash_byte(hash, 0xfau);
+            hash_string(hash, map.enemy.archetype);
+        }
         hash_vec3(hash, map.enemy.spawn_pos);
         hash_float(hash, map.enemy.spawn_yaw_degrees);
         for (const MapEnemyPoint& point : map.enemy.patrol) {

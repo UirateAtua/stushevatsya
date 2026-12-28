@@ -2392,6 +2392,12 @@ void test_cooked_map_save_load_round_trip() {
     CHECK(sb::game_load_from_json(json, map, config, restored, error));
     CHECK(restored.map.name == "relay" && restored.enemy.active);
     CHECK(restored.tick_count == 73 && !restored.player.flashlight);
+
+    // A changed non-default archetype also changes traversal pace, so old saves must not cross it.
+    sb::RuntimeMap changed_archetype = map;
+    changed_archetype.enemy.archetype = "heavy";
+    sb::GameState incompatible;
+    CHECK(!sb::game_load_from_json(json, changed_archetype, config, incompatible, error));
     CHECK(near(restored.player.yaw_degrees, 187.5f));
     CHECK(restored.pickup_taken.size() == original.pickup_taken.size());
     CHECK(restored.pickup_taken[0] == 1u && sb::game_has_item(restored, map.pickups[0].id));

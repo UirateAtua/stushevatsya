@@ -3006,7 +3006,11 @@ void test_hiding_spots_and_notes() {
     hidden_battery.pickup_taken[flashlight_index] = 1u;
     hidden_battery.inventory.push_back("hand_light");
     hidden_battery.hiding_spot = 0;
-    hidden_battery.player.pos = battery_map.hiding_spots[0].hide_pos;
+    hidden_battery.player.pos = sb::Vec3{
+        battery_map.hiding_spots[0].hide_pos[0],
+        battery_map.hiding_spots[0].hide_pos[1],
+        battery_map.hiding_spots[0].hide_pos[2],
+    };
     hidden_battery.player.prev_pos = hidden_battery.player.pos;
     hidden_battery.player.hide_blend = 1.0f;
     hidden_battery.player.battery = 0.35f;

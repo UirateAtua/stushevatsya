@@ -381,10 +381,18 @@ void test_map_validation() {
         CHECK(audio_zones.ambient_zones.size() == 1);
         CHECK(audio_zones.ambient_zones[0].loop == "pipe_hum");
         CHECK(near(audio_zones.ambient_zones[0].volume, 0.4f));
-        CHECK(rejects_map_edit(authored_audio_zones, R"JSON("surface": "metal")JSON", R"JSON("surface": "stone")JSON"));
-        CHECK(rejects_map_edit(authored_audio_zones, R"JSON("loop": "pipe_hum")JSON", R"JSON("loop": "unknown")JSON"));
-        CHECK(rejects_map_edit(authored_audio_zones, R"JSON("volume": 0.4)JSON", R"JSON("volume": 1.2)JSON"));
-        CHECK(rejects_map_edit(authored_audio_zones, R"JSON("crouch_radius": 3.5)JSON", R"JSON("crouch_radius": 16)JSON"));
+        const auto rejects_audio_zone_edit = [&](const std::string& from, const std::string& to) {
+            std::string invalid = authored_audio_zones;
+            const std::size_t position = invalid.find(from);
+            if (position == std::string::npos) return false;
+            invalid.replace(position, from.size(), to);
+            sb::RuntimeMap rejected;
+            return !parse_map(invalid, rejected, error) && !error.empty();
+        };
+        CHECK(rejects_audio_zone_edit(R"JSON("surface": "metal")JSON", R"JSON("surface": "stone")JSON"));
+        CHECK(rejects_audio_zone_edit(R"JSON("loop": "pipe_hum")JSON", R"JSON("loop": "unknown")JSON"));
+        CHECK(rejects_audio_zone_edit(R"JSON("volume": 0.4)JSON", R"JSON("volume": 1.2)JSON"));
+        CHECK(rejects_audio_zone_edit(R"JSON("crouch_radius": 3.5)JSON", R"JSON("crouch_radius": 16)JSON"));
     }
 
     // Enemy archetypes are authored per map; old content without the field defaults to stalker.

@@ -2694,7 +2694,6 @@ void test_cooked_map_save_load_round_trip() {
     CHECK(map.enemy.archetype == "stalker");
     CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
     map.enemy.tuning["hide_check_chance"] = 0.7f;
-    CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
 
     sb::GameConfig config;
     sb::GameState original;
@@ -2742,6 +2741,16 @@ void test_cooked_map_save_load_round_trip() {
     sb::RuntimeMap changed_tuning = map;
     changed_tuning.enemy.tuning["hide_check_chance"] += 0.1f;
     CHECK(!sb::game_load_from_json(json, changed_tuning, config, incompatible, error));
+    if (!map.triggers.empty()) {
+        sb::RuntimeMap changed_trigger = map;
+        changed_trigger.triggers[0].noise_radius += 0.1f;
+        CHECK(!sb::game_load_from_json(json, changed_trigger, config, incompatible, error));
+    }
+    if (!map.objectives.empty()) {
+        sb::RuntimeMap changed_objective = map;
+        changed_objective.objectives[0].done_flag += "_changed";
+        CHECK(!sb::game_load_from_json(json, changed_objective, config, incompatible, error));
+    }
     CHECK(near(restored.player.yaw_degrees, 187.5f));
     CHECK(restored.pickup_taken.size() == original.pickup_taken.size());
     CHECK(restored.pickup_taken[0] == 1u && sb::game_has_item(restored, map.pickups[0].id));

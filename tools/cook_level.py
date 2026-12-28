@@ -564,7 +564,7 @@ def validate_progression_graph(pickups, triggers, doors, objectives):
     return reachable
 
 
-def self_test():def self_test():
+def self_test():
     assert is_num(1) and is_num(0.5)
     assert not is_num(True) and not is_num(float("inf")) and not is_num(1e300)
     assert not is_num(10 ** 10000)

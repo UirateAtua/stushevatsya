@@ -472,6 +472,31 @@ void draw_enemy_creature(const EnemyRenderState& enemy, float animation_time, bo
     }
 }
 
+// A small low-poly thrown bottle, oriented along its flight direction. Drawn
+// with the world shader bound so fog, the flashlight and PSX snapping apply.
+void draw_thrown_bottle(const ProjectileRenderState& projectile) {
+    Vec3 dir = projectile.velocity;
+    const float speed = vec3_length(dir);
+    if (speed < 1e-4f) {
+        dir = Vec3{0.0f, 1.0f, 0.0f};
+    } else {
+        dir = Vec3{dir.x / speed, dir.y / speed, dir.z / speed};
+    }
+    const Vec3& p = projectile.pos;
+    const Color glass{58, 108, 82, 255};
+    const Color glass_dark{38, 78, 58, 255};
+    const Color cap{96, 96, 102, 255};
+    // Body, shoulder taper and neck, laid out along the flight direction.
+    const Vector3 body_a{p.x - dir.x * 0.10f, p.y - dir.y * 0.10f, p.z - dir.z * 0.10f};
+    const Vector3 body_b{p.x + dir.x * 0.02f, p.y + dir.y * 0.02f, p.z + dir.z * 0.02f};
+    const Vector3 neck_a{p.x + dir.x * 0.05f, p.y + dir.y * 0.05f, p.z + dir.z * 0.05f};
+    const Vector3 neck_b{p.x + dir.x * 0.13f, p.y + dir.y * 0.13f, p.z + dir.z * 0.13f};
+    DrawCapsule(body_a, body_b, 0.045f, 3, 5, glass);
+    DrawCapsule(neck_a, neck_b, 0.022f, 3, 5, glass_dark);
+    const Vector3 cap_pos{p.x + dir.x * 0.14f, p.y + dir.y * 0.14f, p.z + dir.z * 0.14f};
+    DrawSphereEx(cap_pos, 0.026f, 3, 5, cap);
+}
+
 // Conservative bounding-sphere test against the camera frustum and fog end.
 bool sphere_visible(const float center[3], float radius, const Vec3& cam, const CameraBasis& basis,
                     float tan_half_y, float aspect, float fog_end) {
@@ -773,6 +798,14 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         rlSetShader(renderer.world_shader.id, renderer.world_shader.locs);
         rlSetTexture(0);
         draw_enemy_creature(debug.enemy, debug.animation_time, debug.enemy_lunge);
+    }
+
+    if (!debug.projectiles.empty()) {
+        // Same untextured world-shader treatment as the enemy: fog, flashlight
+        // and vertex snapping still apply to a bottle in flight.
+        for (const ProjectileRenderState& projectile : debug.projectiles) {
+            draw_thrown_bottle(projectile);
+        }
     }
 
     if (debug.show_colliders && debug.world != nullptr) {

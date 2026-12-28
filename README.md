@@ -4,10 +4,13 @@ A small first-person horror game in a PSX / early-3D style, for Windows and Linu
 C++17 and raylib 6.2. The title is temporary.
 
 **Status:** M2 enemy/noise/fail gameplay, M3 inventory/key puzzle, M4 enemy-AI polish
-and versioned single-slot save/load, and the M5 content/art pipeline are implemented.
-M5 includes three ordered environmental scares, room-specific props/materials, a
-Blender-to-cooker static-mesh interchange workflow and the configurable CRT post pass.
-The GitHub Actions workflow defines Windows and Linux release artifacts with cooked
+and versioned single-slot save/load, the M5 content/art pipeline and the M7 thrown-bottle
+flight model are implemented. M5 includes three ordered environmental scares, room-specific
+props/materials, a Blender-to-cooker static-mesh interchange workflow and the configurable
+CRT post pass. M7 replaces the instant throw noise with a deterministic fixed-tick ballistic
+bottle: it is released at the eye along the view direction, flies under gravity, is swept
+against walls, props and doors, and emits its impact noise and cue only where and when it
+lands. The GitHub Actions workflow defines Windows and Linux release artifacts with cooked
 assets and shaders. Gamepad support is deferred. One ~20 x 20 m cooked level (`relay`)
 has intake, treatment and storage rooms off an L-shaped hall, three sliding doors,
 props, lights, synthesized audio, a startup main menu and pause/settings menu with
@@ -66,7 +69,7 @@ into `assets/maps/<name>/map.json` plus `.cmesh` files. Before cooking, the Blen
 source checker validates every referenced `.sbmesh.json` file, object name, triangle,
 normal, UV and project-relative path. The cooked-asset checker verifies every chunk,
 door and pickup texture/mesh path component by component with exact case, 64x64 PNG
-textures, all eleven runtime WAVs as 16-bit mono PCM, unique view names and required
+textures, all twelve runtime WAVs as 16-bit mono PCM, unique view names and required
 views. These checkers and `tools/check_views.py` have self-tests in `ctest`.
 Cooked output is ignored by git; never hand-edit it.
 
@@ -88,7 +91,10 @@ Cooked output is ignored by git; never hand-edit it.
 
 ## Controls and settings
 Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare battery,
-`G` throw a bottle to make noise, `Tab`/`I` inventory. The player starts without a flashlight:
+`G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
+it flies from the eye along the view direction, arcs under gravity, breaks against the
+first wall, prop, door or the floor, and only then emits its noise and the bottle impact
+cue where it landed. The player starts without a flashlight:
 collect the flashlight pickup in the intake room to obtain it with a full charge. Press `F` or
 right mouse to toggle it; `R` recharges it afterward. Spare batteries can be collected first,
 but cannot be used until the flashlight is owned.
@@ -135,7 +141,27 @@ in the inventory HUD and unlocks the storage door without being consumed. Map re
 also resets pickups and inventory. 4:3 mode renders at 320x240 and integer-scales
 with pillarbox bars.
 
-Save games use schema version 3 and are stored atomically as JSON at
+## M7 thrown-bottle flight
+
+`G` consumes a carried bottle and releases it at the eye (crouch-aware) along the full
+view direction at 11 m/s. The bottle is a small spherical body (7 cm radius) flown by the
+deterministic 60 Hz `game_core` simulation: gravity is 9.81 m/s^2, each tick sweeps the
+flight step as a ray against static colliders and current door boxes, and the implicit
+floor is y = 0. Contact with any surface stops the flight - there is no bounce or
+shatter model - and emits a spatial `bottle_impact` cue plus the existing enemy-facing
+`Impact` noise (12 m hearing radius) at the contact point. A hard flight cap (5 s)
+guarantees a landing even in maps without reachable floors. Multiple bottles can be
+airborne at once, up to the carried limit of three. The renderer draws an in-flight
+bottle procedurally through the world shader, so fog, the flashlight and PSX vertex
+snapping apply to it; the flight is presentation-only state and follows the
+interpolated tick like every other actor.
+
+In-flight bottles are serialized: saves moved to version 5 and older saves are not
+loaded. Save validation binds in-flight count to the collected throwable pickups,
+range-checks position, velocity and age, and a mid-flight save/load round trip
+reproduces the exact landing tick and position of the uninterrupted flight.
+
+Save games use schema version 5 and are stored atomically as JSON at
 `%APPDATA%\SignalBelow\save.json`
 on Windows, or `$XDG_DATA_HOME/signalbelow/save.json` (else
 `~/.local/share/signalbelow/save.json`) on Linux. A save is tied to the current map's
@@ -151,8 +177,9 @@ save while caught or in debug noclip. There is one save slot; Save Game overwrit
 `tools/gen_audio.py` writes deterministic 16-bit mono WAVs: an 8 s seamless ambient
 drone loop, a 2 s seamless fluorescent buzz loop placed at up to four cold-blue lamps,
 and one-shots for door slide, door clunk, footsteps, UI clicks, heavy enemy steps, a
-catch sting, the M5 pipe-crash stinger, a metal locker rattle and a treatment-room
-monitor pop. All eleven runtime WAVs are checked as 16-bit mono PCM. Master volume and mute apply to everything; point sounds use distance
+catch sting, the thrown-bottle glass impact, the M5 pipe-crash stinger, a metal locker
+rattle and a treatment-room monitor pop. All twelve runtime WAVs are checked as 16-bit
+mono PCM. Master volume and mute apply to everything; point sounds use distance
 attenuation (20 m range), stereo pan and wall/door occlusion (reduced gain and pitch). `--noaudio` and `--headless` never open an audio device; if no device can be opened
 the game warns and continues silently.
 

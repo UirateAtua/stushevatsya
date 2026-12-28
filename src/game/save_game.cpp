@@ -23,9 +23,24 @@ namespace {
 constexpr std::size_t kMaxSaveBytes = 1024u * 1024u;
 constexpr std::size_t kMaxSavedPathPoints = 2048u;
 constexpr std::size_t kMaxSavedSearchPoints = 256u;
+constexpr std::size_t kMaxSavedProjectiles = 8u;
+// Saved projectile position/speed bounds; a released bottle cannot legitimately
+// exceed these in any shipped map.
+constexpr float kMaxSavedProjectileExtent = 1000.0f;
+constexpr float kMaxSavedProjectileHeight = 100.0f;
+constexpr float kMaxSavedProjectileSpeed = 100.0f;
 
 bool finite_vec3(Vec3 value) {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool projectile_safe_to_save(const ProjectileState& projectile) {
+    return finite_vec3(projectile.pos) && finite_vec3(projectile.velocity) &&
+           std::fabs(projectile.pos.x) <= kMaxSavedProjectileExtent &&
+           std::fabs(projectile.pos.z) <= kMaxSavedProjectileExtent &&
+           projectile.pos.y >= -0.01f && projectile.pos.y <= kMaxSavedProjectileHeight &&
+           vec3_length(projectile.velocity) <= kMaxSavedProjectileSpeed &&
+           projectile.age_ticks >= 0;
 }
 
 bool fail(std::string& error, const std::string& message) {
@@ -451,7 +466,11 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     }
 
     if (game.batteries < 0 || game.batteries > collected_count(game, "battery") || game.throwables < 0 ||
-        game.throwables > collected_count(game, "throwable")) {
+        game.throwables > collected_count(game, "throwable") ||
+        game.projectiles.size() > kMaxSavedProjectiles ||
+        static_cast<int>(game.projectiles.size()) + game.throwables > collected_count(game, "throwable") ||
+        std::any_of(game.projectiles.begin(), game.projectiles.end(),
+                    [](const ProjectileState& p) { return !projectile_safe_to_save(p); })) {
         return fail(error, "carried item counts exceed the collected pickups");
     }
 
@@ -528,6 +547,18 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     for (std::size_t i = 0; i < game.inventory.size(); ++i) {
         if (i != 0u) out += ",";
         out += json_string(game.inventory[i]);
+    }
+    out += "],\n";
+
+    out += "  \"projectiles\": [";
+    for (std::size_t i = 0; i < game.projectiles.size(); ++i) {
+        if (i != 0u) out += ",";
+        const ProjectileState& projectile = game.projectiles[i];
+        out += "{\"pos\":";
+        append_vec3(out, projectile.pos);
+        out += ",\"velocity\":";
+        append_vec3(out, projectile.velocity);
+        out += ",\"age_ticks\":" + std::to_string(projectile.age_ticks) + "}";
     }
     out += "],\n";
 
@@ -718,6 +749,30 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     }
     restored.batteries = static_cast<int>(batteries);
     restored.throwables = static_cast<int>(throwables);
+
+    const JsonValue* projectiles = member(root, "projectiles", error);
+    if (projectiles == nullptr || !projectiles->is_array() || projectiles->items.size() > kMaxSavedProjectiles) {
+        return fail(error, "saved projectile list has an invalid size");
+    }
+    for (const JsonValue& item : projectiles->items) {
+        ProjectileState projectile;
+        int64_t age_ticks = 0;
+        if (!item.is_object() || !read_vec3(item, "pos", projectile.pos, error) ||
+            !read_vec3(item, "velocity", projectile.velocity, error) ||
+            !read_integer(item, "age_ticks", 0, std::numeric_limits<int>::max(), age_ticks, error)) {
+            return false;
+        }
+        if (!projectile_safe_to_save(projectile) || age_ticks > config.items.throw_max_flight_ticks) {
+            return fail(error, "saved projectile state is outside safe limits");
+        }
+        projectile.age_ticks = static_cast<int>(age_ticks);
+        projectile.prev_pos = projectile.pos;
+        restored.projectiles.push_back(projectile);
+    }
+    if (static_cast<int>(restored.projectiles.size()) + restored.throwables >
+        collected_count(restored, "throwable")) {
+        return fail(error, "saved projectile count exceeds the collected throwables");
+    }
     if (restored.player.battery < 0.0f || restored.player.battery > 1.0f) {
         return fail(error, "saved battery charge is outside 0..1");
     }

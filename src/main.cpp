@@ -553,6 +553,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         debug.enemy = sb::enemy_render_state(game.enemy, alpha);
         debug.animation_time = (static_cast<float>(game.tick_count) + alpha) / 60.0f;
         debug.enemy_lunge = game.failed;
+        sb::game_projectile_render_states(game, alpha, debug.projectiles);
         if (show_colliders) {
             debug.show_colliders = true;
             debug.world = &game.world;

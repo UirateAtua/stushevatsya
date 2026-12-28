@@ -62,34 +62,98 @@ int required_pickup(const GameState& game, int door_index) {
     return -1;
 }
 
-// A thrown object is heard where it lands: the first surface along the view
-// ray, or the end of its range. There is no flight simulation yet.
+// A thrown object becomes a simulated bottle: released at the eye along the
+// view direction, then flown by update_projectiles until it hits a surface.
 void throw_object(GameState& game, const GameConfig& config) {
     const PlayerState& player = game.player;
     const float eye_height = config.player.eye_height +
                             (config.player.crouch_eye_height - config.player.eye_height) * player.crouch_blend;
     const Vec3 eye{player.pos.x, player.pos.y + eye_height, player.pos.z};
     const CameraBasis basis = camera_basis(player.yaw_degrees, player.pitch_degrees);
-    RayHit hit;
-    world_raycast(game.world, eye, basis.forward, config.items.throw_range, hit);
-    const float reach = hit.hit ? std::max(0.0f, hit.distance - 0.3f) : config.items.throw_range;
-    const Vec3 landing{eye.x + basis.forward.x * reach, 0.0f, eye.z + basis.forward.z * reach};
+
+    ProjectileState projectile;
+    projectile.pos = eye;
+    projectile.prev_pos = eye;
+    projectile.velocity = vec3_scale(basis.forward, config.items.throw_speed);
+    projectile.age_ticks = 0;
+    game.projectiles.push_back(projectile);
+}
+
+// Emits the landing cue and the enemy-facing noise event for a bottle impact.
+void emit_projectile_impact(GameState& game, const GameConfig& config, Vec3 impact) {
+    if (impact.y < 0.05f) impact.y = 0.05f;
 
     SoundEvent sound;
-    sound.cue = SoundCue::DoorClunk;
+    sound.cue = SoundCue::BottleImpact;
     sound.spatial = true;
-    sound.pos[0] = landing.x;
-    sound.pos[1] = 0.1f;
-    sound.pos[2] = landing.z;
-    sound.volume = 0.6f;
+    sound.pos[0] = impact.x;
+    sound.pos[1] = impact.y;
+    sound.pos[2] = impact.z;
+    sound.volume = 0.85f;
     sound_push(game.sounds, sound);
 
     NoiseEvent noise;
     noise.kind = NoiseKind::Impact;
-    noise.pos = landing;
+    noise.pos = impact;
     noise.radius = config.items.throw_noise_radius;
     noise.tick = static_cast<uint32_t>(game.tick_count);
     noise_log_push(game.noise_log, noise);
+}
+
+// Flies every in-flight bottle one fixed tick. The bottle is swept as a ray
+// against static geometry and current door boxes, and lands on the implicit
+// floor (y = 0) at its body radius. Any surface contact stops the flight and
+// emits the impact noise; there is no bounce.
+void update_projectiles(GameState& game, const GameConfig& config) {
+    const float dt = static_cast<float>(kTickSeconds);
+    const float radius = config.items.projectile_radius;
+    for (std::size_t i = 0; i < game.projectiles.size();) {
+        ProjectileState& projectile = game.projectiles[i];
+        projectile.prev_pos = projectile.pos;
+        ++projectile.age_ticks;
+        projectile.velocity.y -= config.items.throw_gravity * dt;
+        const Vec3 step = vec3_scale(projectile.velocity, dt);
+        const float step_len = vec3_length(step);
+
+        bool landed = false;
+        Vec3 impact{};
+        if (step_len > 1e-6f) {
+            const Vec3 dir = vec3_scale(step, 1.0f / step_len);
+            RayHit hit;
+            world_raycast(game.world, projectile.pos, dir, step_len + radius, hit);
+            if (hit.hit) {
+                // Rest the bottle surface on the collider it struck.
+                impact = vec3_add(hit.point, vec3_scale(hit.normal, radius));
+                landed = true;
+            }
+        }
+        if (!landed) {
+            const Vec3 next = vec3_add(projectile.pos, step);
+            if (next.y <= radius) {
+                const float denom = next.y - projectile.pos.y;
+                const float t = denom < -1e-6f ? (radius - projectile.pos.y) / denom : 0.0f;
+                const float clamped = std::min(1.0f, std::max(0.0f, t));
+                impact = vec3_add(projectile.pos, vec3_scale(step, clamped));
+                impact.y = radius;
+                landed = true;
+            } else {
+                projectile.pos = next;
+            }
+        }
+        if (!landed && projectile.age_ticks >= config.items.throw_max_flight_ticks) {
+            // Safety net for maps without reachable floors: force the landing.
+            impact = projectile.pos;
+            impact.y = std::max(radius, projectile.pos.y);
+            landed = true;
+        }
+        if (landed) {
+            emit_projectile_impact(game, config, impact);
+            projectile = game.projectiles.back();
+            game.projectiles.pop_back();
+            continue;
+        }
+        ++i;
+    }
 }
 
 bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& config, std::string& error) {
@@ -98,6 +162,11 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
         !(config.player.eye_height > 0.0f) || !(config.player.walk_speed > 0.0f) ||
         !(config.player.fast_speed > 0.0f) || !(config.player.skin_width >= 0.0f)) {
         error = "player config has invalid dimensions or speeds";
+        return false;
+    }
+    if (!(config.items.throw_speed > 0.0f) || !(config.items.throw_gravity > 0.0f) ||
+        !(config.items.projectile_radius > 0.0f) || config.items.throw_max_flight_ticks <= 0) {
+        error = "throw config has invalid speeds, radius or flight cap";
         return false;
     }
     game.seed = seed;
@@ -116,6 +185,7 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.player.prev_crouch_blend = 0.0f;
     game.batteries = 0;
     game.throwables = 0;
+    game.projectiles.clear();
     game.message_item = -1;
     rng_seed(game.rng, seed);
     game.tick_count = 0;
@@ -191,6 +261,7 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.inventory.clear();
     game.batteries = 0;
     game.throwables = 0;
+    game.projectiles.clear();
     game.message_item = -1;
     game.message = GameMessage::None;
     game.message_ticks = 0;
@@ -549,6 +620,8 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     world_tick_doors_with_enemy(game.world, player.pos, config.player.half_extent, game.enemy.pos,
                                 config.enemy.half_extent, game.enemy.active, dt);
 
+    update_projectiles(game, config);
+
     for (std::size_t i = 0; i < game.world.doors.size(); ++i) {
         const DoorState& door = game.world.doors[i];
         const bool target_before = game.door_target_before[i] != 0u;
@@ -681,6 +754,21 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
 
 void game_door_render_positions(const GameState& game, float alpha, Vec3* out_positions) {
     world_door_render_positions(game.world, alpha, out_positions);
+}
+
+void game_projectile_render_states(const GameState& game, float alpha,
+                                    std::vector<ProjectileRenderState>& out_states) {
+    const float a = std::min(1.0f, std::max(0.0f, alpha));
+    out_states.clear();
+    out_states.reserve(game.projectiles.size());
+    for (const ProjectileState& projectile : game.projectiles) {
+        ProjectileRenderState state;
+        state.pos = Vec3{projectile.prev_pos.x + (projectile.pos.x - projectile.prev_pos.x) * a,
+                         projectile.prev_pos.y + (projectile.pos.y - projectile.prev_pos.y) * a,
+                         projectile.prev_pos.z + (projectile.pos.z - projectile.prev_pos.z) * a};
+        state.velocity = projectile.velocity;
+        out_states.push_back(state);
+    }
 }
 
 float game_scare_flicker(const GameState& game) {

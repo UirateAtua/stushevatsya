@@ -935,13 +935,24 @@ void test_items_battery_and_throwing() {
     throwing.crouch = true;
     const uint32_t before = game.noise_log.written;
     sb::game_tick(game, throwing, config);
-    CHECK(game.throwables == 0 && game.noise_log.written > before);
-    const sb::NoiseEvent* noise = sb::noise_log_at(game.noise_log, game.noise_log.written - 1u);
-    CHECK(noise != nullptr && noise->kind == sb::NoiseKind::Impact && noise->pos.x < game.player.pos.x);
+    CHECK(game.throwables == 0 && game.noise_log.written == before);
+    CHECK(game.projectiles.size() == 1 && game.projectiles[0].velocity.x < 0.0f);
     CHECK(game.player.crouched);
 
+    // M7: the bottle flies; the impact noise arrives only when it lands. The
+    // flight ticks run without crouch held, so the player is standing again by
+    // the time the impact arrives.
+    int flight_ticks = 0;
+    while (game.noise_log.written == before && flight_ticks < 120) {
+        sb::game_tick(game, idle, config);
+        ++flight_ticks;
+    }
+    CHECK(flight_ticks >= 5 && game.noise_log.written > before && game.projectiles.empty());
+    const sb::NoiseEvent* noise = sb::noise_log_at(game.noise_log, game.noise_log.written - 1u);
+    CHECK(noise != nullptr && noise->kind == sb::NoiseKind::Impact && noise->pos.x < game.player.pos.x);
+
     // Throw aiming starts at the interpolated crouch eye height. A low blocker
-    // should stop a crouched throw while a standing throw clears it.
+    // should stop a crouched throw in flight while a standing throw clears it.
     sb::RuntimeMap low_map;
     CHECK(play_map(low_map, error));
     sb::MapCollider low_blocker;
@@ -962,9 +973,15 @@ void test_items_battery_and_throwing() {
     sb::PlayerInput throw_now;
     throw_now.throw_item = true;
     sb::game_tick(standing_throw, throw_now, config);
+    CHECK(standing_throw.projectiles.size() == 1);
+    for (int i = 0; i < 120 && !standing_throw.projectiles.empty(); ++i) {
+        sb::game_tick(standing_throw, sb::PlayerInput{}, config);
+    }
     const sb::NoiseEvent* standing_impact =
         sb::noise_log_at(standing_throw.noise_log, standing_throw.noise_log.written - 1u);
-    CHECK(standing_impact != nullptr && near(standing_impact->pos.x, 0.3f));
+    // The level standing release clears the 1.3 m blocker and strikes the west wall.
+    CHECK(standing_impact != nullptr && standing_impact->kind == sb::NoiseKind::Impact);
+    CHECK(standing_impact->pos.x < 0.5f && standing_impact->pos.y > 1.3f);
 
     sb::GameState crouched_throw;
     CHECK(sb::game_start(crouched_throw, low_map, 7u, config, error));
@@ -974,15 +991,21 @@ void test_items_battery_and_throwing() {
     crouch_only.crouch = true;
     for (int i = 0; i < 12; ++i) sb::game_tick(crouched_throw, crouch_only, config);
     sb::game_tick(crouched_throw, throw_now, config);
+    for (int i = 0; i < 120 && !crouched_throw.projectiles.empty(); ++i) {
+        sb::game_tick(crouched_throw, crouch_only, config);
+    }
     const sb::NoiseEvent* crouched_impact =
         sb::noise_log_at(crouched_throw.noise_log, crouched_throw.noise_log.written - 1u);
-    CHECK(crouched_impact != nullptr && near(crouched_impact->pos.x, 1.5f));
+    // The crouched release flies lower and meets the blocker's east face.
+    CHECK(crouched_impact != nullptr && crouched_impact->kind == sb::NoiseKind::Impact);
+    CHECK(crouched_impact->pos.x > 1.0f && crouched_impact->pos.x < 1.5f);
 
     std::string json;
     CHECK(sb::game_save_to_json(game, json, error));
     sb::GameState restored;
     CHECK(sb::game_load_from_json(json, map, config, restored, error));
-    CHECK(restored.batteries == 0 && restored.throwables == 0 && restored.player.crouched);
+    CHECK(restored.batteries == 0 && restored.throwables == 0 && restored.projectiles.empty());
+    CHECK(!restored.player.crouched);
     CHECK(sb::game_has_flashlight(restored) && !restored.player.flashlight);
     CHECK(near(restored.player.battery, game.player.battery));
 
@@ -991,6 +1014,191 @@ void test_items_battery_and_throwing() {
     CHECK(at != std::string::npos);
     if (at != std::string::npos) json.replace(at, std::string("\"throwables\": 0").size(), "\"throwables\": 3");
     CHECK(!sb::game_load_from_json(json, map, config, restored, error));
+}
+
+// A long, open hall so a level release lands on the floor before any wall.
+const char* kThrowHallMap = R"({
+  "version": 1,
+  "name": "throw_hall",
+  "title": "Throw Hall",
+  "ambient": [0.1, 0.1, 0.1],
+  "spawn": {"pos": [11, 0, 3], "yaw_degrees": 270},
+  "fog": {"color": [0.02, 0.02, 0.02], "start": 1, "end": 40},
+  "chunks": [],
+  "colliders": [
+    {"id": "north", "min": [-1, 0, -0.5], "max": [13, 2.5, 0], "kind": "wall"},
+    {"id": "south", "min": [-1, 0, 5.5], "max": [13, 2.5, 6], "kind": "wall"},
+    {"id": "west", "min": [-0.5, 0, -0.5], "max": [0, 2.5, 6], "kind": "wall"},
+    {"id": "east", "min": [12, 0, -0.5], "max": [12.5, 2.5, 6], "kind": "wall"}
+  ],
+  "doors": [],
+  "lights": [],
+  "views": [{"name": "v", "pos": [0, 0, 0], "yaw": 0, "pitch": 0, "flashlight": false, "ui": "none"}]
+})";
+
+void test_thrown_object_flight() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(sb::parse_runtime_map(kThrowHallMap, map, error));
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 11u, config, error));
+    CHECK(near3(game.player.pos, 11.0f, 0.0f, 3.0f));
+
+    const sb::PlayerInput idle;
+    const auto throw_bottle = [&](float pitch) {
+        game.player.pitch_degrees = pitch;
+        sb::PlayerInput input;
+        input.throw_item = true;
+        sb::game_tick(game, input, config);
+    };
+    const auto fly_until_landing = [&]() {
+        int ticks = 0;
+        while (game.noise_log.written == 0u && ticks < 200) {
+            sb::game_tick(game, idle, config);
+            ++ticks;
+        }
+        return ticks;
+    };
+
+    // A level release from 1.60 m at 11 m/s lands on the floor about 6 m ahead,
+    // roughly a third of a second later. Physics: t = sqrt(2h/g), d = v * t.
+    game.throwables = 1;
+    throw_bottle(0.0f);
+    CHECK(game.noise_log.written == 0u && game.projectiles.size() == 1);
+    const int level_ticks = fly_until_landing();
+    CHECK(level_ticks >= 25 && level_ticks <= 45);
+    CHECK(game.projectiles.empty() && game.noise_log.written == 1u);
+    const sb::NoiseEvent* level_impact = sb::noise_log_at(game.noise_log, 0u);
+    CHECK(level_impact != nullptr && level_impact->kind == sb::NoiseKind::Impact);
+    CHECK(level_impact->pos.y <= 0.08f);
+    CHECK(level_impact->pos.x < 5.5f && level_impact->pos.x > 3.5f);  // 11 - ~6 m
+    CHECK(std::fabs(level_impact->pos.z - 3.0f) < 0.3f);
+    CHECK(level_impact->radius == config.items.throw_noise_radius);
+    // Copy now: the pointer aliases the ring buffer, which the next section reuses.
+    const float level_impact_x = level_impact->pos.x;
+
+    // A steeper release stays airborne longer and clears the far wall's height,
+    // landing on the floor beyond the hall's long axis.
+    sb::noise_log_clear(game.noise_log);
+    game.noise_cursor = 0;
+    game.throwables = 1;
+    throw_bottle(45.0f);
+    const int raised_ticks = fly_until_landing();
+    CHECK(raised_ticks > level_ticks + 10);
+    const sb::NoiseEvent* raised_impact = sb::noise_log_at(game.noise_log, game.noise_log.written - 1u);
+    // The raised arc stays airborne longer and carries beyond the level landing.
+    CHECK(raised_impact != nullptr && raised_impact->pos.x < level_impact_x - 1.0f);
+
+    // Several bottles can be airborne at once; each lands with its own impact.
+    sb::noise_log_clear(game.noise_log);
+    game.noise_cursor = 0;
+    game.throwables = config.items.max_throwables;
+    const uint32_t before = game.noise_log.written;
+    for (int i = 0; i < config.items.max_throwables; ++i) throw_bottle(0.0f);
+    CHECK(game.throwables == 0 && game.projectiles.size() == 3u);
+    for (int i = 0; i < 200 && !game.projectiles.empty(); ++i) sb::game_tick(game, idle, config);
+    CHECK(game.projectiles.empty() && game.noise_log.written == before + 3u);
+    int impacts = 0;
+    for (uint32_t seq = 0u; seq < game.noise_log.written; ++seq) {
+        const sb::NoiseEvent* event = sb::noise_log_at(game.noise_log, seq);
+        if (event != nullptr && event->kind == sb::NoiseKind::Impact) ++impacts;
+    }
+    CHECK(impacts == 3);
+
+    // A map reload drops any bottle still in the air.
+    game.throwables = 1;
+    throw_bottle(0.0f);
+    CHECK(game.projectiles.size() == 1u);
+    CHECK(sb::game_reload(game, map, config, error));
+    CHECK(game.projectiles.empty() && game.throwables == 0);
+
+    // Mid-flight save/load round trip: the resumed bottle lands exactly where
+    // the uninterrupted flight lands, on the same tick.
+    sb::GameState flying;
+    CHECK(sb::game_start(flying, map, 13u, config, error));
+    flying.player.yaw_degrees = 270.0f;
+    flying.player.pitch_degrees = 0.0f;
+    flying.throwables = 1;
+    sb::MapPickup bottle_pickup;
+    bottle_pickup.id = "bottle";
+    bottle_pickup.label = "BOTTLE";
+    bottle_pickup.kind = "throwable";
+    bottle_pickup.pos[0] = 10.0f;
+    bottle_pickup.pos[1] = 0.0f;
+    bottle_pickup.pos[2] = 3.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        bottle_pickup.bounds_min[axis] = -0.2f;
+        bottle_pickup.bounds_max[axis] = 0.2f;
+    }
+    sb::RuntimeMap bottle_map = map;
+    bottle_map.pickups.push_back(bottle_pickup);
+    sb::GameState flying_saved;
+    CHECK(sb::game_start(flying_saved, bottle_map, 13u, config, error));
+    flying_saved.player.yaw_degrees = 270.0f;
+    // Mark the authored bottle as collected, then carry and throw it.
+    CHECK(bottle_map.pickups.size() == 1u);
+    flying_saved.pickup_taken[0] = 1u;
+    flying_saved.throwables = 1;
+    for (int i = 0; i < 2; ++i) {
+        sb::PlayerInput input;
+        if (i == 0) input.throw_item = true;
+        sb::game_tick(flying, input, config);
+        sb::game_tick(flying_saved, input, config);
+    }
+    CHECK(flying.projectiles.size() == 1u && flying_saved.projectiles.size() == 1u);
+    std::string flight_json;
+    CHECK(sb::game_save_to_json(flying_saved, flight_json, error));
+    sb::GameState resumed;
+    CHECK(sb::game_load_from_json(flight_json, bottle_map, config, resumed, error));
+    CHECK(resumed.projectiles.size() == 1u);
+    CHECK(near3(resumed.projectiles[0].pos, flying_saved.projectiles[0].pos.x,
+                flying_saved.projectiles[0].pos.y, flying_saved.projectiles[0].pos.z));
+    CHECK(near3(resumed.projectiles[0].velocity, flying_saved.projectiles[0].velocity.x,
+                flying_saved.projectiles[0].velocity.y, flying_saved.projectiles[0].velocity.z));
+    const uint32_t flying_impacts = flying.noise_log.written;
+    const uint32_t resumed_impacts = resumed.noise_log.written;
+    CHECK(flying_impacts == 0u && resumed_impacts == 0u);
+    while (flying.noise_log.written == flying_impacts) sb::game_tick(flying, idle, config);
+    while (resumed.noise_log.written == resumed_impacts) sb::game_tick(resumed, idle, config);
+    CHECK(flying.noise_log.written == flying_impacts + 1u);
+    CHECK(resumed.noise_log.written == resumed_impacts + 1u);
+    const sb::NoiseEvent* flying_impact =
+        sb::noise_log_at(flying.noise_log, flying.noise_log.written - 1u);
+    const sb::NoiseEvent* resumed_impact =
+        sb::noise_log_at(resumed.noise_log, resumed.noise_log.written - 1u);
+    CHECK(flying_impact != nullptr && resumed_impact != nullptr);
+    CHECK(near3(resumed_impact->pos, flying_impact->pos.x, flying_impact->pos.y, flying_impact->pos.z));
+    CHECK(flying.tick_count == resumed.tick_count);
+
+    // A tampered save with more bottles in flight than were ever collected is
+    // rejected, as is an out-of-bounds projectile.
+    std::string duplicated = flight_json;
+    const std::size_t array_at = duplicated.find("\"projectiles\": [{");
+    CHECK(array_at != std::string::npos);
+    if (array_at != std::string::npos) {
+        const std::size_t object_start = duplicated.find('{', array_at);
+        const std::size_t object_end = duplicated.find('}', object_start);
+        const std::size_t array_close = duplicated.find(']', object_end);
+        CHECK(object_start != std::string::npos && object_end != std::string::npos &&
+              array_close != std::string::npos);
+        if (array_close != std::string::npos) {
+            duplicated.insert(array_close, "," + duplicated.substr(object_start, object_end - object_start + 1));
+            CHECK(!sb::game_load_from_json(duplicated, bottle_map, config, resumed, error));
+        }
+    }
+    std::string wild = flight_json;
+    const std::size_t pos_key = wild.find("\"projectiles\": [{\"pos\":[");
+    CHECK(pos_key != std::string::npos);
+    if (pos_key != std::string::npos) {
+        const std::size_t open = wild.find('[', pos_key);
+        const std::size_t close = wild.find(']', open);
+        CHECK(open != std::string::npos && close != std::string::npos);
+        if (close != std::string::npos) {
+            wild.replace(open, close - open + 1, "[500,0,3]");
+            CHECK(!sb::game_load_from_json(wild, bottle_map, config, resumed, error));
+        }
+    }
 }
 
 void test_inventory_menu_and_settings_pages() {
@@ -1572,7 +1780,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 4") != std::string::npos);
+    CHECK(json.find("\"version\": 5") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -1635,9 +1843,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 4");
+    const std::size_t version_pos = bad_version.find("\"version\": 5");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 4").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 5").size(), "\"version\": 9");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2580,6 +2788,7 @@ int main() {
     test_inventory_key_puzzle();
     test_enemy_awareness_and_stealth();
     test_items_battery_and_throwing();
+    test_thrown_object_flight();
     test_inventory_menu_and_settings_pages();
     test_game_scare_director();
     test_game_sequenced_scares();

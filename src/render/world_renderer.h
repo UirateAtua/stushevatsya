@@ -8,6 +8,7 @@
 #include "assets/map.h"
 #include "core/camera.h"
 #include "game/enemy.h"
+#include "game/game.h"
 #include "raylib.h"
 #include "rlgl.h"
 #include "ui/draw.h"
@@ -116,6 +117,7 @@ struct DebugRenderState {
     EnemyRenderState enemy{};
     float animation_time = 0.0f;
     bool enemy_lunge = false;
+    std::vector<ProjectileRenderState> projectiles{};  // interpolated in-flight bottles
 };
 
 // UI state for one frame. Menu draws into the internal target after post;

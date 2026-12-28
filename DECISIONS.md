@@ -491,3 +491,44 @@ The default crawler chase speed (2.592 m/s) remains below the player's 2.8 m/s s
 Perception and AI state transitions are shared, avoiding three diverging enemy brains.
 The model is procedural in the renderer and uses the existing world shader; no rig file
 format, asset dependency or new runtime dependency was introduced.
+
+
+## Thrown-bottle flight model (2026-12-28, M7)
+
+`G` now releases a real projectile instead of scoring an instant view-ray noise.
+The bottle spawns at the (crouch-blended) eye with velocity along the full camera
+basis at 11 m/s, and flies in the deterministic fixed-tick `game_core` simulation
+under 9.81 m/s^2 gravity. Each tick sweeps the flight step as a single
+`world_raycast` (static boxes plus current door boxes) padded by the 7 cm body
+radius; the implicit floor is the y = 0 plane at the body radius, resolved by
+interpolating the crossing inside the tick. First surface contact ends the
+flight and emits the `Impact` noise (existing 12 m throw hearing radius) and a
+new spatial `bottle_impact` cue at the contact point, backed off along the
+surface normal. There is deliberately no bounce, tumble physics or shatter
+debris: one contact, one noise, matching the existing enemy-investigation role
+of a thrown distraction. A 300-tick (5 s) hard flight cap forces a landing for
+future maps without reachable floors. Several bottles can be airborne at once
+up to the carried limit; reload and retry clear in-flight bottles like the rest
+of the run state.
+
+The landing cue is declared in `sound_catalog.def` (`BottleImpact`) and
+synthesized by `gen_audio.py` as inharmonic glass partials over a low body thud
+with a grit tail; the checker now requires twelve runtime WAVs. The renderer
+draws an in-flight bottle as three low-sided primitives oriented along the
+velocity through the existing world shader (fog, flashlight and vertex snap
+apply), mirroring the procedural enemy-rig approach. Interpolation uses the
+projectile's prev/pos pair like every other actor; spin/tumble presentation was
+skipped because orientation-from-velocity reads cleanly at PSX resolution.
+
+Saves moved to version 5 without migration. The JSON carries each in-flight
+bottle's position, velocity and age; load validation caps the in-flight count
+at eight, binds in-flight + carried to the collected throwable pickups, and
+range-checks position (±1000 m XZ, 0..100 m Y), speed (≤100 m/s) and age
+(≤ the configured flight cap). A unit test proves a mid-flight save/load round
+trip lands on the same tick and position as the uninterrupted flight, and the
+headless smoke test throws the relay bottle north from spawn and verifies the
+delayed impact noise, the flight gap before it and the new cue. Test changes
+were intentional: `test_items_battery_and_throwing` now expects a silent
+release and a delayed wall impact, its low-blocker fixture checks the standing
+release clearing the blocker versus the crouched release striking it, and the
+crouched-state save assertion follows the now-standing post-flight player.

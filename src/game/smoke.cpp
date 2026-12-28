@@ -361,6 +361,69 @@ bool run_inventory_puzzle_smoke(const RuntimeMap& map, uint64_t seed, const Game
     return true;
 }
 
+bool run_bottle_throw_smoke(const RuntimeMap& map, uint64_t seed, const GameConfig& config,
+                            std::string& error) {
+    std::size_t bottle_index = map.pickups.size();
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        if (map.pickups[i].kind == "throwable") bottle_index = i;
+    }
+    if (bottle_index >= map.pickups.size()) {
+        error = "M7 smoke requires a throwable bottle pickup";
+        return false;
+    }
+
+    GameState game;
+    if (!game_start(game, map, seed, config, error)) return false;
+    // Isolate the flight mechanics from the patrol/fail simulation, like the
+    // M3 puzzle smoke. Seed the authored bottle as collected.
+    game.enemy.active = false;
+    game.pickup_taken[bottle_index] = 1u;
+    game.throwables = 1;
+
+    // From spawn, throw level toward the north outer wall (-Z).
+    game.player.yaw_degrees = 0.0f;
+    game.player.pitch_degrees = 0.0f;
+    const uint32_t noise_before = game.noise_log.written;
+    const uint32_t sounds_before = game.sounds.written;
+    PlayerInput throw_input;
+    throw_input.throw_item = true;
+    game_tick(game, throw_input, config);
+    if (game.throwables != 0 || game.projectiles.size() != 1 ||
+        game.noise_log.written != noise_before) {
+        error = "M7 smoke did not release the bottle as a silent in-flight projectile";
+        return false;
+    }
+
+    PlayerInput idle;
+    int flight_ticks = 0;
+    while (game.noise_log.written == noise_before && flight_ticks < 120) {
+        game_tick(game, idle, config);
+        ++flight_ticks;
+    }
+    if (flight_ticks < 3 || !game.projectiles.empty()) {
+        error = "M7 smoke bottle did not fly visibly before landing";
+        return false;
+    }
+    const NoiseEvent* noise = noise_log_at(game.noise_log, game.noise_log.written - 1u);
+    if (noise == nullptr || noise->kind != NoiseKind::Impact ||
+        noise->pos.z >= game.player.pos.z - 0.5f || noise->pos.y < 0.5f) {
+        error = "M7 smoke bottle did not impact ahead of the player";
+        return false;
+    }
+    bool heard_bottle = false;
+    for (uint32_t seq = sounds_before; seq < game.sounds.written; ++seq) {
+        const SoundEvent* sound = sound_event_at(game.sounds, seq);
+        if (sound != nullptr && sound->cue == SoundCue::BottleImpact && sound->spatial) {
+            heard_bottle = true;
+        }
+    }
+    if (!heard_bottle) {
+        error = "M7 smoke bottle impact emitted no spatial bottle impact cue";
+        return false;
+    }
+    return true;
+}
+
 bool run_scare_smoke(const RuntimeMap& map, uint64_t seed, const GameConfig& config, std::string& error) {
     if (map.scares.empty() || map.scares[0].id != "storage_pipe_crash") {
         error = "M5 smoke requires storage_pipe_crash as the first authored scare";
@@ -513,6 +576,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         return false;
     }
     if (!run_inventory_puzzle_smoke(map, seed, config, error)) return false;
+    if (!run_bottle_throw_smoke(map, seed, config, error)) return false;
     if (!run_scare_smoke(map, seed, config, error)) return false;
     return true;
 }

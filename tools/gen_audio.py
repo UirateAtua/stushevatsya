@@ -205,6 +205,31 @@ def make_ui_click():
     return normalize(samples, 0.58)
 
 
+def make_bottle_impact():
+    """Thrown bottle landing: glassy inharmonic ring, low body thud, grit tail."""
+    duration = 0.34
+    count = int(RATE * duration)
+    rng = random.Random(7406)
+    samples = []
+    grit = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        grit += 0.30 * (noise - grit)
+        # Inharmonic glass partials with slightly detuned decay rates.
+        ring = (0.62 * math.sin(TAU * 1890.0 * t) * math.exp(-t * 34.0) +
+                0.38 * math.sin(TAU * 2760.0 * t) * math.exp(-t * 46.0) +
+                0.24 * math.sin(TAU * 3510.0 * t) * math.exp(-t * 58.0) +
+                0.16 * math.sin(TAU * 4430.0 * t) * math.exp(-t * 72.0))
+        # Short low thud as the body meets the floor.
+        thud = 0.55 * math.sin(TAU * 165.0 * t) * math.exp(-t * 64.0)
+        # Sliding grit as the bottle settles.
+        settle = grit * math.exp(-t * 26.0) * 0.35
+        samples.append(ring + thud + settle)
+    fade_edges(samples, int(0.001 * RATE), int(0.05 * RATE))
+    return normalize(samples, 0.72)
+
+
 def make_scare_monitor_pop():
     """Short CRT/relay failure: capacitor snap, descending buzz and glassy fizz."""
     duration = 0.72

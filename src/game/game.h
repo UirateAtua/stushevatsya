@@ -30,8 +30,26 @@ struct ItemConfig {
     float battery_seconds = 300.0f;  // flashlight runtime on a full charge
     int max_batteries = 4;
     int max_throwables = 3;
-    float throw_range = 9.0f;
     float throw_noise_radius = 12.0f;
+    float throw_speed = 11.0f;            // release speed, metres per second
+    float throw_gravity = 9.81f;          // downward acceleration, metres per second^2
+    float projectile_radius = 0.07f;      // bottle body radius, metres
+    int throw_max_flight_ticks = 300;     // hard flight cap, ticks (5 s at 60 Hz)
+};
+
+// One thrown bottle in flight. Fixed-tick ballistics in game_core; the
+// renderer only reads pos/velocity.
+struct ProjectileState {
+    Vec3 pos;
+    Vec3 prev_pos;  // position at the previous tick, for render interpolation
+    Vec3 velocity;
+    int age_ticks = 0;
+};
+
+// Interpolated render snapshot of a projectile.
+struct ProjectileRenderState {
+    Vec3 pos;
+    Vec3 velocity;
 };
 
 struct GameConfig {
@@ -108,6 +126,7 @@ struct GameState {
     std::vector<std::string> inventory;  // ids of collected key items
     int batteries = 0;                   // spare flashlight batteries
     int throwables = 0;
+    std::vector<ProjectileState> projectiles;  // thrown bottles still in flight
     int message_item = -1;               // pickup index named by the current message
     GameMessage message = GameMessage::None;
     int message_ticks = 0;
@@ -153,6 +172,9 @@ void game_set_noclip(GameState& game, bool enabled);
 Vec3 game_player_render_position(const GameState& game, float alpha);
 FrameCamera game_camera(const GameState& game, const GameConfig& config, float alpha);
 void game_door_render_positions(const GameState& game, float alpha, Vec3* out_positions);
+// Interpolated render snapshots of all in-flight thrown bottles, in flight order.
+void game_projectile_render_states(const GameState& game, float alpha,
+                                    std::vector<ProjectileRenderState>& out_states);
 float game_scare_flicker(const GameState& game);
 
 }  // namespace sb

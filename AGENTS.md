@@ -16,14 +16,19 @@ menu/settings/controls layout that fits both 240 px (720p/4:3) and 216 px (1080p
 internal heights without overlapping rows. Held left/right on Settings rows repeats
 value changes in raylib-free `MenuState`/`MenuInput` after a 0.35 s delay at 0.07 s
 intervals. Scare order and pulse state persist in saves and are covered by the map
-compatibility signature. Keep gameplay ownership and save parsing raylib-free in
-`game_core`, preserve seeded determinism, and load saves transactionally against the
-current map. Gamepad support is deferred and must not be added unless the user requests
-it separately. The Round-2 repository audit backlog has been remediated: preserve
-locked-door/inventory invariants, pending scare latches, JSON depth bounds, unique
-atomic-write temp files, the canonical sound catalog, the bounded shadow-grid cook path
-and the explicit UI render-threshold class. Keep relay-only smoke waypoints documented
-until another map is introduced.
+compatibility signature. M7 adds the thrown-bottle flight model: `G` releases a
+deterministic fixed-tick ballistic bottle from the eye along the view direction
+(11 m/s, 9.81 m/s^2 gravity, 7 cm body radius, 5 s flight cap), swept against walls,
+props, doors and the floor, whose `Impact` noise and `bottle_impact` cue fire only at
+the landing contact. In-flight bottles are saved (save format v5, no migration) with
+count/position/velocity/age validation. Keep gameplay ownership and save parsing
+raylib-free in `game_core`, preserve seeded determinism, and load saves
+transactionally against the current map. Gamepad support is deferred and must not be
+added unless the user requests it separately. The Round-2 repository audit backlog
+has been remediated: preserve locked-door/inventory invariants, pending scare
+latches, JSON depth bounds, unique atomic-write temp files, the canonical sound
+catalog, the bounded shadow-grid cook path and the explicit UI render-threshold
+class. Keep relay-only smoke waypoints documented until another map is introduced.
 
 ## Story and design are undecided
 No story, setting, characters or final design exist yet. Until the user supplies them:
@@ -109,14 +114,15 @@ covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
   output and must not be hand-edited.
 - Never commit build output, cooked assets (`assets/`) or screenshots (`out/`).
 
-## Current systems (M6)
+## Current systems (M7)
 Enemy awareness meter, crouch/light-aware sight, escape prediction and alertness;
-crouching; collectible flashlight with battery charge; spare batteries and throwables;
-inventory screen; settings pages for video, audio and controls. Enemy archetypes
-(stalker/crawler/heavy) are selected by optional `enemy.archetype` level data; their
-perception AI is shared but their rendered rigs, gait cycles and traversal pace differ.
-Not yet built: thrown-object flight or model, hiding spots, triggers, readable notes,
-key rebinding, subtitles, level transitions.
+crouching; collectible flashlight with battery charge; spare batteries and throwables
+with a full deterministic flight model (release, ballistics, surface contact, landing
+noise); inventory screen; settings pages for video, audio and controls. Enemy
+archetypes (stalker/crawler/heavy) are selected by optional `enemy.archetype` level
+data; their perception AI is shared but their rendered rigs, gait cycles and traversal
+pace differ. Not yet built: hiding spots, readable notes, key rebinding, subtitles,
+level transitions.
 
 ## Commands
 ```

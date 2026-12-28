@@ -146,6 +146,11 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         error = "entering the authored map exit did not request its destination";
         return false;
     }
+    // The trigger tick may advance a door by one fixed step. Compare the
+    // restored door to the exact state that is checkpointed at departure.
+    if (source_door_index >= 0) {
+        source_door_progress = source.world.doors[static_cast<std::size_t>(source_door_index)].progress;
+    }
 
     GameState destination;
     if (!game_enter_level(source, destination_map, config, destination, error)) return false;

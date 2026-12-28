@@ -221,6 +221,7 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.player.hide_blend = 0.0f;
     game.player.prev_hide_blend = 0.0f;
     game.hide_eye_height = 0.0f;
+    game.hide_transition_valid = false;
     game.hiding_spot = -1;
     game.reading_note = -1;
     game.note_read.assign(game.map.pickups.size(), 0u);
@@ -456,6 +457,7 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.player.hide_blend = 0.0f;
     game.player.prev_hide_blend = 0.0f;
     game.hide_eye_height = 0.0f;
+    game.hide_transition_valid = false;
     game.hiding_spot = -1;
     game.reading_note = -1;
     game.note_read.assign(game.map.pickups.size(), 0u);
@@ -553,13 +555,21 @@ void emit_hide_noise(GameState& game, const GameConfig& config, Vec3 pos) {
     noise_log_push(game.noise_log, noise);
 }
 
-// Entering a nook: snap into it, look along its facing, douse the light and
-// make the small settling noise both the enemy and the player can hear.
+// Entering a nook eases the first-person camera into its authored hide
+// position instead of teleporting the view. No visible player body is drawn.
 void enter_hiding_spot(GameState& game, const GameConfig& config, int spot_index) {
     PlayerState& player = game.player;
     const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(spot_index)];
+    game.hide_transition_from_pos = player.pos;
+    game.hide_transition_to_pos = Vec3{spot.hide_pos[0], spot.hide_pos[1], spot.hide_pos[2]};
+    game.hide_transition_from_yaw = player.yaw_degrees;
+    game.hide_transition_to_yaw = spot.hide_yaw_degrees;
+    game.hide_transition_from_pitch = player.pitch_degrees;
+    game.hide_transition_to_pitch = 0.0f;
+    game.hide_transition_valid = true;
+    game.hide_eye_height = spot.eye_height;
     game.hiding_spot = spot_index;
-    player.pos = Vec3{spot.hide_pos[0], spot.hide_pos[1], spot.hide_pos[2]};
+    player.pos = game.hide_transition_to_pos;
     player.prev_pos = player.pos;
     player.yaw_degrees = spot.hide_yaw_degrees;
     player.pitch_degrees = 0.0f;
@@ -579,13 +589,20 @@ void enter_hiding_spot(GameState& game, const GameConfig& config, int spot_index
     emit_hide_noise(game, config, player.pos);
 }
 
-// Stepping back out to the nook's stand position.
+// Leaving reverses the camera path so the view rises and clears the nook.
 void leave_hiding_spot(GameState& game, const GameConfig& config) {
     PlayerState& player = game.player;
     const MapHidingSpot& spot = game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)];
-    game.hide_eye_height = spot.eye_height;  // keeps the blend-out well-defined
+    game.hide_eye_height = spot.eye_height;
+    game.hide_transition_from_pos = player.pos;
+    game.hide_transition_to_pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
+    game.hide_transition_from_yaw = player.yaw_degrees;
+    game.hide_transition_to_yaw = player.yaw_degrees;
+    game.hide_transition_from_pitch = player.pitch_degrees;
+    game.hide_transition_to_pitch = player.pitch_degrees;
+    game.hide_transition_valid = true;
     game.hiding_spot = -1;
-    player.pos = Vec3{spot.pos[0], spot.pos[1], spot.pos[2]};
+    player.pos = game.hide_transition_to_pos;
     player.prev_pos = player.pos;
     player.crouched = false;
     game.step_distance = 0.0f;
@@ -802,7 +819,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         tick_input.use_battery = false;
     }
     const float hide_target = game.hiding_spot >= 0 ? 1.0f : 0.0f;
-    player.hide_blend += std::clamp(hide_target - player.hide_blend, -4.0f * dt, 4.0f * dt);
+    player.hide_blend += std::clamp(hide_target - player.hide_blend, -3.5f * dt, 3.5f * dt);
     if (player.hide_blend < 1e-4f) player.hide_blend = 0.0f;
 
     player.crouched = tick_input.crouch && !game.noclip && game.hiding_spot < 0 && game.reading_note < 0;
@@ -1248,18 +1265,35 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
     camera.pos = game_player_render_position(game, alpha);
     const float crouch = player.prev_crouch_blend + (player.crouch_blend - player.prev_crouch_blend) * a;
     float eye = config.player.eye_height + (config.player.crouch_eye_height - config.player.eye_height) * crouch;
-    // Settling into or leaving a nook dips the camera to its authored eye.
-    const float hide = player.prev_hide_blend + (player.hide_blend - player.prev_hide_blend) * a;
+    const float hide = std::clamp(player.prev_hide_blend + (player.hide_blend - player.prev_hide_blend) * a,
+                                 0.0f, 1.0f);
+    // Smoothstep avoids a harsh camera velocity at either end of the move.
+    const float hide_eased = hide * hide * (3.0f - 2.0f * hide);
+    camera.yaw_degrees = player.yaw_degrees;
+    camera.pitch_degrees = player.pitch_degrees;
     if (hide > 0.0f) {
         const float nook_eye = game.hiding_spot >= 0 &&
                                       static_cast<std::size_t>(game.hiding_spot) < game.map.hiding_spots.size()
                                   ? game.map.hiding_spots[static_cast<std::size_t>(game.hiding_spot)].eye_height
                                   : game.hide_eye_height;
-        eye = eye + (nook_eye - eye) * std::min(1.0f, hide);
+        eye += (nook_eye - eye) * hide_eased;
+        // A small centre-of-motion dip sells the duck-under/stand-up action.
+        eye -= 0.035f * 4.0f * hide_eased * (1.0f - hide_eased);
+        if (game.hide_transition_valid) {
+            camera.pos.x = game.hide_transition_from_pos.x +
+                           (game.hide_transition_to_pos.x - game.hide_transition_from_pos.x) * hide_eased;
+            camera.pos.y = game.hide_transition_from_pos.y +
+                           (game.hide_transition_to_pos.y - game.hide_transition_from_pos.y) * hide_eased;
+            camera.pos.z = game.hide_transition_from_pos.z +
+                           (game.hide_transition_to_pos.z - game.hide_transition_from_pos.z) * hide_eased;
+            const float yaw_delta = std::remainder(game.hide_transition_to_yaw - game.hide_transition_from_yaw, 360.0f);
+            camera.yaw_degrees = game.hide_transition_from_yaw + yaw_delta * hide_eased;
+            camera.pitch_degrees = game.hide_transition_from_pitch +
+                                   (game.hide_transition_to_pitch - game.hide_transition_from_pitch) * hide_eased;
+        }
     }
     camera.pos.y += eye;
-    camera.yaw_degrees = player.yaw_degrees;
-    camera.pitch_degrees = player.pitch_degrees;
+    camera.flashlight = player.flashlight;
     camera.flashlight = player.flashlight;
     if (config.head_bob) {
         const float phase = player.prev_bob_phase + (player.bob_phase - player.prev_bob_phase) * a;

@@ -307,3 +307,18 @@ Blender, story.
 - M4: enemy AI polish, save/load and packaging. Gamepad support is deferred; do not
   implement it unless requested separately.
 - M5: pacing, scares, art pass, CRT filter, Blender import.
+
+## 14. Built after M5
+
+Where this section differs from an earlier one, this section wins.
+
+- M6: stealth awareness and crouching; flashlight battery, spare batteries and throwables;
+  inventory screen; settings split into video, audio and controls pages.
+- M7: thrown bottles fly and make noise where they land.
+- M8: hiding nooks, readable notes, enemy body variants and a collectible flashlight.
+- M9: switches, trigger zones, objectives and flag-sealed doors, all set in level data;
+  a searching enemy may check a nook.
+
+The story and final design are undecided. The premise in section 1 is a replaceable
+placeholder; follow the story rules in `AGENTS.md`. Later work is proposed, not yet
+approved, in `docs/ROADMAP.md`.

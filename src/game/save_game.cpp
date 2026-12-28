@@ -184,7 +184,14 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_string(hash, trigger.sets_flag);
         hash_vec3(hash, trigger.min);
         hash_vec3(hash, trigger.max);
+        hash_float(hash, trigger.noise_radius);
     }
+    hash_byte(hash, 0xf8u);
+    for (const MapObjective& objective : map.objectives) {
+        hash_string(hash, objective.text_key);
+        hash_string(hash, objective.done_flag);
+    }
+    hash_byte(hash, 0xf7u);
     for (const MapHidingSpot& spot : map.hiding_spots) {
         hash_string(hash, spot.id);
         hash_vec3(hash, spot.pos);
@@ -209,6 +216,11 @@ uint32_t map_signature(const RuntimeMap& map) {
             hash_float(hash, point.pos[0]);
             hash_float(hash, point.pos[1]);
             hash_float(hash, point.wait);
+        }
+        hash_byte(hash, 0xf6u);
+        for (const auto& tuning : map.enemy.tuning) {
+            hash_string(hash, tuning.first);
+            hash_float(hash, tuning.second);
         }
     }
     return hash;
@@ -322,7 +334,9 @@ bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& e
         enemy.hide_target >= static_cast<int>(enemy.hides.size()) || enemy.path_index > enemy.path.size() ||
         std::any_of(enemy.path.begin(), enemy.path.end(), [](Vec3 p) { return !finite_vec3(p); }) ||
         std::any_of(enemy.search_visited.begin(), enemy.search_visited.end(),
-                    [](Vec3 p) { return !finite_vec3(p); })) {
+                    [](Vec3 p) { return !finite_vec3(p); }) ||
+        (enemy.hides_considered & ~(enemy.hides.size() >= 32u ? std::numeric_limits<uint32_t>::max() :
+            enemy.hides.empty() ? 0u : (uint32_t{1} << enemy.hides.size()) - 1u)) != 0u) {
         return fail(error, "enemy state is not safe to save");
     }
     out += "  \"enemy\": {\n";
@@ -406,6 +420,11 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
     }
     enemy.hide_target = static_cast<int>(hide_target);
     enemy.hides_considered = static_cast<uint32_t>(hides_considered);
+    const uint32_t valid_hide_mask = enemy.hides.size() >= 32u ? std::numeric_limits<uint32_t>::max() :
+        enemy.hides.empty() ? 0u : (uint32_t{1} << enemy.hides.size()) - 1u;
+    if ((enemy.hides_considered & ~valid_hide_mask) != 0u) {
+        return fail(error, "saved hiding-spot search mask references a missing nook");
+    }
     if (active != map.has_enemy || enemy.path_index > enemy.path.size() ||
         patrol_index >= static_cast<int64_t>(std::max<std::size_t>(1u, enemy.patrol.size())) ||
         enemy.yaw_degrees < -3600.0f || enemy.yaw_degrees > 3600.0f ||
@@ -905,6 +924,33 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
             return fail(error, "pickup visibility and inventory contents disagree");
         }
     }
+
+    std::set<std::string> reachable_flags;
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        const bool used = restored.pickup_taken[i] != 0u ||
+                          (i < restored.note_read.size() && restored.note_read[i] != 0u);
+        if (used && !map.pickups[i].sets_flag.empty()) reachable_flags.insert(map.pickups[i].sets_flag);
+    }
+    std::vector<uint8_t> verified_triggers(map.triggers.size(), 0u);
+    bool progression_changed = false;
+    do {
+        progression_changed = false;
+        for (std::size_t i = 0; i < map.triggers.size(); ++i) {
+            if (restored.trigger_fired[i] == 0u || verified_triggers[i] != 0u) continue;
+            const MapTrigger& trigger = map.triggers[i];
+            if ((!trigger.requires_flag.empty() && reachable_flags.find(trigger.requires_flag) == reachable_flags.end()) ||
+                (!trigger.requires_item.empty() && !game_has_item(restored, trigger.requires_item))) continue;
+            verified_triggers[i] = 1u;
+            progression_changed = true;
+            if (!trigger.sets_flag.empty()) reachable_flags.insert(trigger.sets_flag);
+        }
+    } while (progression_changed);
+    for (std::size_t i = 0; i < restored.trigger_fired.size(); ++i) {
+        if (restored.trigger_fired[i] != 0u && verified_triggers[i] == 0u) {
+            return fail(error, "saved trigger state violates its item or flag prerequisites");
+        }
+    }
+
     int64_t batteries = 0;
     int64_t throwables = 0;
     if (!read_integer(*player, "batteries", 0, collected_count(restored, "battery"), batteries, error) ||

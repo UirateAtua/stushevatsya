@@ -39,6 +39,7 @@ jobs:
           python tools/check_assets.py --assets assets --require-view lit_doorway --require-view lit_doorway_off --require-view mixed_light --require-view joints --require-view intake --require-view treatment --require-view storage --require-view hall --require-view menu --require-view overlay --require-view failed --require-view enemy --require-view note
           python tools/check_assets.py --self-test
           python tools/check_views.py --self-test
+          python tools/cook_level.py --self-test
           python tools/check_blender_assets.py --project-root .
           python tools/check_blender_assets.py --self-test
       - name: Headless smoke test
@@ -89,6 +90,7 @@ jobs:
             --require-view storage --require-view hall \
             --require-view menu --require-view overlay --require-view failed \
             --require-view enemy --require-view note
+          python3 tools/cook_level.py --self-test
       - name: Headless smoke test
         run: python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below --map assets/maps/relay/map.json --ticks 900
       - name: Render check
@@ -111,7 +113,6 @@ jobs:
           images=""
           for view in $views; do images="$images out/$view.png"; done
           python3 tools/check_views.py $images \
-            --ui-image out/failed.png \
             --ui-image out/failed.png \
             --pair out/lit_doorway.png out/lit_doorway_off.png
           # The checker must be able to fail.

@@ -1,6 +1,7 @@
 #include "assets/map.h"
 #include "game/sound.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -399,6 +400,10 @@ bool parse_hiding_spot(const JsonValue& value, std::size_t index, MapHidingSpot&
         !get_vec3(value, "bounds_max", true, zero, out.bounds_max, context, error)) {
         return false;
     }
+    if (std::fabs(out.pos[1]) > 1e-4f || std::fabs(out.hide_pos[1]) > 1e-4f) {
+        error = context + " positions must sit on the floor level (y = 0)";
+        return false;
+    }
     if (!check_bounds(out.bounds_min, out.bounds_max, context, error)) return false;
     for (int axis = 0; axis < 3; ++axis) {
         if (out.bounds_min[axis] >= out.bounds_max[axis]) {
@@ -584,50 +589,105 @@ bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, s
     return true;
 }
 
-// Every flag something waits for must be set by something, or the game softlocks.
+// Resolve flag prerequisites from pickup seeds and repeatedly satisfiable
+// triggers. Self-locked triggers and trigger-only cycles have no seed and are
+// rejected instead of leaving an objective or door permanently locked.
 bool check_progression(const RuntimeMap& map, std::string& error) {
-    const auto produced = [&](const std::string& flag) {
-        for (const MapPickup& pickup : map.pickups) {
-            if (pickup.sets_flag == flag) return true;
-        }
-        for (const MapTrigger& trigger : map.triggers) {
-            if (trigger.sets_flag == flag) return true;
-        }
-        return false;
+    std::vector<std::string> reachable_flags;
+    const auto contains_flag = [&](const std::string& flag) {
+        return std::find(reachable_flags.begin(), reachable_flags.end(), flag) != reachable_flags.end();
     };
-    const auto need = [&](const std::string& flag, const std::string& who) {
-        if (flag.empty() || produced(flag)) return true;
-        error = who + " waits for a flag nothing sets: " + flag;
-        return false;
-    };
-    for (const MapDoor& door : map.doors) {
-        if (!need(door.required_flag, "door " + door.id)) return false;
+    for (const MapPickup& pickup : map.pickups) {
+        if (!pickup.sets_flag.empty() && !contains_flag(pickup.sets_flag)) reachable_flags.push_back(pickup.sets_flag);
     }
+
     for (std::size_t i = 0; i < map.triggers.size(); ++i) {
         const MapTrigger& trigger = map.triggers[i];
-        if (!need(trigger.requires_flag, "trigger " + trigger.id)) return false;
         for (std::size_t j = 0; j < i; ++j) {
             if (map.triggers[j].id == trigger.id) {
                 error = "duplicate trigger id: " + trigger.id;
                 return false;
             }
         }
-        if (trigger.requires_item.empty()) continue;
-        bool found = false;
-        for (const MapPickup& pickup : map.pickups) {
-            found = found || (pickup.id == trigger.requires_item && pickup.kind == "key");
-        }
-        if (!found) {
-            error = "trigger " + trigger.id + " requires missing key item " + trigger.requires_item;
+        if (!trigger.message_key.empty() && map.strings.find(trigger.message_key) == map.strings.end()) {
+            error = "trigger " + trigger.id + " uses missing string: " + trigger.message_key;
             return false;
         }
+        if (!trigger.requires_item.empty()) {
+            bool found = false;
+            for (const MapPickup& pickup : map.pickups) {
+                found = found || (pickup.id == trigger.requires_item && pickup.kind == "key");
+            }
+            if (!found) {
+                error = "trigger " + trigger.id + " requires missing key item " + trigger.requires_item;
+                return false;
+            }
+        }
+    }
+
+    bool changed = false;
+    do {
+        changed = false;
+        for (const MapTrigger& trigger : map.triggers) {
+            if (trigger.requires_flag.empty() || contains_flag(trigger.requires_flag)) {
+                if (!trigger.sets_flag.empty() && !contains_flag(trigger.sets_flag)) {
+                    reachable_flags.push_back(trigger.sets_flag);
+                    changed = true;
+                }
+            }
+        }
+    } while (changed);
+
+    const auto need = [&](const std::string& flag, const std::string& who) {
+        if (flag.empty() || contains_flag(flag)) return true;
+        error = who + " waits for a flag that is never reachable: " + flag;
+        return false;
+    };
+    for (const MapDoor& door : map.doors) {
+        if (!need(door.required_flag, "door " + door.id)) return false;
+    }
+    for (const MapTrigger& trigger : map.triggers) {
+        if (!need(trigger.requires_flag, "trigger " + trigger.id)) return false;
     }
     for (const MapObjective& objective : map.objectives) {
         if (objective.text_key.empty() || objective.done_flag.empty()) {
             error = "objectives need text_key and done_flag";
             return false;
         }
+        if (map.strings.find(objective.text_key) == map.strings.end()) {
+            error = "objective uses missing string: " + objective.text_key;
+            return false;
+        }
         if (!need(objective.done_flag, "objective " + objective.text_key)) return false;
+    }
+    return true;
+}
+
+bool hiding_point_clear(const RuntimeMap& map, const MapHidingSpot& spot, const float point[3],
+                        float body_height, const char* position_kind, std::string& error) {
+    constexpr float margin = 0.05f;
+    const float body_top = point[1] + body_height;
+    for (const MapCollider& collider : map.colliders) {
+        const bool xz_inside = point[0] > collider.min[0] - margin &&
+                               point[0] < collider.max[0] + margin &&
+                               point[2] > collider.min[2] - margin &&
+                               point[2] < collider.max[2] + margin;
+        if (xz_inside && collider.min[1] < body_top && collider.max[1] > point[1]) {
+            error = "hiding spot " + spot.id + " " + position_kind + " overlaps collider " + collider.id;
+            return false;
+        }
+    }
+    for (const MapDoor& door : map.doors) {
+        const bool xz_inside = point[0] > door.closed_pos[0] + door.box_min[0] - margin &&
+                               point[0] < door.closed_pos[0] + door.box_max[0] + margin &&
+                               point[2] > door.closed_pos[2] + door.box_min[2] - margin &&
+                               point[2] < door.closed_pos[2] + door.box_max[2] + margin;
+        const float door_min_y = door.closed_pos[1] + door.box_min[1];
+        const float door_max_y = door.closed_pos[1] + door.box_max[1];
+        if (xz_inside && door_min_y < body_top && door_max_y > point[1]) {
+            error = "hiding spot " + spot.id + " " + position_kind + " overlaps door " + door.id;
+            return false;
+        }
     }
     return true;
 }
@@ -859,6 +919,10 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             error = "map.hiding_spots must be an array";
             return false;
         }
+        if (hiding_spots->items.size() > 32u) {
+            error = "map.hiding_spots may contain at most 32 entries";
+            return false;
+        }
         out.hiding_spots.clear();
         for (std::size_t i = 0; i < hiding_spots->items.size(); ++i) {
             MapHidingSpot spot;
@@ -975,13 +1039,14 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
         if (scare.required_item.empty()) continue;
         bool found = false;
         for (const MapPickup& pickup : out.pickups) {
-            if (pickup.id == scare.required_item) {
+            if (pickup.id == scare.required_item &&
+                (pickup.kind == "key" || pickup.kind == "flashlight")) {
                 found = true;
                 break;
             }
         }
         if (!found) {
-            error = "scare " + scare.id + " requires missing pickup " + scare.required_item;
+            error = "scare " + scare.id + " requires a missing or non-inventory item " + scare.required_item;
             return false;
         }
     }
@@ -989,33 +1054,25 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     for (const MapHidingSpot& spot : out.hiding_spots) {
         if (!check_duplicate(spot.id, seen, "hiding spot", error)) return false;
         seen.push_back(spot.id);
-        // The hidden body volume must not intersect any static collider; the
-        // eye height plus headroom bounds the body from above (under-table nooks).
-        const float body_top = spot.hide_pos[1] + spot.eye_height + 0.25f;
-        const float margin = 0.05f;
-        for (const MapCollider& collider : out.colliders) {
-            const bool xz_inside = spot.hide_pos[0] > collider.min[0] - margin &&
-                                   spot.hide_pos[0] < collider.max[0] + margin &&
-                                   spot.hide_pos[2] > collider.min[2] - margin &&
-                                   spot.hide_pos[2] < collider.max[2] + margin;
-            const bool y_overlap = collider.min[1] < body_top && collider.max[1] > spot.hide_pos[1];
-            if (xz_inside && y_overlap) {
-                error = "hiding spot " + spot.id + " hide_pos overlaps collider " + collider.id;
-                return false;
-            }
+        // Check the hidden body and full-height standing exit against all
+        // static colliders and closed door volumes; tabletop clearance remains legal.
+        if (!hiding_point_clear(out, spot, spot.hide_pos, spot.eye_height + 0.25f, "hide_pos", error) ||
+            !hiding_point_clear(out, spot, spot.pos, 1.75f, "pos", error)) {
+            return false;
         }
     }
     for (const MapDoor& door : out.doors) {
         if (door.required_item.empty()) continue;
         bool found = false;
         for (const MapPickup& pickup : out.pickups) {
-            if (pickup.id == door.required_item) {
+            if (pickup.id == door.required_item &&
+                (pickup.kind == "key" || pickup.kind == "flashlight")) {
                 found = true;
                 break;
             }
         }
         if (!found) {
-            error = "door " + door.id + " requires missing pickup " + door.required_item;
+            error = "door " + door.id + " requires a missing or non-inventory item " + door.required_item;
             return false;
         }
     }

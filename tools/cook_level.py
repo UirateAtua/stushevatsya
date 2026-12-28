@@ -536,7 +536,35 @@ def replace_directory_transactionally(staged_dir, target_dir):
             pass
 
 
-def self_test():
+def validate_progression_graph(pickups, triggers, doors, objectives):
+    """Compute flags reachable from pickup seeds through satisfiable triggers."""
+    reachable = {pickup["sets_flag"] for pickup in pickups if pickup.get("sets_flag")}
+    changed = True
+    while changed:
+        changed = False
+        for trigger in triggers:
+            required = trigger.get("requires_flag", "")
+            produced = trigger.get("sets_flag", "")
+            if required and required not in reachable:
+                continue
+            if produced and produced not in reachable:
+                reachable.add(produced)
+                changed = True
+
+    def need_flag(flag, owner):
+        if flag and flag not in reachable:
+            fail(f"{owner} waits for a flag that is never reachable: {flag}")
+
+    for door in doors:
+        need_flag(door.get("required_flag", ""), f"door {door['id']}")
+    for trigger in triggers:
+        need_flag(trigger.get("requires_flag", ""), f"trigger {trigger['id']}")
+    for objective in objectives:
+        need_flag(objective["done_flag"], f"objective {objective['text_key']}")
+    return reachable
+
+
+def self_test():def self_test():
     assert is_num(1) and is_num(0.5)
     assert not is_num(True) and not is_num(float("inf")) and not is_num(1e300)
     assert not is_num(10 ** 10000)
@@ -548,6 +576,26 @@ def self_test():
     assert all(spec["bounds_min"][axis] < spec["bounds_max"][axis]
                for spec in PICKUP_SHAPES.values() for axis in range(3))
     assert pickup_shape_spec("key", "self-test") is PICKUP_SHAPES["key"]
+    seeded = [{"sets_flag": "start"}]
+    chain = [
+        {"id": "a", "requires_flag": "", "sets_flag": "middle"},
+        {"id": "b", "requires_flag": "middle", "sets_flag": "done"},
+    ]
+    assert validate_progression_graph(seeded, chain, [], [
+        {"text_key": "done", "done_flag": "done"}
+    ]) == {"start", "middle", "done"}
+    for cycle in (
+        [{"id": "self", "requires_flag": "loop", "sets_flag": "loop"}],
+        [{"id": "a", "requires_flag": "b", "sets_flag": "a"},
+         {"id": "b", "requires_flag": "a", "sets_flag": "b"}],
+    ):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                validate_progression_graph([], cycle, [], [{"text_key": "done", "done_flag": "loop"}])
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("unseeded trigger cycle was accepted")
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             pickup_shape_spec("unknown", "self-test")
@@ -1340,8 +1388,10 @@ def main():
         })
 
     for door in door_meshes:
-        if door["required_item"] and door["required_item"] not in seen_pickups:
-            fail(f"door {door['id']} requires missing pickup {door['required_item']}")
+        if door["required_item"]:
+            required_pickup = next((p for p in pickups_out if p["id"] == door["required_item"]), None)
+            if required_pickup is None or required_pickup["kind"] not in ("key", "flashlight"):
+                fail(f"door {door['id']} requires a missing or non-inventory item {door['required_item']}")
 
     # ---- hiding nooks ----
     # A nook is authored on the spot where the player stands to enter; the
@@ -1371,6 +1421,8 @@ def main():
     raw_hiding = level.get("hiding_spots", [])
     if not isinstance(raw_hiding, list):
         fail("hiding_spots must be an array")
+    if len(raw_hiding) > 32:
+        fail("hiding_spots may contain at most 32 entries")
     hiding_out = []
     seen_hiding = set()
     for index, raw in enumerate(raw_hiding):
@@ -1399,7 +1451,7 @@ def main():
             fail(f"hiding spot {hid} positions must sit on the floor level (y = 0)")
         nook_overlaps_collider(hide_pos[0], hide_pos[1], hide_pos[2], eye_height, f"{hid} hide_pos")
         # The standing player occupies 0..1.75 m at the exit position.
-        nook_overlaps_collider(pos[0], 0.0, pos[2], 1.5, f"{hid} pos")
+        nook_overlaps_collider(pos[0], 0.0, pos[2], 1.75, f"{hid} pos")
         hiding_out.append({
             "id": hid,
             "label": label,
@@ -1430,8 +1482,9 @@ def main():
         sound = raw.get("sound", default_scare_sound())
         if not isinstance(required_item, str):
             fail(f"scares[{index}].required_item must be a string")
-        if required_item and required_item not in seen_pickups:
-            fail(f"scare {scare_id} requires missing pickup {required_item}")
+        if required_item and not any(
+                p["id"] == required_item and p["kind"] in ("key", "flashlight") for p in pickups_out):
+            fail(f"scare {scare_id} requires a missing or non-inventory item {required_item}")
         if not isinstance(after_scare, str):
             fail(f"scares[{index}].after_scare must be a string")
         if after_scare and after_scare not in seen_scares:
@@ -1520,7 +1573,6 @@ def main():
         strings_out[key] = value
 
     # ---- progression: flags, triggers, objectives ----
-    flags_set = {p["sets_flag"] for p in pickups_out if p.get("sets_flag")}
     raw_triggers = level.get("triggers", [])
     raw_objectives = level.get("objectives", [])
     if not isinstance(raw_triggers, list) or not isinstance(raw_objectives, list):
@@ -1553,25 +1605,15 @@ def main():
         if not is_num(radius) or not 0 <= radius <= 1000:
             fail(f"trigger {tid} noise_radius must be between 0 and 1000")
         entry["noise_radius"] = radius
-        if entry.get("sets_flag"):
-            flags_set.add(entry["sets_flag"])
         triggers_out.append(entry)
 
-    def need_flag(flag, who):
-        if flag and flag not in flags_set:
-            fail(f"{who} waits for a flag nothing sets: {flag}")
-
-    for door in doors_out:
-        need_flag(door.get("required_flag"), f"door {door['id']}")
-    for entry in triggers_out:
-        need_flag(entry.get("requires_flag"), f"trigger {entry['id']}")
     objectives_out = []
     for index, raw in enumerate(raw_objectives):
         if not isinstance(raw, dict) or raw.get("text_key") not in strings_out:
             fail(f"objectives[{index}].text_key must name a string")
         flag = need_identifier(raw.get("done_flag"), f"objectives[{index}].done_flag")
-        need_flag(flag, f"objectives[{index}]")
         objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
+    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out)
 
     enemy_out = None
     raw_enemy = level.get("enemy")

@@ -598,3 +598,31 @@ intake note; its tick budget moved from 600 to 900 and ctest/CI/README follow.
   It does not know whether the nook is occupied.
 - Fixed: saving treated the enemy as 0.25 m half-wide instead of 0.22 m.
 - Crawler and heavy speed multipliers moved into `EnemyConfig`.
+
+
+## 2026-12-28 full audit follow-up
+
+M9 progression validation previously accepted self-dependent and mutually dependent
+trigger flags because it only checked that some producer existed. The cooker and
+runtime parser now resolve trigger prerequisites from pickup-produced seed flags
+until no further trigger can become reachable. Doors, triggers and objectives may
+only depend on flags in that closure. Runtime parsing also verifies trigger message
+keys and objective text keys against the map string table.
+
+Nook search history is a 32-bit mask, so cooker and parser now reject more than 32
+hiding spots. Runtime parsing checks both the hidden body volume and full 1.75 m
+standing exit volume against colliders and closed doors; both positions must be at
+floor level. The cooker now uses the same 1.75 m standing clearance (previously
+1.5 m). Item-gated doors and scare events must reference pickups that can enter
+inventory (a key or flashlight), not a battery, throwable, note or switch.
+
+A hidden player can no longer consume a spare battery; the nook modal input filter
+now suppresses that action like throwing and flashlight toggle. Save format version
+8 includes trigger noise radius, objective identity and enemy tuning in the map
+compatibility signature. Save loading resolves flags behind every fired trigger
+from used pickups/notes and other valid fired triggers, rejecting impossible
+trigger states and out-of-range nook-history bits. Version 8 is not backward
+compatible with version 7.
+
+CI had a duplicate `--ui-image out/failed.png` argument; removed it. Added cooker
+progression-graph self-tests to the supported CI checks.

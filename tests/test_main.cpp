@@ -484,6 +484,36 @@ void test_map_validation() {
     CHECK(rejects_map_edit("\"views\": [{",
                            "\"views\": [{\"name\": \"v\", \"pos\": [1, 1, 1], \"yaw\": 10, \"pitch\": -5, "
                            "\"flashlight\": true, \"ui\": \"none\"}, {"));
+    // Trigger-only cycles have no reachable seed flag and must be rejected.
+    const std::string trigger_bounds = R"JSON("min": [0, 0, 0], "max": [2, 2, 2])JSON";
+    std::string self_cycle = kValidMap;
+    std::size_t trigger_pos = self_cycle.find(R"JSON("views": [)JSON");
+    CHECK(trigger_pos != std::string::npos);
+    if (trigger_pos != std::string::npos) {
+        self_cycle.insert(trigger_pos, R"JSON("triggers": [{"id":"loop","requires_flag":"loop","sets_flag":"loop",)JSON" +
+                          trigger_bounds + R"JSON(}],)JSON");
+        CHECK(!parse_map(self_cycle, map, error));
+    }
+    std::string mutual_cycle = kValidMap;
+    trigger_pos = mutual_cycle.find(R"JSON("views": [)JSON");
+    if (trigger_pos != std::string::npos) {
+        mutual_cycle.insert(trigger_pos,
+            R"JSON("triggers": [
+              {"id":"a","requires_flag":"b","sets_flag":"a",)JSON" + trigger_bounds +
+            R"JSON(},
+              {"id":"b","requires_flag":"a","sets_flag":"b",)JSON" + trigger_bounds +
+            R"JSON(}],)JSON");
+        CHECK(!parse_map(mutual_cycle, map, error));
+    }
+    std::string missing_trigger_text = kValidMap;
+    trigger_pos = missing_trigger_text.find(R"JSON("views": [)JSON");
+    if (trigger_pos != std::string::npos) {
+        missing_trigger_text.insert(trigger_pos,
+            R"JSON("triggers": [{"id":"text","message_key":"missing","sets_flag":"done",)JSON" +
+            trigger_bounds + R"JSON(}],)JSON");
+        CHECK(!parse_map(missing_trigger_text, map, error));
+    }
+
     CHECK(!parse_map("not json", map, error));
     CHECK(!parse_map("[]", map, error));
 }
@@ -1881,7 +1911,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 7") != std::string::npos);
+    CHECK(json.find("\"version\": 8") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
     sb::GameState restored;
@@ -1944,9 +1974,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 7");
+    const std::size_t version_pos = bad_version.find("\"version\": 8");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 7").size(), "\"version\": 9");
+    bad_version.replace(version_pos, std::string("\"version\": 8").size(), "\"version\": 9");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2663,6 +2693,8 @@ void test_cooked_map_save_load_round_trip() {
     CHECK(map.name == "relay" && map.has_enemy && !map.pickups.empty());
     CHECK(map.enemy.archetype == "stalker");
     CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
+    map.enemy.tuning["hide_check_chance"] = 0.7f;
+    CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
 
     sb::GameConfig config;
     sb::GameState original;
@@ -2707,6 +2739,9 @@ void test_cooked_map_save_load_round_trip() {
     changed_archetype.enemy.archetype = "heavy";
     sb::GameState incompatible;
     CHECK(!sb::game_load_from_json(json, changed_archetype, config, incompatible, error));
+    sb::RuntimeMap changed_tuning = map;
+    changed_tuning.enemy.tuning["hide_check_chance"] += 0.1f;
+    CHECK(!sb::game_load_from_json(json, changed_tuning, config, incompatible, error));
     CHECK(near(restored.player.yaw_degrees, 187.5f));
     CHECK(restored.pickup_taken.size() == original.pickup_taken.size());
     CHECK(restored.pickup_taken[0] == 1u && sb::game_has_item(restored, map.pickups[0].id));
@@ -2812,10 +2847,22 @@ void test_hiding_spots_and_notes() {
     note.tint[0] = 1.0f; note.tint[1] = 1.0f; note.tint[2] = 1.0f;
     map.pickups.push_back(note);
     const int note_index = static_cast<int>(map.pickups.size() - 1);
+    sb::MapPickup flashlight;
+    flashlight.id = "hand_light";
+    flashlight.label = "FLASHLIGHT";
+    flashlight.kind = "flashlight";
+    flashlight.bounds_min[0] = flashlight.bounds_min[1] = flashlight.bounds_min[2] = -0.1f;
+    flashlight.bounds_max[0] = flashlight.bounds_max[1] = flashlight.bounds_max[2] = 0.1f;
+    map.pickups.push_back(flashlight);
+    const std::size_t flashlight_index = map.pickups.size() - 1u;
 
     sb::GameConfig config;
     sb::GameState game;
     CHECK(sb::game_start(game, map, 11u, config, error));
+    game.pickup_taken[flashlight_index] = 1u;
+    game.inventory.push_back("hand_light");
+    game.player.battery = 0.35f;
+    game.batteries = 1;
 
     // Stand south of the nook, aim down at its centre and hide. The eye at
     // 1.6 m needs a steep pitch to reach under the 0.8 m nook box.
@@ -2834,6 +2881,10 @@ void test_hiding_spots_and_notes() {
     CHECK(game.player.yaw_degrees == 180.0f);
     CHECK(!game.player.flashlight);
     CHECK(sb::game_is_hidden(game));
+    sb::PlayerInput use_battery;
+    use_battery.use_battery = true;
+    sb::game_tick(game, use_battery, config);
+    CHECK(game.batteries == 1 && near(game.player.battery, 0.35f));
 
     // Movement is locked and look is clamped to the authored cone.
     sb::PlayerInput walk;
@@ -3004,6 +3055,39 @@ void test_map_hiding_and_note_validation() {
     CHECK(map.pickups[0].text == "HELLO NOTE.");
     CHECK(near(map.hiding_spots[0].eye_height, 0.5f));
 
+
+    std::string standing_overlaps = valid;
+    std::size_t stand_at = standing_overlaps.find(R"JSON("pos": [1.5, 0, 0.6])JSON");
+    CHECK(stand_at != std::string::npos);
+    if (stand_at != std::string::npos) standing_overlaps.replace(stand_at,
+        std::string(R"JSON("pos": [1.5, 0, 0.6])JSON").size(), R"JSON("pos": [1.5, 0, 1.3])JSON");
+    CHECK(!sb::parse_runtime_map(standing_overlaps, map, error));
+    CHECK(error.find("pos overlaps collider") != std::string::npos);
+
+    std::string floor_invalid = valid;
+    stand_at = floor_invalid.find(R"JSON("pos": [1.5, 0, 0.6])JSON");
+    if (stand_at != std::string::npos) floor_invalid.replace(stand_at,
+        std::string(R"JSON("pos": [1.5, 0, 0.6])JSON").size(), R"JSON("pos": [1.5, 0.1, 0.6])JSON");
+    CHECK(!sb::parse_runtime_map(floor_invalid, map, error));
+    CHECK(error.find("floor level") != std::string::npos);
+
+    std::string too_many_nooks = valid;
+    const std::string hiding_key = R"JSON("hiding_spots": [)JSON";
+    const std::size_t hiding_start = too_many_nooks.find(hiding_key);
+    const std::size_t hiding_content = hiding_start == std::string::npos ? std::string::npos : hiding_start + hiding_key.size();
+    const std::size_t hiding_end = hiding_content == std::string::npos ? std::string::npos :
+        too_many_nooks.find("],\n      \"views\"", hiding_content);
+    CHECK(hiding_start != std::string::npos && hiding_end != std::string::npos);
+    if (hiding_content != std::string::npos && hiding_end != std::string::npos) {
+        std::string spots;
+        for (int i = 0; i < 33; ++i) {
+            if (i != 0) spots += ",";
+            spots += R"JSON({})JSON";
+        }
+        too_many_nooks.replace(hiding_content, hiding_end - hiding_content, spots);
+    }
+    CHECK(!sb::parse_runtime_map(too_many_nooks, map, error));
+    CHECK(error.find("at most 32") != std::string::npos);
     // Note rules: text is required for notes and forbidden elsewhere.
     std::string missing_text = valid;
     const std::size_t text_pos = missing_text.find("\"text\": \"HELLO NOTE.\",");

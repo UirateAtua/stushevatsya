@@ -607,6 +607,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         tick_input.interact = false;
         tick_input.flashlight = false;
         tick_input.throw_item = false;
+        tick_input.use_battery = false;
     }
     const float hide_target = game.hiding_spot >= 0 ? 1.0f : 0.0f;
     player.hide_blend += std::clamp(hide_target - player.hide_blend, -4.0f * dt, 4.0f * dt);

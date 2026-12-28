@@ -2297,7 +2297,7 @@
     {
       "id": "treatment_mannequin",
       "source": "level_assets/blender/asset_library.sbmesh.json",
-      "object": "SB_mannequin_standing",
+      "object": "SB_character_default",
       "origin": [
         16.35,
         0,
@@ -2341,6 +2341,138 @@
       ],
       "yaw_degrees": 0,
       "collide": true
+    },
+    {
+      "id": "treatment_wall_locker",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_wall_locker",
+      "origin": [
+        12.15,
+        0,
+        5.75
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "treatment_folded_stretcher",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_folded_stretcher",
+      "origin": [
+        14.25,
+        0,
+        5.55
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "treatment_floor_drain",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_floor_drain",
+      "origin": [
+        16.35,
+        0.025,
+        5.35
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "treatment_pipe_junction",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_pipe_junction",
+      "origin": [
+        17.05,
+        0,
+        3.65
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "treatment_ceiling_light",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_ceiling_light",
+      "origin": [
+        14.45,
+        2.1,
+        5.95
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "storage_rolling_cart",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_storage_cart",
+      "origin": [
+        3.85,
+        0,
+        16.1
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "storage_cable_coil",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_cable_coil",
+      "origin": [
+        8.15,
+        0,
+        13.35
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "storage_generator",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_generator_cabinet",
+      "origin": [
+        7.2,
+        0,
+        18.25
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "hall_ventilation_unit",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_ventilation_unit",
+      "origin": [
+        2.35,
+        0,
+        9
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "hall_intercom",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_wall_intercom",
+      "origin": [
+        12.15,
+        0.4,
+        10.18
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "hall_ceiling_light",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_ceiling_light",
+      "origin": [
+        7,
+        2.1,
+        9.65
+      ],
+      "yaw_degrees": 0,
+      "collide": false
     }
   ],
   "hiding_spots": [

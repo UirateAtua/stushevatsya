@@ -1474,6 +1474,19 @@ def main():
                 back_min[normal_axis] = pocket["far_plane"] - thickness
                 back_max[normal_axis] = pocket["far_plane"]
             shadow_boxes.append((tuple(back_min), tuple(back_max)))
+            # The blind end wall is also a real light blocker. Its visible
+            # pocket face must not self-shadow, so keep this slab just behind it.
+            depth_axis = pocket["normal_axis"]
+            rear_sign = -1.0 if pocket["front_normal"][depth_axis] > 0.0 else 1.0
+            rear_min = [ix * GRID, pocket["y_min"], iz * GRID]
+            rear_max = [(ix + 1) * GRID, pocket["y_max"], (iz + 1) * GRID]
+            if rear_sign > 0.0:
+                rear_min[depth_axis] = pocket["depth_max"]
+                rear_max[depth_axis] = pocket["depth_max"] + thickness
+            else:
+                rear_min[depth_axis] = pocket["depth_min"] - thickness
+                rear_max[depth_axis] = pocket["depth_min"]
+            shadow_boxes.append((tuple(rear_min), tuple(rear_max)))
             continue
         opening = opening_cells.get((ix, iz))
         if opening is None:

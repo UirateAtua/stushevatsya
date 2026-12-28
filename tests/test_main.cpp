@@ -356,20 +356,19 @@ void test_map_validation() {
 
     // Enemy archetypes are authored per map; old content without the field defaults to stalker.
     std::string typed_enemy_map = kValidMap;
-    const std::size_t view_field = typed_enemy_map.find(""views": [");
+    const std::string views_field = R"JSON("views": [)JSON";
+    const std::size_t view_field = typed_enemy_map.find(views_field);
     CHECK(view_field != std::string::npos);
     if (view_field != std::string::npos) {
-        const std::string enemy_field =
-            ""enemy": {"archetype": "crawler", "spawn": {"pos": [1, 0, 2]}, "
-            ""patrol": [{"pos": [2, 2]}]},
-  ";
+        const std::string enemy_field = R"JSON("enemy": {"archetype": "crawler", "spawn": {"pos": [1, 0, 2]}, "patrol": [{"pos": [2, 2]}]},
+  )JSON";
         typed_enemy_map.insert(view_field, enemy_field);
         sb::RuntimeMap typed_enemy;
         CHECK(parse_map(typed_enemy_map, typed_enemy, error));
         CHECK(typed_enemy.has_enemy && typed_enemy.enemy.archetype == "crawler");
 
         std::string legacy_enemy_map = typed_enemy_map;
-        const std::string archetype_field = ""archetype": "crawler", ";
+        const std::string archetype_field = R"JSON("archetype": "crawler", )JSON";
         const std::size_t archetype_pos = legacy_enemy_map.find(archetype_field);
         CHECK(archetype_pos != std::string::npos);
         if (archetype_pos != std::string::npos) {
@@ -380,11 +379,11 @@ void test_map_validation() {
         }
 
         std::string unknown_enemy_map = typed_enemy_map;
-        const std::string crawler_name = ""crawler"";
+        const std::string crawler_name = R"JSON("crawler")JSON";
         const std::size_t crawler_pos = unknown_enemy_map.find(crawler_name);
         CHECK(crawler_pos != std::string::npos);
         if (crawler_pos != std::string::npos) {
-            unknown_enemy_map.replace(crawler_pos, crawler_name.size(), ""unknown"");
+            unknown_enemy_map.replace(crawler_pos, crawler_name.size(), R"JSON("unknown")JSON");
             CHECK(!parse_map(unknown_enemy_map, typed_enemy, error));
         }
     }

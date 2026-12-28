@@ -249,6 +249,18 @@
       "material": "rust"
     },
     {
+      "id": "flashlight",
+      "label": "FLASHLIGHT",
+      "shape": "flashlight",
+      "kind": "flashlight",
+      "pos": [
+        9.5,
+        1.06,
+        4.76
+      ],
+      "material": "painted_metal"
+    },
+    {
       "id": "battery_a",
       "label": "BATTERY",
       "shape": "battery",

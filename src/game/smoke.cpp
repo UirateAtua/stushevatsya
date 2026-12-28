@@ -461,6 +461,15 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
 
     GameState game;
     if (!game_start(game, map, seed, config, error)) return false;
+    // The smoke route tests the flashlight toggle, not the pickup route. Seed the
+    // authored pickup as collected; actual pickup behaviour has a dedicated unit test.
+    for (std::size_t i = 0; i < map.pickups.size(); ++i) {
+        if (map.pickups[i].kind != "flashlight") continue;
+        game.pickup_taken[i] = 1u;
+        game.inventory.push_back(map.pickups[i].id);
+        game.player.battery = 1.0f;
+        break;
+    }
 
     SmokeScript script;
     script.map_path = map_path;

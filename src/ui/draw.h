@@ -17,6 +17,7 @@ struct FailedInfo {
 struct HudInfo {
     bool visible = false;
     bool has_item = false;
+    bool has_flashlight = false;
     const char* inventory_label = nullptr;
     const char* prompt_key = nullptr;
     const char* prompt_item_label = nullptr;

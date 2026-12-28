@@ -109,8 +109,8 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.player.prev_pos = game.player.pos;
     game.player.yaw_degrees = game.map.spawn_yaw_degrees;
     game.player.pitch_degrees = 0.0f;
-    game.player.flashlight = true;
-    game.player.battery = 1.0f;
+    game.player.flashlight = false;
+    game.player.battery = 0.0f;
     game.player.crouched = false;
     game.player.crouch_blend = 0.0f;
     game.player.prev_crouch_blend = 0.0f;
@@ -162,7 +162,6 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     const Vec3 old_pos = game.player.pos;
     const float old_yaw = game.player.yaw_degrees;
     const float old_pitch = game.player.pitch_degrees;
-    const bool old_flashlight = game.player.flashlight;
     const bool keep_pos = !world_player_overlaps(new_world, old_pos, config.player.half_extent);
 
     Vec3 new_pos = old_pos;
@@ -176,7 +175,8 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.player.prev_pos = new_pos;
     game.player.yaw_degrees = old_yaw;
     game.player.pitch_degrees = old_pitch;
-    game.player.flashlight = old_flashlight;
+    game.player.flashlight = false;
+    game.player.battery = 0.0f;
     game.player.prev_bob_phase = game.player.bob_phase;
     game.player.prev_bob_weight = game.player.bob_weight;
     game.step_distance = 0.0f;
@@ -230,6 +230,13 @@ bool game_has_item(const GameState& game, const std::string& item_id) {
     return std::find(game.inventory.begin(), game.inventory.end(), item_id) != game.inventory.end();
 }
 
+bool game_has_flashlight(const GameState& game) {
+    for (const MapPickup& pickup : game.map.pickups) {
+        if (pickup.kind == "flashlight" && game_has_item(game, pickup.id)) return true;
+    }
+    return false;
+}
+
 const char* game_item_label(const GameState& game, const std::string& item_id) {
     for (const MapPickup& pickup : game.map.pickups) {
         if (pickup.id == item_id) return pickup.label.c_str();
@@ -246,6 +253,7 @@ const char* game_message_key(GameMessage message) {
         case GameMessage::BatteryReplaced: return "hud_battery_replaced";
         case GameMessage::NoBattery: return "hud_no_battery";
         case GameMessage::NoThrowable: return "hud_no_throwable";
+        case GameMessage::NoFlashlight: return "hud_no_flashlight";
         case GameMessage::FlashlightDead: return "hud_flashlight_dead";
         case GameMessage::None: break;
     }
@@ -331,7 +339,9 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     player.crouch_blend += std::clamp(crouch_target - player.crouch_blend, -6.0f * dt, 6.0f * dt);
 
     if (input.use_battery) {
-        if (game.batteries > 0 && player.battery < 0.999f) {
+        if (!game_has_flashlight(game)) {
+            set_message(game, GameMessage::NoFlashlight, 120);
+        } else if (game.batteries > 0 && player.battery < 0.999f) {
             --game.batteries;
             player.battery = 1.0f;
             set_message(game, GameMessage::BatteryReplaced, 120);
@@ -341,16 +351,20 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
-    if (input.flashlight && !player.flashlight && player.battery <= 0.0f) {
-        set_message(game, GameMessage::FlashlightDead, 120);
-    } else if (input.flashlight) {
-        player.flashlight = !player.flashlight;
-        NoiseEvent noise;
-        noise.kind = NoiseKind::Flashlight;
-        noise.pos = player.pos;
-        noise.radius = 1.2f;
-        noise.tick = static_cast<uint32_t>(game.tick_count);
-        noise_log_push(game.noise_log, noise);
+    if (input.flashlight) {
+        if (!game_has_flashlight(game)) {
+            set_message(game, GameMessage::NoFlashlight, 120);
+        } else if (player.battery <= 0.0f) {
+            set_message(game, GameMessage::FlashlightDead, 120);
+        } else {
+            player.flashlight = !player.flashlight;
+            NoiseEvent noise;
+            noise.kind = NoiseKind::Flashlight;
+            noise.pos = player.pos;
+            noise.radius = 1.2f;
+            noise.tick = static_cast<uint32_t>(game.tick_count);
+            noise_log_push(game.noise_log, noise);
+        }
     }
     if (player.flashlight) {
         player.battery = std::max(0.0f, player.battery - dt / std::max(1.0f, config.items.battery_seconds));
@@ -445,13 +459,18 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 limit = config.items.max_throwables;
             }
             game.message_item = static_cast<int>(pickup_index);
-            if (count != nullptr && *count >= limit) {
+            const bool flashlight_already_owned = pickup.kind == "flashlight" && game_has_flashlight(game);
+            if ((count != nullptr && *count >= limit) || flashlight_already_owned) {
                 set_message(game, GameMessage::ItemFull, 120);
             } else {
                 if (count != nullptr) {
                     ++*count;
                 } else if (!game_has_item(game, pickup.id)) {
                     game.inventory.push_back(pickup.id);
+                }
+                if (pickup.kind == "flashlight") {
+                    player.flashlight = false;
+                    player.battery = 1.0f;
                 }
                 if (pickup_index < game.pickup_taken.size()) game.pickup_taken[pickup_index] = 1u;
                 set_message(game, GameMessage::KeyAcquired, 180);

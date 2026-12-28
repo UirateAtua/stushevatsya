@@ -437,3 +437,18 @@ clamping, and an xvfb/xdotool hold test reduced master volume from 0.80 to 0.20.
 - Saves moved to version 4 without migration; settings moved to version 3 with migration.
 - Tests changed for intended behaviour: settings no longer open on the volume row, the
   enemy no longer chases on the first tick of sight, and file version numbers.
+
+
+## Obtainable flashlight (2026-12-28)
+
+The player starts without a flashlight and with zero flashlight charge. Collecting the
+single authored flashlight pickup grants ownership and a full initial charge, but leaves
+the beam off until the player toggles it. Spare batteries may be carried before collection,
+but cannot be consumed until the flashlight is owned. Reload/retry reset pickup ownership
+with the rest of the run state.
+
+Ownership is derived from the existing pickup-taken and inventory fields, so the save JSON
+shape stays at version 4; validation rejects an active or charged flashlight without its
+collected pickup. The level map signature changes with the new pickup, so saves from the
+previous relay topology are rejected normally. The smoke route seeds the pickup as a
+precondition for its focused flashlight-toggle phase; the unit test covers real collection.

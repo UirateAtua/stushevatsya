@@ -318,7 +318,7 @@ bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std
         return false;
     }
     if (!get_string(value, "kind", false, "key", out.kind, context, error)) return false;
-    if (out.kind != "key" && out.kind != "battery" && out.kind != "throwable") {
+    if (out.kind != "key" && out.kind != "battery" && out.kind != "throwable" && out.kind != "flashlight") {
         error = context + ".kind is not a supported item kind";
         return false;
     }

@@ -49,8 +49,8 @@ struct PlayerState {
     Vec3 prev_pos;  // position at the previous tick, for render interpolation
     float yaw_degrees = 0.0f;
     float pitch_degrees = 0.0f;
-    bool flashlight = true;
-    float battery = 1.0f;  // flashlight charge, 0..1
+    bool flashlight = false;  // only usable after collecting the flashlight pickup
+    float battery = 0.0f;  // flashlight charge, 0..1; zero until the flashlight is collected
     bool crouched = false;
     float crouch_blend = 0.0f;  // 0 standing .. 1 crouched, interpolated
     float prev_crouch_blend = 0.0f;
@@ -84,6 +84,7 @@ enum class GameMessage {
     BatteryReplaced,
     NoBattery,
     NoThrowable,
+    NoFlashlight,
     FlashlightDead,
 };
 
@@ -122,8 +123,8 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
                 std::string& error);
 
 // Rebuilds the world from `map`. Keeps the player position if it is still free
-// (otherwise uses spawn), preserves look and flashlight, resets doors closed
-// and the enemy to its spawn, and clears the noise log.
+// (otherwise uses spawn), preserves look, resets doors closed, pickups/inventory
+// and flashlight ownership, resets the enemy to spawn, and clears the noise log.
 bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& config, std::string& error);
 
 // Resets the current map to a fresh run after failure: spawn position and yaw,
@@ -141,6 +142,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
 // and closed doors occlude pickups, matching the ordinary interaction ray.
 InteractionTarget game_interaction_target(const GameState& game, const GameConfig& config);
 bool game_has_item(const GameState& game, const std::string& item_id);
+bool game_has_flashlight(const GameState& game);
 // Display label of the pickup with this id, or nullptr.
 const char* game_item_label(const GameState& game, const std::string& item_id);
 const char* game_message_key(GameMessage message);

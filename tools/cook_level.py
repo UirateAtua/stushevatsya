@@ -73,6 +73,16 @@ PICKUP_SHAPES = {
         "bounds_min": [-0.13, -0.01, -0.09],
         "bounds_max": [0.13, 0.04, 0.09],
     },
+    "flashlight": {
+        "boxes": [
+            (-0.20, 0.0, -0.035, 0.12, 0.06, 0.035),
+            (0.12, 0.0, -0.055, 0.22, 0.075, 0.055),
+            (-0.24, 0.0, -0.045, -0.20, 0.055, 0.045),
+            (-0.035, 0.06, -0.015, 0.035, 0.08, 0.015),
+        ],
+        "bounds_min": [-0.26, -0.02, -0.08],
+        "bounds_max": [0.24, 0.10, 0.08],
+    },
 }
 
 
@@ -1263,7 +1273,7 @@ def main():
         seen_pickups.add(pid)
         label = need_str(raw.get("label"), f"pickups[{index}].label")
         kind = raw.get("kind", "key")
-        if kind not in ("key", "battery", "throwable"):
+        if kind not in ("key", "battery", "throwable", "flashlight"):
             fail(f"pickups[{index}].kind is not a supported item kind")
         pos = need_vec3(raw.get("pos"), f"pickups[{index}].pos")
         material = need_str(raw.get("material"), f"pickups[{index}].material")

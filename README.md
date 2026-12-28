@@ -88,7 +88,10 @@ Cooked output is ignored by git; never hand-edit it.
 
 ## Controls and settings
 Added in M6: `Ctrl`/`C` crouch (hold, or toggle in settings), `R` use a spare battery,
-`G` throw a bottle to make noise, `Tab`/`I` inventory. The flashlight runs on a battery.
+`G` throw a bottle to make noise, `Tab`/`I` inventory. The player starts without a flashlight:
+collect the flashlight pickup in the intake room to obtain it with a full charge. Press `F` or
+right mouse to toggle it; `R` recharges it afterward. Spare batteries can be collected first,
+but cannot be used until the flashlight is owned.
 Settings are split into Video, Audio and Controls pages, each with a reset row; video adds
 window size, render resolution, frame limit, gamma, vignette and an FPS counter. Settings
 use file version 3 (older files still load). Saves use version 4; **older saves are not

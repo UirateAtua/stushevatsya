@@ -405,6 +405,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         game.player.pitch_degrees < -89.0f || game.player.pitch_degrees > 89.0f ||
         game.player.bob_weight < 0.0f || game.player.bob_weight > 1.0f ||
         !std::isfinite(game.player.battery) || game.player.battery < 0.0f || game.player.battery > 1.0f ||
+        (!game_has_flashlight(game) && (game.player.flashlight || game.player.battery > 0.0001f)) ||
         game.step_distance < 0.0f || game.step_distance > 100.0f ||
         game.tick_count < 0 || game.reload_count < 0 || game.fail_count < 0 ||
         game.noise_cursor > game.noise_log.written || game.enemy.active != game.map.has_enemy ||
@@ -436,8 +437,10 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {
         const bool taken = game.pickup_taken[i] != 0u;
         const bool owned = owned_items.find(game.map.pickups[i].id) != owned_items.end();
-        if (owned && game.map.pickups[i].kind != "key") return fail(error, "only key items belong in the inventory");
-        if (game.map.pickups[i].kind == "key" && taken != owned) {
+        if (owned && game.map.pickups[i].kind != "key" && game.map.pickups[i].kind != "flashlight") {
+            return fail(error, "only key items and the flashlight belong in the inventory");
+        }
+        if ((game.map.pickups[i].kind == "key" || game.map.pickups[i].kind == "flashlight") && taken != owned) {
             return fail(error, "pickup visibility and inventory contents disagree");
         }
     }
@@ -695,8 +698,10 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         const bool taken = restored.pickup_taken[i] != 0u;
         const bool owned = std::find(restored.inventory.begin(), restored.inventory.end(), map.pickups[i].id) !=
                            restored.inventory.end();
-        if (owned && map.pickups[i].kind != "key") return fail(error, "only key items belong in the inventory");
-        if (map.pickups[i].kind == "key" && taken != owned) {
+        if (owned && map.pickups[i].kind != "key" && map.pickups[i].kind != "flashlight") {
+            return fail(error, "only key items and the flashlight belong in the inventory");
+        }
+        if ((map.pickups[i].kind == "key" || map.pickups[i].kind == "flashlight") && taken != owned) {
             return fail(error, "pickup visibility and inventory contents disagree");
         }
     }
@@ -710,6 +715,9 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     restored.throwables = static_cast<int>(throwables);
     if (restored.player.battery < 0.0f || restored.player.battery > 1.0f) {
         return fail(error, "saved battery charge is outside 0..1");
+    }
+    if (!game_has_flashlight(restored) && (restored.player.flashlight || restored.player.battery > 0.0001f)) {
+        return fail(error, "saved flashlight state requires the flashlight pickup");
     }
 
     for (std::size_t i = 0; i < map.doors.size(); ++i) {

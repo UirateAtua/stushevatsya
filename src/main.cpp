@@ -185,7 +185,17 @@ std::vector<sb::InventoryEntry> inventory_entries(const sb::GameState& game) {
     std::vector<sb::InventoryEntry> entries;
     for (const std::string& id : game.inventory) {
         const char* label = sb::game_item_label(game, id);
-        entries.push_back({label != nullptr ? label : id, text("item_key_detail"), 1, sb::InventoryAction::None});
+        std::string name = label != nullptr ? label : id;
+        std::string detail = text("item_key_detail");
+        for (const sb::MapPickup& pickup : game.map.pickups) {
+            if (pickup.id != id) continue;
+            if (pickup.kind == "flashlight") {
+                name = text("item_flashlight");
+                detail = text("item_flashlight_detail");
+            }
+            break;
+        }
+        entries.push_back({std::move(name), std::move(detail), 1, sb::InventoryAction::None});
     }
     if (game.batteries > 0) {
         entries.push_back({text("item_battery"), text("item_battery_detail"), game.batteries,
@@ -554,7 +564,8 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             render_settings.scare_flicker = sb::game_scare_flicker(game);
         }
         // A nearly flat battery makes the beam stutter.
-        if (view == nullptr && game.player.battery < 0.12f && (game.tick_count / 5) % 7 == 0) {
+        if (view == nullptr && game.player.flashlight && game.player.battery < 0.12f &&
+            (game.tick_count / 5) % 7 == 0) {
             render_settings.flashlight_intensity *= 0.25f;
         }
         sb::OverlayInfo overlay;
@@ -593,6 +604,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     break;
                 }
             }
+            ui.hud.has_flashlight = sb::game_has_flashlight(game);
             ui.hud.message_key = sb::game_message_key(game.message);
             const bool names_item = game.message == sb::GameMessage::KeyAcquired ||
                                     game.message == sb::GameMessage::DoorLocked ||

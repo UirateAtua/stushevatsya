@@ -334,6 +334,18 @@ void test_map_validation() {
     CHECK(map.doors[0].required_item == "key");
     CHECK(map.pickups.size() == 1 && map.pickups[0].id == "key");
     CHECK(map.pickups[0].label == "TEST KEY" && near(map.pickups[0].bounds_max[0], 0.2f));
+    std::string flashlight_kind_map = kValidMap;
+    const std::string pickup_label = "\"label\": \"TEST KEY\",";
+    const std::size_t label_pos = flashlight_kind_map.find(pickup_label);
+    CHECK(label_pos != std::string::npos);
+    if (label_pos != std::string::npos) {
+        flashlight_kind_map.replace(label_pos, pickup_label.size(),
+                                    pickup_label + "\n    \"kind\": \"flashlight\",");
+        sb::RuntimeMap flashlight_kind_parsed;
+        CHECK(parse_map(flashlight_kind_map, flashlight_kind_parsed, error));
+        CHECK(flashlight_kind_parsed.pickups.size() == 1 &&
+              flashlight_kind_parsed.pickups[0].kind == "flashlight");
+    }
     CHECK(map.scares.size() == 1 && map.scares[0].id == "test_scare");
     CHECK(map.scares[0].required_item == "key" && near(map.scares[0].noise_radius, 12.0f));
     CHECK(near(map.scares[0].volume, 0.8f));
@@ -800,16 +812,42 @@ void test_items_battery_and_throwing() {
     bottle.pos[0] = 1.0f;
     bottle.pos[2] = 2.0f;
     map.pickups.push_back(bottle);
+    sb::MapPickup flashlight = battery;
+    flashlight.id = "flashlight";
+    flashlight.label = "FLASHLIGHT";
+    flashlight.kind = "flashlight";
+    map.pickups.push_back(flashlight);
 
     sb::GameConfig config;
     config.items.battery_seconds = 2.0f;
     sb::GameState game;
     CHECK(sb::game_start(game, map, 5u, config, error));
+    CHECK(!sb::game_has_flashlight(game) && !game.player.flashlight && near(game.player.battery, 0.0f));
+
+    sb::PlayerInput toggle_before_pickup;
+    toggle_before_pickup.flashlight = true;
+    sb::game_tick(game, toggle_before_pickup, config);
+    CHECK(!game.player.flashlight && game.message == sb::GameMessage::NoFlashlight);
 
     sb::PlayerInput use;
     use.interact = true;
     sb::game_tick(game, use, config);
     CHECK(game.batteries == 1 && game.inventory.empty() && game.pickup_taken[0] == 1u);
+    sb::PlayerInput recharge_before_pickup;
+    recharge_before_pickup.use_battery = true;
+    sb::game_tick(game, recharge_before_pickup, config);
+    CHECK(game.batteries == 1 && near(game.player.battery, 0.0f) &&
+          game.message == sb::GameMessage::NoFlashlight);
+
+    // The flashlight is a separate, permanent pickup. Collecting it supplies
+    // the initial charge; pressing F is still required to turn the beam on.
+    sb::game_tick(game, use, config);
+    CHECK(sb::game_has_flashlight(game) && !game.player.flashlight && near(game.player.battery, 1.0f));
+    sb::PlayerInput toggle;
+    toggle.flashlight = true;
+    sb::game_tick(game, toggle, config);
+    CHECK(game.player.flashlight);
+
     game.player.yaw_degrees = 270.0f;  // face -X towards the bottle
     sb::game_tick(game, use, config);
     CHECK(game.throwables == 1);
@@ -817,9 +855,9 @@ void test_items_battery_and_throwing() {
     const sb::PlayerInput idle;
     for (int i = 0; i < 150; ++i) sb::game_tick(game, idle, config);
     CHECK(!game.player.flashlight && near(game.player.battery, 0.0f));
-    sb::PlayerInput toggle;
-    toggle.flashlight = true;
-    sb::game_tick(game, toggle, config);
+    sb::PlayerInput dead_toggle;
+    dead_toggle.flashlight = true;
+    sb::game_tick(game, dead_toggle, config);
     CHECK(!game.player.flashlight && game.message == sb::GameMessage::FlashlightDead);
     sb::PlayerInput recharge;
     recharge.use_battery = true;
@@ -879,6 +917,7 @@ void test_items_battery_and_throwing() {
     sb::GameState restored;
     CHECK(sb::game_load_from_json(json, map, config, restored, error));
     CHECK(restored.batteries == 0 && restored.throwables == 0 && restored.player.crouched);
+    CHECK(sb::game_has_flashlight(restored) && !restored.player.flashlight);
     CHECK(near(restored.player.battery, game.player.battery));
 
     // More carried items than were ever collected is rejected.

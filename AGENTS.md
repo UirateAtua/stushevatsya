@@ -48,7 +48,7 @@ No story, setting, characters or final design exist yet. Until the user supplies
 - Placeholder names must say what the thing is (`KEY`, `BATTERY`), not tell a story.
 
 ## How to add things
-**An item kind** (current: `key`, `battery`, `throwable`): extend the check in
+**An item kind** (current: `key`, `battery`, `throwable`, `flashlight`): extend the check in
 `assets/map.cpp` and `tools/cook_level.py`; add a shape in `PICKUP_SHAPES`; add limits to
 `ItemConfig`; handle collect and use in `game.cpp`; validate, save and load it in
 `save_game.cpp`; add `item_<kind>` and `item_<kind>_detail` strings; add a unit test.
@@ -110,7 +110,7 @@ covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
 
 ## Current systems (M6)
 Enemy awareness meter, crouch/light-aware sight, escape prediction and alertness;
-crouching; flashlight battery; spare batteries and throwables; inventory screen; settings
+crouching; collectible flashlight with battery charge; spare batteries and throwables; inventory screen; settings
 pages for video, audio and controls. Not yet built: thrown-object flight or model, hiding
 spots, triggers, readable notes, key rebinding, subtitles, level transitions.
 

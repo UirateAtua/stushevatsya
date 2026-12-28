@@ -366,10 +366,15 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
     draw_text(font, counts, right - counts_size.x, panel_y + 12.0f, kBodyText, kDimText, 1.0f);
     const int bar_w = 60;
     const int bar_x = static_cast<int>(right) - bar_w;
-    DrawRectangleLines(bar_x, static_cast<int>(panel_y), bar_w, 7, kBorder);
-    DrawRectangle(bar_x + 1, static_cast<int>(panel_y) + 1,
-                  static_cast<int>(static_cast<float>(bar_w - 2) * info.battery), 5,
-                  info.battery < 0.2f ? Color{222, 108, 96, 255} : kAccent);
+    if (info.has_flashlight) {
+        DrawRectangleLines(bar_x, static_cast<int>(panel_y), bar_w, 7, kBorder);
+        DrawRectangle(bar_x + 1, static_cast<int>(panel_y) + 1,
+                      static_cast<int>(static_cast<float>(bar_w - 2) * info.battery), 5,
+                      info.battery < 0.2f ? Color{222, 108, 96, 255} : kAccent);
+    } else {
+        draw_text(font, text(map, "hud_no_flashlight"), static_cast<float>(bar_x), panel_y,
+                  kBodyText, kDimText, 1.0f);
+    }
     if (info.crouched) {
         draw_text(font, text(map, "hud_crouched"), 12.0f, panel_y - 14.0f, kBodyText, kDimText, 1.0f);
     }

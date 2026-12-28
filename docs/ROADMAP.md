@@ -6,7 +6,7 @@ needs a story to be decided. Change the order freely.
 ## Where the game is
 M10 connects the generic relay and annex test maps. Authored exits load destination
 maps; inventory, flags and campaign resources carry over; previously visited floors
-retain their doors, pickups, notes, triggers and scares. Version-9 saves record the
+retain their doors, pickups, notes, triggers and scares. Version-10 saves record the
 active map and other map checkpoints. M9 progression features remain in place.
 
 ## Next big updates
@@ -19,18 +19,15 @@ Cooker/runtime validators and headless tests no longer rely on relay-only smoke
 waypoints. The A-to-B, save/reload-in-B, return-to-A round trip passes on Linux and
 Windows CI.
 
-### M11: a smarter, more readable enemy — in progress
-- Debug overlay: vision cone, awareness, current target, last noise.
-- A pacing director that sends the patrol nearer after long quiet and away after a chase.
-- Sounds that tell the player what it is doing (suspicious, searching, lost you).
-- More than one enemy per level.
-Done when: a playtester can say why they were caught.
+### M11: a smarter, more readable enemy — done
+Implemented multiple enemies per level, persistent enemy modes, awareness/perception
+debugging, adaptive patrol pacing, and spatial audio cues for investigating, searching,
+and losing sight of the player. Enemy state is retained across campaign saves.
 
-### M12: player options and accessibility
-- Key rebinding.
-- Captions for important sounds, with direction.
-- Brightness calibration screen.
-- Field of view and head-bob strength (check which already exist first).
+### M12: player options and accessibility — implemented
+Keyboard rebinding with duplicate/reserved-key validation, optional directional captions
+for important sounds, and a brightness calibration screen. Existing FOV and head-bob
+settings remain available. Settings use version 4 and migrate version 1–3 files.
 
 ### M13: feel and content tools
 - Animations for hiding and leaving a nook; more nook types (locker, under a bed).

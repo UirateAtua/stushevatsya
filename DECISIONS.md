@@ -655,3 +655,16 @@ the first authored exit to the destination, saves and reloads there, follows the
 authored return exit, and verifies shared inventory/flags plus source map pickup and
 door state. Cooked integration tests discover maps by capabilities and smoke every
 cooked map. The negative fixture removes all colliders whose kind is wall.
+
+
+- 2026-12-28 (M12): Settings schema v4 adds eleven unique keyboard bindings and an
+  opt-out sound-caption preference; v1–v3 files still load with the original input defaults.
+  Alphanumeric keys, Space, modifiers and arrows are bindable; Escape, Enter, Tab and
+  function keys stay reserved for modal UI/debug controls. Left Ctrl remains the default
+  crouch key and I remains the default inventory key.
+- 2026-12-28 (M12): Direction captions use the same 20 m distance cutoff as point audio,
+  normalized horizontal bearing sectors, and a 2.4 s display window. UI captions are
+  localized through the shared UI-string dictionary, not hardcoded in gameplay code.
+- 2026-12-28 (M12): Brightness calibration swatches mirror the post-pass brightness and
+  gamma transform because menus are drawn after that pass. The test target is deliberately
+  visual: the darkest patch should be barely visible on the player's display.

@@ -523,6 +523,15 @@ void game_apply_look(GameState& game, float mouse_dx, float mouse_dy, const Game
         if (player.pitch_degrees > spot.pitch_limit_degrees) player.pitch_degrees = spot.pitch_limit_degrees;
         if (player.pitch_degrees < -spot.pitch_limit_degrees) player.pitch_degrees = -spot.pitch_limit_degrees;
     }
+    if (game.hide_transition_valid) {
+        if (game.hiding_spot >= 0) {
+            game.hide_transition_to_yaw = player.yaw_degrees;
+            game.hide_transition_to_pitch = player.pitch_degrees;
+        } else if (player.hide_blend > 0.0f) {
+            game.hide_transition_from_yaw = player.yaw_degrees;
+            game.hide_transition_from_pitch = player.pitch_degrees;
+        }
+    }
 }
 
 bool game_has_item(const GameState& game, const std::string& item_id) {
@@ -560,9 +569,9 @@ float hide_camera_ease(float value) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-Vec3 hide_camera_position(const GameState& game) {
+Vec3 hide_camera_position(const GameState& game, float blend = -1.0f) {
     if (!game.hide_transition_valid) return game.player.pos;
-    const float t = hide_camera_ease(game.player.hide_blend);
+    const float t = hide_camera_ease(blend < 0.0f ? game.player.hide_blend : blend);
     return Vec3{
         game.hide_transition_from_pos.x +
             (game.hide_transition_to_pos.x - game.hide_transition_from_pos.x) * t,
@@ -573,16 +582,16 @@ Vec3 hide_camera_position(const GameState& game) {
     };
 }
 
-float hide_camera_yaw(const GameState& game) {
+float hide_camera_yaw(const GameState& game, float blend = -1.0f) {
     if (!game.hide_transition_valid) return game.player.yaw_degrees;
-    const float t = hide_camera_ease(game.player.hide_blend);
+    const float t = hide_camera_ease(blend < 0.0f ? game.player.hide_blend : blend);
     const float delta = std::remainder(game.hide_transition_to_yaw - game.hide_transition_from_yaw, 360.0f);
     return game.hide_transition_from_yaw + delta * t;
 }
 
-float hide_camera_pitch(const GameState& game) {
+float hide_camera_pitch(const GameState& game, float blend = -1.0f) {
     if (!game.hide_transition_valid) return game.player.pitch_degrees;
-    const float t = hide_camera_ease(game.player.hide_blend);
+    const float t = hide_camera_ease(blend < 0.0f ? game.player.hide_blend : blend);
     return game.hide_transition_from_pitch +
            (game.hide_transition_to_pitch - game.hide_transition_from_pitch) * t;
 }
@@ -1332,12 +1341,12 @@ FrameCamera game_camera(const GameState& game, const GameConfig& config, float a
         eye -= 0.035f * 4.0f * hide_eased * (1.0f - hide_eased);
     }
     if (game.hide_transition_valid) {
-        const Vec3 transition_pos = hide_camera_position(game);
+        const Vec3 transition_pos = hide_camera_position(game, hide);
         camera.pos.x = transition_pos.x;
         camera.pos.y = transition_pos.y;
         camera.pos.z = transition_pos.z;
-        camera.yaw_degrees = hide_camera_yaw(game);
-        camera.pitch_degrees = hide_camera_pitch(game);
+        camera.yaw_degrees = hide_camera_yaw(game, hide);
+        camera.pitch_degrees = hide_camera_pitch(game, hide);
     }
     camera.pos.y += eye;
     camera.flashlight = player.flashlight;

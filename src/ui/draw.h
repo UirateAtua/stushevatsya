@@ -23,6 +23,8 @@ struct HudInfo {
     const char* prompt_item_label = nullptr;
     const char* message_key = nullptr;
     const char* message_item_label = nullptr;
+    const char* caption_text = nullptr;
+    const char* caption_direction = nullptr;
     float battery = 1.0f;
     int batteries = 0;
     int throwables = 0;

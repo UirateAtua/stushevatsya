@@ -66,6 +66,7 @@ const char* audio_loop_filename(AudioLoop loop);
 
 bool sound_cue_from_name(const std::string& name, SoundCue& out);
 const char* sound_cue_name(SoundCue cue);
+const char* sound_caption_key(SoundCue cue);
 bool sound_cue_is_scare_name(const std::string& name);
 
 struct SoundEvent {

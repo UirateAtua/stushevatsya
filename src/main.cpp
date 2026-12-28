@@ -343,6 +343,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     sb::fixed_clock_reset(clock);
     sb::ButtonLatch latch;
     sb::SoundEventQueue ui_sounds;
+    uint32_t caption_cursor = game.sounds.written;
+    float caption_time = 0.0f;
+    std::string active_caption;
+    std::string active_caption_direction;
     std::vector<sb::Vec3> door_positions(scene.doors.size());
     bool show_colliders = false;
     bool mouse_captured = false;
@@ -432,6 +436,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         door_positions.assign(scene.doors.size(), sb::Vec3{});
         stats.collider_count = static_cast<int>(game.map.colliders.size());
         audio.next_game_sequence = game.sounds.written;
+        caption_cursor = game.sounds.written;
+        caption_time = 0.0f;
+        active_caption.clear();
+        active_caption_direction.clear();
         sb::fixed_clock_reset(clock);
         latch = sb::ButtonLatch{};
         crouch_latched = false;
@@ -464,14 +472,14 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             debug_keys.reload_assets && (view != nullptr || menu.page == sb::MenuPage::Closed);
 
         if (view == nullptr) {
-            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed && sb::inventory_key_pressed();
+            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed && sb::inventory_key_pressed(user_settings);
             if (open_inventory) {
                 sb::menu_open_inventory(menu, inventory_entries(game));
                 if (mouse_captured) {
                     sb::capture_mouse(false);
                     mouse_captured = false;
                 }
-            } else if (menu.page == sb::MenuPage::Inventory && sb::inventory_key_pressed()) {
+            } else if (menu.page == sb::MenuPage::Inventory && sb::inventory_key_pressed(user_settings)) {
                 sb::menu_close(menu);
                 sb::capture_mouse(true);
                 mouse_captured = true;
@@ -545,6 +553,10 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                         door_positions.assign(scene.doors.size(), sb::Vec3{});
                         stats.collider_count = static_cast<int>(game.map.colliders.size());
                         audio.next_game_sequence = game.sounds.written;
+        caption_cursor = game.sounds.written;
+        caption_time = 0.0f;
+        active_caption.clear();
+        active_caption_direction.clear();
                         sb::menu_set_save_available(menu, true);
                         sb::menu_close(menu);
                         sb::fixed_clock_reset(clock);
@@ -568,7 +580,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
 
         if (view == nullptr) {
             if (menu.page == sb::MenuPage::Closed) {
-                sb::PlayerInput frame_input = sb::poll_player_input();
+                sb::PlayerInput frame_input = sb::poll_player_input(user_settings);
                 if (suppress_look) {
                     frame_input.look_dx = 0.0f;
                     frame_input.look_dy = 0.0f;
@@ -603,6 +615,56 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                         warn_message("could not transition to " + destination + ": " + transition_error);
                     }
                 }
+            }
+        }
+        if (frame_dt > 0.0) caption_time = std::max(0.0f, caption_time - static_cast<float>(frame_dt));
+        if (!user_settings.sound_captions || view != nullptr) {
+            caption_cursor = game.sounds.written;
+            caption_time = 0.0f;
+            active_caption.clear();
+            active_caption_direction.clear();
+        } else {
+            if (game.sounds.written < caption_cursor) {
+                // Retry replaces GameState (including its sound queue) with a fresh run.
+                caption_cursor = 0;
+                caption_time = 0.0f;
+                active_caption.clear();
+                active_caption_direction.clear();
+            }
+            const uint32_t pending = game.sounds.written - caption_cursor;
+            if (pending > sb::SoundEventQueue::kCapacity) caption_cursor = sb::sound_oldest_sequence(game.sounds);
+            while (caption_cursor != game.sounds.written) {
+                const sb::SoundEvent* event = sb::sound_event_at(game.sounds, caption_cursor);
+                ++caption_cursor;
+                if (event == nullptr) continue;
+                const char* key = sb::sound_caption_key(event->cue);
+                if (key == nullptr) continue;
+                const char* direction = nullptr;
+                if (event->spatial) {
+                    const float eye_height = config.player.eye_height +
+                        (config.player.crouch_eye_height - config.player.eye_height) * game.player.crouch_blend;
+                    const float dx = event->pos[0] - game.player.pos.x;
+                    const float dy = event->pos[1] - (game.player.pos.y + eye_height);
+                    const float dz = event->pos[2] - game.player.pos.z;
+                    const float distance_squared = dx * dx + dy * dy + dz * dz;
+                    // Match the audio falloff: distant sounds should not produce captions.
+                    if (distance_squared > 400.0f) continue;
+                    const float flat_distance = std::sqrt(dx * dx + dz * dz);
+                    const float yaw = game.player.yaw_degrees * 0.01745329251994329577f;
+                    direction = "caption_nearby";
+                    if (flat_distance >= 0.75f) {
+                        const float forward = (dx * std::sin(yaw) - dz * std::cos(yaw)) / flat_distance;
+                        const float right = (dx * std::cos(yaw) + dz * std::sin(yaw)) / flat_distance;
+                        if (right < -0.5f) direction = "caption_left";
+                        else if (right > 0.5f) direction = "caption_right";
+                        else if (forward > 0.5f) direction = "caption_ahead";
+                        else if (forward < -0.5f) direction = "caption_behind";
+                    }
+                }
+                const std::string* caption = sb::map_string(game.map, key);
+                active_caption = caption != nullptr ? *caption : key;
+                active_caption_direction = direction != nullptr ? direction : "";
+                caption_time = 2.4f;
             }
         }
         const float alpha = sb::fixed_step_alpha(clock);
@@ -726,6 +788,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 }
             }
             ui.hud.has_flashlight = sb::game_has_flashlight(game);
+            ui.hud.caption_text = caption_time > 0.0f ? active_caption.c_str() : nullptr;
+            ui.hud.caption_direction = caption_time > 0.0f && !active_caption_direction.empty()
+                                           ? active_caption_direction.c_str() : nullptr;
             ui.hud.message_key = sb::game_message_key(game.message);
             if (game.message == sb::GameMessage::Trigger && game.message_trigger >= 0 &&
                 static_cast<std::size_t>(game.message_trigger) < game.map.triggers.size()) {

@@ -27,6 +27,23 @@ void disable_enemies(GameState& game) {
     for (EnemyState& enemy : game.additional_enemies) enemy.active = false;
 }
 
+bool reset_enemies(GameState& game, const GameConfig& config, std::string& error) {
+    if (!enemy_init(game.map, game.world, config.enemy, game.enemy, error)) return false;
+    if (game.additional_enemies.size() != (game.map.enemies.empty() ? 0u : game.map.enemies.size() - 1u)) {
+        error = "smoke enemy group size does not match the authored map";
+        return false;
+    }
+    for (std::size_t i = 0; i < game.additional_enemies.size(); ++i) {
+        EnemyConfig enemy_config = config.enemy;
+        const MapEnemy& authored = game.map.enemies[i + 1u];
+        for (const auto& entry : authored.tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
+        if (!enemy_init(game.map, authored, game.world, enemy_config, game.additional_enemies[i], error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 const MapExit* find_exit_to(const RuntimeMap& map, const std::string& destination) {
     for (const MapExit& exit : map.exits) {
         if (exit.destination == destination) return &exit;
@@ -184,8 +201,9 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
             return false;
         }
     }
-    if (destination.map.has_enemy) {
-        if (!enemy_init(destination.map, destination.world, config.enemy, destination.enemy, error)) return false;
+    if (!reset_enemies(destination, config, error)) {
+        error = "could not restore destination enemy state for saving: " + error;
+        return false;
     }
 
     std::string saved_text;

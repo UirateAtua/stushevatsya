@@ -904,8 +904,12 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             game.step_distance += moved;
             while (game.step_distance >= kStepLength) {
                 game.step_distance -= kStepLength;
+                const MapFootstepZone* surface = map_footstep_zone_at(game.map, player.pos.x, player.pos.z);
+                const std::string& surface_name = surface != nullptr ? surface->surface : std::string("concrete");
                 SoundEvent footstep;
-                footstep.cue = SoundCue::Footstep;
+                footstep.cue = surface_name == "tile" ? SoundCue::FootstepTile :
+                               surface_name == "metal" ? SoundCue::FootstepMetal :
+                               surface_name == "wood" ? SoundCue::FootstepWood : SoundCue::Footstep;
                 footstep.spatial = true;
                 footstep.pos[0] = player.pos.x;
                 footstep.pos[1] = player.pos.y + 0.15f;
@@ -915,7 +919,10 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 NoiseEvent noise;
                 noise.kind = running ? NoiseKind::Sprint : NoiseKind::Footstep;
                 noise.pos = player.pos;
-                noise.radius = player.crouched ? 2.0f : running ? 11.0f : 6.0f;
+                noise.radius = surface == nullptr
+                    ? (player.crouched ? 2.0f : running ? 11.0f : 6.0f)
+                    : (player.crouched ? surface->crouch_radius :
+                       running ? surface->sprint_radius : surface->walk_radius);
                 noise.tick = static_cast<uint32_t>(game.tick_count);
                 noise_log_push(game.noise_log, noise);
             }

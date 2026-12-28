@@ -238,6 +238,25 @@ uint32_t map_signature(const RuntimeMap& map) {
             hash_float(hash, tuning.second);
         }
     }
+    hash_byte(hash, 0xf4u);
+    const std::size_t enemy_count = map.enemies.empty() ? (map.has_enemy ? 1u : 0u) : map.enemies.size();
+    hash_byte(hash, static_cast<uint8_t>(enemy_count));
+    for (std::size_t i = 0; i < enemy_count; ++i) {
+        const MapEnemy& definition = map.enemies.empty() ? map.enemy : map.enemies[i];
+        hash_string(hash, definition.id);
+        hash_string(hash, definition.archetype);
+        hash_vec3(hash, definition.spawn_pos);
+        hash_float(hash, definition.spawn_yaw_degrees);
+        for (const MapEnemyPoint& point : definition.patrol) {
+            hash_float(hash, point.pos[0]);
+            hash_float(hash, point.pos[1]);
+            hash_float(hash, point.wait);
+        }
+        for (const auto& tuning : definition.tuning) {
+            hash_string(hash, tuning.first);
+            hash_float(hash, tuning.second);
+        }
+    }
     return hash;
 }
 
@@ -335,16 +354,17 @@ bool read_u64_string(const JsonValue& root, const char* key, uint64_t& out, std:
 
 
 
-bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& error) {
+bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& error,
+                        bool array_entry = false) {
     if (!finite_vec3(enemy.pos) || !finite_vec3(enemy.target) || !finite_vec3(enemy.last_known) ||
-        static_cast<int>(enemy.mode) > 3 ||
+        !finite_vec3(enemy.last_noise_pos) || static_cast<int>(enemy.mode) > 3 ||
         !std::isfinite(enemy.yaw_degrees) || !std::isfinite(enemy.repath_timer) ||
         !std::isfinite(enemy.pause_timer) || !std::isfinite(enemy.search_timer) ||
         !std::isfinite(enemy.lose_sight_timer) || !std::isfinite(enemy.sight_memory_timer) ||
         !std::isfinite(enemy.noise_memory_timer) || !std::isfinite(enemy.noise_confidence) ||
         !std::isfinite(enemy.step_distance) || !std::isfinite(enemy.awareness) ||
-        !std::isfinite(enemy.alert_timer) || !finite_vec3(enemy.last_seen_velocity) ||
-        enemy.path.size() > kMaxSavedPathPoints ||
+        !std::isfinite(enemy.alert_timer) || !std::isfinite(enemy.quiet_timer) ||
+        !finite_vec3(enemy.last_seen_velocity) || enemy.path.size() > kMaxSavedPathPoints ||
         enemy.search_visited.size() > kMaxSavedSearchPoints || enemy.hide_target < -1 ||
         enemy.hide_target >= static_cast<int>(enemy.hides.size()) || enemy.path_index > enemy.path.size() ||
         std::any_of(enemy.path.begin(), enemy.path.end(), [](Vec3 p) { return !finite_vec3(p); }) ||
@@ -354,53 +374,62 @@ bool append_enemy_json(const EnemyState& enemy, std::string& out, std::string& e
             enemy.hides.empty() ? 0u : (uint32_t{1} << enemy.hides.size()) - 1u)) != 0u) {
         return fail(error, "enemy state is not safe to save");
     }
-    out += "  \"enemy\": {\n";
-    out += std::string("    \"active\": ") + (enemy.active ? "true" : "false") + ",\n";
-    out += "    \"mode\": " + std::to_string(static_cast<int>(enemy.mode)) + ",\n";
-    out += "    \"pos\": "; append_vec3(out, enemy.pos); out += ",\n";
-    out += "    \"yaw_degrees\": " + float_text(enemy.yaw_degrees) + ",\n";
-    out += "    \"patrol_index\": " + std::to_string(enemy.patrol_index) + ",\n";
-    out += "    \"target\": "; append_vec3(out, enemy.target); out += ",\n";
-    out += std::string("    \"target_active\": ") + (enemy.target_active ? "true" : "false") + ",\n";
-    out += "    \"path_index\": " + std::to_string(enemy.path_index) + ",\n";
-    out += "    \"path\": [";
+
+    const std::string indent = array_entry ? "      " : "    ";
+    out += array_entry ? "    {\n" : "  \"enemy\": {\n";
+    out += indent + "\"id\": " + json_string(enemy.id) + ",\n";
+    out += indent + "\"active\": " + std::string(enemy.active ? "true" : "false") + ",\n";
+    out += indent + "\"mode\": " + std::to_string(static_cast<int>(enemy.mode)) + ",\n";
+    out += indent + "\"pos\": "; append_vec3(out, enemy.pos); out += ",\n";
+    out += indent + "\"yaw_degrees\": " + float_text(enemy.yaw_degrees) + ",\n";
+    out += indent + "\"patrol_index\": " + std::to_string(enemy.patrol_index) + ",\n";
+    out += indent + "\"target\": "; append_vec3(out, enemy.target); out += ",\n";
+    out += indent + "\"target_active\": " + std::string(enemy.target_active ? "true" : "false") + ",\n";
+    out += indent + "\"path_index\": " + std::to_string(enemy.path_index) + ",\n";
+    out += indent + "\"path\": [";
     for (std::size_t i = 0; i < enemy.path.size(); ++i) {
         if (i != 0u) out += ",";
         append_vec3(out, enemy.path[i]);
     }
     out += "],\n";
-    out += "    \"repath_timer\": " + float_text(enemy.repath_timer) + ",\n";
-    out += "    \"pause_timer\": " + float_text(enemy.pause_timer) + ",\n";
-    out += "    \"search_timer\": " + float_text(enemy.search_timer) + ",\n";
-    out += "    \"lose_sight_timer\": " + float_text(enemy.lose_sight_timer) + ",\n";
-    out += "    \"sight_memory_timer\": " + float_text(enemy.sight_memory_timer) + ",\n";
-    out += "    \"noise_memory_timer\": " + float_text(enemy.noise_memory_timer) + ",\n";
-    out += "    \"noise_confidence\": " + float_text(enemy.noise_confidence) + ",\n";
-    out += "    \"last_noise_kind\": " + std::to_string(static_cast<int>(enemy.last_noise_kind)) + ",\n";
-    out += "    \"step_distance\": " + float_text(enemy.step_distance) + ",\n";
-    out += "    \"awareness\": " + float_text(enemy.awareness) + ",\n";
-    out += "    \"alert_timer\": " + float_text(enemy.alert_timer) + ",\n";
-    out += std::string("    \"was_seen\": ") + (enemy.was_seen ? "true" : "false") + ",\n";
-    out += "    \"last_seen_velocity\": "; append_vec3(out, enemy.last_seen_velocity); out += ",\n";
-    out += "    \"last_known\": "; append_vec3(out, enemy.last_known); out += ",\n";
-    out += "    \"hide_target\": " + std::to_string(enemy.hide_target) + ",\n";
-    out += "    \"hides_considered\": " + std::to_string(enemy.hides_considered) + ",\n";
-    out += "    \"search_visited\": [";
+    out += indent + "\"repath_timer\": " + float_text(enemy.repath_timer) + ",\n";
+    out += indent + "\"pause_timer\": " + float_text(enemy.pause_timer) + ",\n";
+    out += indent + "\"search_timer\": " + float_text(enemy.search_timer) + ",\n";
+    out += indent + "\"lose_sight_timer\": " + float_text(enemy.lose_sight_timer) + ",\n";
+    out += indent + "\"sight_memory_timer\": " + float_text(enemy.sight_memory_timer) + ",\n";
+    out += indent + "\"noise_memory_timer\": " + float_text(enemy.noise_memory_timer) + ",\n";
+    out += indent + "\"noise_confidence\": " + float_text(enemy.noise_confidence) + ",\n";
+    out += indent + "\"last_noise_kind\": " + std::to_string(static_cast<int>(enemy.last_noise_kind)) + ",\n";
+    out += indent + "\"last_noise_pos\": "; append_vec3(out, enemy.last_noise_pos); out += ",\n";
+    out += indent + "\"has_last_noise\": " + std::string(enemy.has_last_noise ? "true" : "false") + ",\n";
+    out += indent + "\"step_distance\": " + float_text(enemy.step_distance) + ",\n";
+    out += indent + "\"awareness\": " + float_text(enemy.awareness) + ",\n";
+    out += indent + "\"alert_timer\": " + float_text(enemy.alert_timer) + ",\n";
+    out += indent + "\"quiet_timer\": " + float_text(enemy.quiet_timer) + ",\n";
+    out += indent + "\"was_seen\": " + std::string(enemy.was_seen ? "true" : "false") + ",\n";
+    out += indent + "\"last_seen_velocity\": "; append_vec3(out, enemy.last_seen_velocity); out += ",\n";
+    out += indent + "\"last_known\": "; append_vec3(out, enemy.last_known); out += ",\n";
+    out += indent + "\"hide_target\": " + std::to_string(enemy.hide_target) + ",\n";
+    out += indent + "\"hides_considered\": " + std::to_string(enemy.hides_considered) + ",\n";
+    out += indent + "\"search_visited\": [";
     for (std::size_t i = 0; i < enemy.search_visited.size(); ++i) {
         if (i != 0u) out += ",";
         append_vec3(out, enemy.search_visited[i]);
     }
-    out += "]\n  },\n";
+    out += "]\n";
+    out += array_entry ? "    }" : "  },\n";
     return true;
 }
 
-bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map, std::string& error) {
+bool read_enemy(const JsonValue& root, EnemyState& enemy, std::string& error) {
+    std::string stored_id;
     bool active = false;
     int64_t mode = 0;
     int64_t patrol_index = 0;
     int64_t path_index = 0;
     int64_t last_noise_kind = 0;
-    if (!read_bool(root, "active", active, error) ||
+    if (!read_string(root, "id", stored_id, error) ||
+        !read_bool(root, "active", active, error) ||
         !read_integer(root, "mode", 0, 3, mode, error) ||
         !read_vec3(root, "pos", enemy.pos, error) ||
         !read_number(root, "yaw_degrees", enemy.yaw_degrees, error) ||
@@ -418,6 +447,9 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
         !read_number(root, "noise_memory_timer", enemy.noise_memory_timer, error) ||
         !read_number(root, "noise_confidence", enemy.noise_confidence, error) ||
         !read_integer(root, "last_noise_kind", 0, static_cast<int>(NoiseKind::Impact), last_noise_kind, error) ||
+        !read_vec3(root, "last_noise_pos", enemy.last_noise_pos, error) ||
+        !read_bool(root, "has_last_noise", enemy.has_last_noise, error) ||
+        !read_number(root, "quiet_timer", enemy.quiet_timer, error) ||
         !read_number(root, "step_distance", enemy.step_distance, error) ||
         !read_vec3(root, "last_known", enemy.last_known, error) ||
         !read_number(root, "awareness", enemy.awareness, error) ||
@@ -440,7 +472,7 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
     if ((enemy.hides_considered & ~valid_hide_mask) != 0u) {
         return fail(error, "saved hiding-spot search mask references a missing nook");
     }
-    if (active != map.has_enemy || enemy.path_index > enemy.path.size() ||
+    if (stored_id != enemy.id || active != enemy.active || enemy.path_index > enemy.path.size() ||
         patrol_index >= static_cast<int64_t>(std::max<std::size_t>(1u, enemy.patrol.size())) ||
         enemy.yaw_degrees < -3600.0f || enemy.yaw_degrees > 3600.0f ||
         enemy.repath_timer < 0.0f || enemy.repath_timer > 120.0f || enemy.pause_timer < 0.0f ||
@@ -449,7 +481,8 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, const RuntimeMap& map,
         enemy.sight_memory_timer < 0.0f || enemy.sight_memory_timer > 120.0f ||
         enemy.noise_memory_timer < 0.0f || enemy.noise_memory_timer > 120.0f ||
         enemy.noise_confidence < 0.0f || enemy.noise_confidence > 2.0f ||
-        enemy.step_distance < 0.0f || enemy.step_distance > 100.0f || enemy.awareness < 0.0f ||
+        enemy.step_distance < 0.0f || enemy.step_distance > 100.0f || enemy.quiet_timer < 0.0f ||
+        enemy.quiet_timer > 10000.0f || enemy.awareness < 0.0f ||
         enemy.awareness > 1.0f || enemy.alert_timer < 0.0f || enemy.alert_timer > 1000.0f ||
         std::fabs(enemy.last_seen_velocity.x) > 100.0f || std::fabs(enemy.last_seen_velocity.z) > 100.0f) {
         return fail(error, "enemy state is incompatible with the current map or outside safe limits");
@@ -575,6 +608,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         game.step_distance < 0.0f || game.step_distance > 100.0f ||
         game.tick_count < 0 || game.reload_count < 0 || game.fail_count < 0 ||
         game.noise_cursor > game.noise_log.written || game.enemy.active != game.map.has_enemy ||
+        game.additional_enemies.size() != (game.map.enemies.empty() ? 0u : game.map.enemies.size() - 1u) ||
         game.active_scare < -1 || game.active_scare >= static_cast<int>(game.map.scares.size()) ||
         game.scare_elapsed_ticks < 0 ||
         (game.active_scare < 0 && game.scare_elapsed_ticks != 0) ||
@@ -610,6 +644,11 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     }
     if (game.enemy.active && world_player_overlaps(game.world, game.enemy.pos, kNavAgentHalfExtent)) {
         return fail(error, "enemy position overlaps a collider");
+    }
+    for (const EnemyState& enemy : game.additional_enemies) {
+        if (!enemy.active || world_player_overlaps(game.world, enemy.pos, kNavAgentHalfExtent)) {
+            return fail(error, "additional enemy is inactive or overlaps a collider");
+        }
     }
     std::set<std::string> owned_items;
     for (const std::string& item : game.inventory) {
@@ -812,6 +851,12 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     out += "],\n";
 
     if (!append_enemy_json(game.enemy, out, error)) return false;
+    out += "  \"additional_enemies\": [";
+    for (std::size_t i = 0; i < game.additional_enemies.size(); ++i) {
+        if (i != 0u) out += ",";
+        if (!append_enemy_json(game.additional_enemies[i], out, error, true)) return false;
+    }
+    out += "],\n";
     out += "  \"noise_cursor\": " + std::to_string(game.noise_cursor) + ",\n";
     out += "  \"noise_log\": {\"written\":" + std::to_string(game.noise_log.written) + ",\"events\":[";
     for (uint32_t i = 0; i < kNoiseLogCapacity; ++i) {
@@ -1282,7 +1327,16 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     }
 
     const JsonValue* enemy = member(root, "enemy", error);
-    if (enemy == nullptr || !enemy->is_object() || !read_enemy(*enemy, restored.enemy, map, error)) return false;
+    if (enemy == nullptr || !enemy->is_object() || !read_enemy(*enemy, restored.enemy, error)) return false;
+    const JsonValue* additional_enemies = member(root, "additional_enemies", error);
+    if (additional_enemies == nullptr || !additional_enemies->is_array() ||
+        additional_enemies->items.size() != restored.additional_enemies.size()) {
+        return fail(error, "saved additional enemy list does not match the current map");
+    }
+    for (std::size_t i = 0; i < additional_enemies->items.size(); ++i) {
+        if (!additional_enemies->items[i].is_object() ||
+            !read_enemy(additional_enemies->items[i], restored.additional_enemies[i], error)) return false;
+    }
 
     int64_t noise_cursor = 0;
     if (!read_integer(root, "noise_cursor", 0, std::numeric_limits<uint32_t>::max(), noise_cursor, error)) {

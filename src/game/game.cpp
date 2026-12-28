@@ -389,6 +389,12 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
                 world_unlock_door(next.world, static_cast<int>(i));
             }
         }
+        // The restored checkpoint is now the active map state, not a second
+        // copy in the campaign snapshot list. It will be snapshotted again
+        // when this floor is left.
+        next.level_states.erase(std::remove_if(next.level_states.begin(), next.level_states.end(),
+            [&](const CampaignMapState& state) { return state.map_name == next.map.name; }),
+            next.level_states.end());
     }
 
     game_update_doors(next);

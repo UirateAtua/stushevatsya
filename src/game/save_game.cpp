@@ -1128,6 +1128,37 @@ bool game_load_file(const std::string& path, const RuntimeMap& map, const GameCo
     return game_load_from_json(buffer.str(), map, config, out, error);
 }
 
+bool game_save_file_map_name(const std::string& path, std::string& map_name, std::string& error) {
+    error.clear();
+    map_name.clear();
+    if (path.empty()) return fail(error, "save path is empty");
+    const std::filesystem::path file_path = std::filesystem::u8path(path);
+    std::error_code ec;
+    if (!std::filesystem::exists(file_path, ec)) {
+        if (ec) return fail(error, "could not inspect save file " + path);
+        return fail(error, "no saved game exists");
+    }
+    const uintmax_t size = std::filesystem::file_size(file_path, ec);
+    if (ec) return fail(error, "could not inspect save file size");
+    if (size > kMaxSaveBytes) return fail(error, "save file is too large");
+    std::ifstream file(file_path, std::ios::binary);
+    if (!file) return fail(error, "could not open save file " + path);
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    if (file.bad()) return fail(error, "could not read save file " + path);
+    JsonValue root;
+    if (!json_parse(buffer.str(), root, error) || !root.is_object()) {
+        if (error.empty()) error = "save root must be an object";
+        return false;
+    }
+    int64_t version = 0;
+    if (!read_integer(root, "version", 0, std::numeric_limits<int>::max(), version, error) ||
+        !read_string(root, "map_name", map_name, error)) return false;
+    if (version != kSaveGameVersion) return fail(error, "unsupported save version");
+    if (!safe_identifier(map_name)) return fail(error, "save map name is not a safe level identifier");
+    return true;
+}
+
 bool game_save_file_exists(const std::string& path) {
     if (path.empty()) return false;
     std::error_code ec;

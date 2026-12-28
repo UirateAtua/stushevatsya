@@ -433,6 +433,10 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.player.pitch_degrees = old_pitch;
     game.player.flashlight = false;
     game.player.battery = 0.0f;
+    game.flashlight_owned = false;
+    game.campaign_flags.clear();
+    game.level_states.clear();
+    game.requested_level.clear();
     game.player.prev_bob_phase = game.player.bob_phase;
     game.player.prev_bob_weight = game.player.bob_weight;
     game.player.hide_blend = 0.0f;

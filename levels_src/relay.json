@@ -19,6 +19,7 @@
     "yaw_degrees": 0
   },
   "enemy": {
+    "archetype": "stalker",
     "spawn": {
       "pos": [
         1.5,

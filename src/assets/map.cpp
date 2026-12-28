@@ -396,6 +396,11 @@ bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error) {
         error = "map.enemy must be an object";
         return false;
     }
+    if (!get_string(value, "archetype", false, "stalker", out.archetype, "enemy", error)) return false;
+    if (out.archetype != "stalker" && out.archetype != "crawler" && out.archetype != "heavy") {
+        error = "enemy.archetype must be stalker, crawler or heavy";
+        return false;
+    }
     const JsonValue* spawn = value.member("spawn");
     if (spawn == nullptr) {
         error = "map.enemy: missing spawn";

@@ -187,7 +187,7 @@ void draw_actor_claw(const Vec3& root, float yaw, float bob, float x0, float y0,
 
 // A compact, faceless creature assembled from low-sided capsules and spheres.
 // All parts use the world shader, so flashlight, fog and PSX vertex snapping apply.
-void draw_enemy_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
+void draw_stalker_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
     constexpr float kPi = 3.14159265358979323846f;
     const bool chasing = enemy.mode == EnemyMode::Chase;
     const bool searching = enemy.mode == EnemyMode::Search || enemy.mode == EnemyMode::Investigate;
@@ -291,6 +291,182 @@ void draw_enemy_creature(const EnemyRenderState& enemy, float animation_time, bo
                            ankle_x, ankle_y, ankle_z, 0.082f, tendon);
         draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, ankle_x, ankle_y, ankle_z,
                            ankle_x, 0.065f + lift, ankle_z - 0.16f, 0.065f, hide);
+    }
+}
+
+
+void draw_crawler_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
+    constexpr float kPi = 3.14159265358979323846f;
+    const bool chasing = enemy.mode == EnemyMode::Chase;
+    const bool searching = enemy.mode == EnemyMode::Search || enemy.mode == EnemyMode::Investigate;
+    const float phase = enemy.moving ? enemy.gait_phase * 1.55f :
+                        animation_time * (searching ? 2.2f : 1.15f);
+    const float body_bob = enemy.moving ? 0.012f + std::fabs(std::sin(phase * 2.0f)) * 0.022f
+                                        : 0.009f * std::sin(animation_time * 2.0f);
+    const float head_nod = std::sin(animation_time * (searching ? 3.0f : 1.4f)) * 0.035f;
+    const Color hide{34, 41, 38, 255};
+    const Color shell{52, 62, 54, 255};
+    const Color raised{75, 79, 64, 255};
+    const Color tendon{47, 53, 47, 255};
+    const Color socket{13, 17, 16, 255};
+    const Color cut{82, 49, 39, 255};
+
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, 0.0f, 0.39f, 0.28f,
+                       0.0f, 0.48f, -0.32f, 0.205f, shell);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, -0.18f, 0.48f, 0.08f,
+                       0.18f, 0.48f, 0.08f, 0.12f, raised);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, 0.0f, 0.49f, -0.26f,
+                       0.0f, 0.60f + head_nod, -0.52f - (lunge ? 0.12f : 0.0f), 0.115f, tendon);
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, body_bob, 0.0f, 0.65f + head_nod,
+                      -0.58f - (lunge ? 0.12f : 0.0f), 0.145f, shell);
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, body_bob, -0.055f, 0.67f + head_nod,
+                      -0.705f - (lunge ? 0.12f : 0.0f), 0.026f, socket);
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, body_bob, 0.055f, 0.67f + head_nod,
+                      -0.705f - (lunge ? 0.12f : 0.0f), 0.026f, socket);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, -0.045f, 0.595f + head_nod, -0.70f,
+                       0.045f, 0.595f + head_nod, -0.70f, 0.012f, cut);
+
+    for (int leg = 0; leg < 4; ++leg) {
+        const float side = (leg & 1) == 0 ? -1.0f : 1.0f;
+        const bool front = leg < 2;
+        const float leg_phase = phase + ((front == (side < 0.0f)) ? 0.0f : kPi);
+        const float stride = enemy.moving ? std::sin(leg_phase) : 0.025f * std::sin(animation_time * 1.5f + leg);
+        const float lift = enemy.moving ? std::max(0.0f, std::cos(leg_phase)) * (chasing ? 0.075f : 0.045f)
+                                        : 0.0f;
+        const float shoulder_x = side * 0.17f;
+        const float elbow_x = side * 0.29f;
+        const float paw_x = side * 0.365f;
+        const float shoulder_z = front ? -0.22f : 0.23f;
+        const float elbow_z = shoulder_z + stride * (front ? 0.16f : -0.16f);
+        const float paw_z = shoulder_z + stride * (front ? 0.31f : -0.29f) -
+                            (front ? (lunge ? 0.20f : 0.04f) : 0.0f);
+        const float elbow_y = 0.26f + lift * 0.3f;
+        const float paw_y = 0.075f + lift;
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, body_bob, shoulder_x, 0.45f,
+                          shoulder_z, 0.115f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, shoulder_x, 0.43f, shoulder_z,
+                           elbow_x, elbow_y, elbow_z, 0.085f, shell);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, body_bob, elbow_x, elbow_y, elbow_z,
+                          0.070f, tendon);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, elbow_x, elbow_y, elbow_z,
+                           paw_x, paw_y, paw_z, 0.065f, shell);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, body_bob, paw_x, paw_y, paw_z, 0.065f, hide);
+        if (front) {
+            for (int claw = -1; claw <= 1; ++claw) {
+                const float spread = static_cast<float>(claw) * 0.035f;
+                draw_actor_claw(enemy.pos, enemy.yaw_degrees, body_bob,
+                                paw_x + spread, paw_y - 0.015f, paw_z - 0.025f,
+                                paw_x + spread * 1.25f, paw_y - 0.035f, paw_z - 0.15f, tendon);
+            }
+        }
+    }
+
+    for (int spine = 0; spine < 4; ++spine) {
+        const float z = -0.12f + static_cast<float>(spine) * 0.15f;
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, -0.035f, 0.58f, z,
+                           0.0f, 0.70f, z + 0.025f, 0.035f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, 0.035f, 0.58f, z,
+                           0.0f, 0.70f, z + 0.025f, 0.035f, raised);
+    }
+    const float tail_sway = std::sin(animation_time * 2.8f) * 0.08f;
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, body_bob, 0.0f, 0.39f, 0.38f,
+                       tail_sway, 0.30f, 0.70f, 0.055f, hide);
+}
+
+void draw_heavy_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
+    const bool chasing = enemy.mode == EnemyMode::Chase;
+    const bool searching = enemy.mode == EnemyMode::Search || enemy.mode == EnemyMode::Investigate;
+    const float phase = enemy.moving ? enemy.gait_phase * 0.72f :
+                        animation_time * (searching ? 1.45f : 0.72f);
+    const float stride = enemy.moving ? std::sin(phase) : 0.035f * std::sin(animation_time);
+    const float bob = enemy.moving ? 0.025f + std::fabs(std::sin(phase * 2.0f)) * (chasing ? 0.075f : 0.045f)
+                                   : 0.018f * std::sin(animation_time * 1.35f);
+    const float sway = std::sin(phase * 0.5f + animation_time * 0.2f) * 0.055f;
+    const float lean = lunge ? 0.34f : (chasing ? 0.22f : (searching ? 0.10f : 0.025f));
+    const float reach = lunge ? 0.24f : (chasing ? 0.08f : 0.0f);
+    const Color hide{39, 42, 38, 255};
+    const Color flesh{57, 61, 52, 255};
+    const Color raised{84, 78, 62, 255};
+    const Color tendon{49, 52, 45, 255};
+    const Color socket{12, 14, 13, 255};
+
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.0f, 0.58f, 0.02f,
+                       0.0f, 0.93f, -lean * 0.45f, 0.29f, hide);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -0.25f, 1.12f, -lean * 0.62f,
+                       0.25f, 1.12f, -lean * 0.62f, 0.205f, raised);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.0f, 0.93f, -lean * 0.45f,
+                       0.0f, 1.37f, -lean, 0.24f, flesh);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.0f, 1.32f, -lean,
+                       0.0f, 1.48f, -lean * 1.5f, 0.125f, tendon);
+    const float head_y = 1.56f + (chasing ? 0.02f : 0.0f);
+    const float head_z = -0.02f - lean * 1.55f;
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, sway * 0.35f, head_y, head_z,
+                      0.17f, hide);
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, sway * 0.35f - 0.06f, head_y + 0.01f,
+                      head_z - 0.145f, 0.023f, socket);
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, sway * 0.35f + 0.06f, head_y + 0.01f,
+                      head_z - 0.145f, 0.023f, socket);
+
+    for (int side_index = 0; side_index < 2; ++side_index) {
+        const float side = side_index == 0 ? -1.0f : 1.0f;
+        const float arm_swing = (side_index == 0 ? -stride : stride) * (enemy.moving ? 0.75f : 0.12f);
+        const float shoulder_x = side * 0.34f;
+        const float elbow_x = side * 0.39f;
+        const float fist_x = side * 0.405f;
+        const float shoulder_z = -lean * 0.75f;
+        const float elbow_z = shoulder_z - arm_swing * 0.12f - reach * 0.25f;
+        const float fist_z = shoulder_z - arm_swing * 0.24f - reach;
+        const float fist_y = 0.47f + (lunge ? 0.13f : 0.0f);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, shoulder_x, 1.30f,
+                          shoulder_z, 0.17f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, shoulder_x, 1.27f, shoulder_z,
+                           elbow_x, 0.79f, elbow_z, 0.15f, flesh);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, elbow_x, 0.79f, elbow_z,
+                          0.13f, tendon);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, elbow_x, 0.77f, elbow_z,
+                           fist_x, fist_y, fist_z, 0.13f, flesh);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, fist_x, fist_y, fist_z,
+                          0.14f, hide);
+        for (int claw = -1; claw <= 1; ++claw) {
+            const float spread = static_cast<float>(claw) * 0.055f;
+            draw_actor_claw(enemy.pos, enemy.yaw_degrees, bob,
+                            fist_x + spread * 0.4f, fist_y - 0.04f, fist_z - 0.04f,
+                            fist_x + spread, fist_y - 0.12f, fist_z - 0.19f, tendon);
+        }
+    }
+
+    for (int side_index = 0; side_index < 2; ++side_index) {
+        const float side = side_index == 0 ? -1.0f : 1.0f;
+        const float leg_phase = phase + (side_index == 0 ? 0.0f : 3.14159265358979323846f);
+        const float lift = enemy.moving ? std::max(0.0f, std::sin(leg_phase)) * (chasing ? 0.105f : 0.065f)
+                                        : 0.0f;
+        const float hip_x = side * 0.19f;
+        const float knee_x = side * (0.22f + sway * side);
+        const float knee_z = -stride * 0.16f;
+        const float ankle_z = -stride * 0.30f;
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, hip_x, 0.77f, 0.0f,
+                           knee_x, 0.38f + lift * 0.25f, knee_z, 0.17f, flesh);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, knee_x, 0.38f + lift * 0.25f,
+                          knee_z, 0.13f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, knee_x, 0.38f + lift * 0.25f, knee_z,
+                           hip_x, 0.12f + lift, ankle_z, 0.13f, tendon);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, hip_x, 0.12f + lift, ankle_z,
+                           hip_x, 0.08f + lift, ankle_z - 0.19f, 0.12f, hide);
+    }
+}
+
+void draw_enemy_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
+    switch (enemy.archetype) {
+        case EnemyArchetype::Crawler:
+            draw_crawler_creature(enemy, animation_time, lunge);
+            break;
+        case EnemyArchetype::Heavy:
+            draw_heavy_creature(enemy, animation_time, lunge);
+            break;
+        case EnemyArchetype::Stalker:
+        default:
+            draw_stalker_creature(enemy, animation_time, lunge);
+            break;
     }
 }
 

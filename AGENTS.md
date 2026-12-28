@@ -111,9 +111,12 @@ covered by a round-trip test. Bump `kSaveGameVersion` when the format changes.
 
 ## Current systems (M6)
 Enemy awareness meter, crouch/light-aware sight, escape prediction and alertness;
-crouching; collectible flashlight with battery charge; spare batteries and throwables; inventory screen; settings
-pages for video, audio and controls. Not yet built: thrown-object flight or model, hiding
-spots, triggers, readable notes, key rebinding, subtitles, level transitions.
+crouching; collectible flashlight with battery charge; spare batteries and throwables;
+inventory screen; settings pages for video, audio and controls. Enemy archetypes
+(stalker/crawler/heavy) are selected by optional `enemy.archetype` level data; their
+perception AI is shared but their rendered rigs, gait cycles and traversal pace differ.
+Not yet built: thrown-object flight or model, hiding spots, triggers, readable notes,
+key rebinding, subtitles, level transitions.
 
 ## Commands
 ```

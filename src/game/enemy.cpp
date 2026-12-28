@@ -231,14 +231,19 @@ void open_nearby_doors(World& world, Vec3 pos) {
     }
 }
 
-float speed_for_mode(EnemyMode mode, const EnemyConfig& config) {
+float speed_for_mode(EnemyMode mode, EnemyArchetype archetype, const EnemyConfig& config) {
+    float speed = 0.0f;
     switch (mode) {
-        case EnemyMode::Patrol: return config.patrol_speed;
-        case EnemyMode::Investigate: return config.investigate_speed;
-        case EnemyMode::Search: return config.search_speed;
-        case EnemyMode::Chase: return config.chase_speed;
+        case EnemyMode::Patrol: speed = config.patrol_speed; break;
+        case EnemyMode::Investigate: speed = config.investigate_speed; break;
+        case EnemyMode::Search: speed = config.search_speed; break;
+        case EnemyMode::Chase: speed = config.chase_speed; break;
     }
-    return 0.0f;
+    // Crawler movement is quick and low; the heavy variant deliberately lumbers.
+    // Even the crawler's default chase speed stays below the player's 2.8 m/s sprint.
+    if (archetype == EnemyArchetype::Crawler) speed *= 1.08f;
+    else if (archetype == EnemyArchetype::Heavy) speed *= 0.72f;
+    return speed;
 }
 
 bool position_free(const World& world, Vec3 pos, float half_extent) {
@@ -312,6 +317,9 @@ void enemy_reset_from_map(const MapEnemy& data, const EnemyConfig& config, Enemy
     if (data.patrol.empty()) return;
     out.active = true;
     out.mode = EnemyMode::Patrol;
+    if (data.archetype == "crawler") out.archetype = EnemyArchetype::Crawler;
+    else if (data.archetype == "heavy") out.archetype = EnemyArchetype::Heavy;
+    else out.archetype = EnemyArchetype::Stalker;
     out.pos = Vec3{data.spawn_pos[0], 0.0f, data.spawn_pos[2]};
     out.prev_pos = out.pos;
     out.yaw_degrees = wrap_yaw(data.spawn_yaw_degrees);
@@ -493,7 +501,7 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
             }
 
             const Vec3 move_start = enemy.pos;
-            float speed = speed_for_mode(enemy.mode, config);
+            float speed = speed_for_mode(enemy.mode, enemy.archetype, config);
             // Chase speed is left alone so that running away stays possible.
             if (enemy.alert_timer > 0.0f && enemy.mode != EnemyMode::Chase) speed *= config.alert_speed_multiplier;
             float remaining = speed * dt;
@@ -565,7 +573,9 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
                 const float max_turn = 540.0f * dt;
                 enemy.yaw_degrees = wrap_yaw(enemy.yaw_degrees + std::clamp(turn, -max_turn, max_turn));
                 const float moved_total = distance_xz(move_start, enemy.pos);
-                enemy.gait_phase += moved_total * (kTwoPi / 1.4f);
+                const float stride_length = enemy.archetype == EnemyArchetype::Crawler ? 0.88f :
+                                            (enemy.archetype == EnemyArchetype::Heavy ? 1.85f : 1.4f);
+                enemy.gait_phase += moved_total * (kTwoPi / stride_length);
                 enemy.step_distance += moved_total;
                 if (enemy.step_distance >= config.step_length) {
                     enemy.step_distance -= config.step_length;
@@ -618,6 +628,7 @@ EnemyRenderState enemy_render_state(const EnemyState& enemy, float alpha) {
     EnemyRenderState state;
     state.active = enemy.active;
     state.mode = enemy.mode;
+    state.archetype = enemy.archetype;
     const float a = std::min(1.0f, std::max(0.0f, alpha));
     state.pos = Vec3{enemy.prev_pos.x + (enemy.pos.x - enemy.prev_pos.x) * a,
                      enemy.prev_pos.y + (enemy.pos.y - enemy.prev_pos.y) * a,

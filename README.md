@@ -229,6 +229,15 @@ scored for coverage, and kept apart from points already visited during that sear
 The search timer includes its listening pauses. These decisions and timings remain
 inside deterministic `game_core`; the same run seed produces the same search choices.
 
+Each level may select the enemy's visual archetype with `enemy.archetype`: `stalker`
+(the default), `crawler`, or `heavy`. The stalker uses an upright alternating gait,
+the crawler has a low four-limbed diagonal scuttle and faster traversal, and the heavy
+variant uses a broad silhouette, slower weighted steps and a longer reach pose. The
+crawler's default chase speed is still below the player's sprint. Omit the field in older
+maps to retain the stalker. These variants share the same perception, patrol, search,
+chase and catch rules; the archetype changes the model, gait and movement pace, not the
+enemy's AI decisions.
+
 Gamepad support is deferred and is not on the current roadmap. Versioned Save/Load
 is implemented as a single atomic slot. The GitHub Actions workflow already defines
 Windows and Linux release artifacts; use a successful CI run to obtain those packages.

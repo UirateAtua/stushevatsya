@@ -478,3 +478,16 @@ the game tick clock. This is presentation-only state and is intentionally not se
 The actor uses the existing world shader and white default texture, preserving flashlight,
 fog and vertex snap treatment. A failed-state reach pose is a frozen presentation of the
 existing catch result, not a new gameplay attack state.
+
+
+## Selectable enemy archetypes (2026-12-28)
+
+Enemy presentation and traversal pace are selected by optional `enemy.archetype` map data:
+`stalker`, `crawler` or `heavy`. Missing values map to stalker so existing authored
+levels and runtime maps remain readable. The C++ map parser and Python cooker both reject
+unknown values. Stalker remains the relay fixture. Crawler receives a 1.08 speed multiplier
+and a shorter scuttle cycle; heavy receives a 0.72 multiplier and a longer weighted cycle.
+The default crawler chase speed (2.592 m/s) remains below the player's 2.8 m/s sprint.
+Perception and AI state transitions are shared, avoiding three diverging enemy brains.
+The model is procedural in the renderer and uses the existing world shader; no rig file
+format, asset dependency or new runtime dependency was introduced.

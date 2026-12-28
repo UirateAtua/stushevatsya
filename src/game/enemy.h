@@ -47,6 +47,12 @@ enum class EnemyMode : uint8_t {
     Chase,
 };
 
+enum class EnemyArchetype : uint8_t {
+    Stalker = 0,
+    Crawler,
+    Heavy,
+};
+
 struct EnemyConfig {
     float half_extent = kNavAgentHalfExtent;
     float skin_width = 0.001f;
@@ -96,6 +102,7 @@ struct PlayerVisibility {
 struct EnemyState {
     bool active = false;
     EnemyMode mode = EnemyMode::Patrol;
+    EnemyArchetype archetype = EnemyArchetype::Stalker;
     Vec3 pos{};
     Vec3 prev_pos{};
     float yaw_degrees = 0.0f;
@@ -138,6 +145,7 @@ struct EnemyRenderState {
     bool active = false;
     Vec3 pos{};
     float yaw_degrees = 0.0f;
+    EnemyArchetype archetype = EnemyArchetype::Stalker;
     float gait_phase = 0.0f;
     bool moving = false;
     EnemyMode mode = EnemyMode::Patrol;

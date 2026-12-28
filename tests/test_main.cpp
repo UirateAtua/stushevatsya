@@ -353,6 +353,42 @@ void test_map_validation() {
     CHECK(map.scares[0].after_scare.empty() && near(map.scares[0].flicker_strength, 1.0f));
     CHECK(map.lights.size() == 1 && near(map.lights[0].radius, 5.0f));
     CHECK(map.views.size() == 1 && map.views[0].ui == sb::ViewUi::Overlay);
+
+    // Enemy archetypes are authored per map; old content without the field defaults to stalker.
+    std::string typed_enemy_map = kValidMap;
+    const std::size_t view_field = typed_enemy_map.find(""views": [");
+    CHECK(view_field != std::string::npos);
+    if (view_field != std::string::npos) {
+        const std::string enemy_field =
+            ""enemy": {"archetype": "crawler", "spawn": {"pos": [1, 0, 2]}, "
+            ""patrol": [{"pos": [2, 2]}]},
+  ";
+        typed_enemy_map.insert(view_field, enemy_field);
+        sb::RuntimeMap typed_enemy;
+        CHECK(parse_map(typed_enemy_map, typed_enemy, error));
+        CHECK(typed_enemy.has_enemy && typed_enemy.enemy.archetype == "crawler");
+
+        std::string legacy_enemy_map = typed_enemy_map;
+        const std::string archetype_field = ""archetype": "crawler", ";
+        const std::size_t archetype_pos = legacy_enemy_map.find(archetype_field);
+        CHECK(archetype_pos != std::string::npos);
+        if (archetype_pos != std::string::npos) {
+            legacy_enemy_map.erase(archetype_pos, archetype_field.size());
+            sb::RuntimeMap legacy_enemy;
+            CHECK(parse_map(legacy_enemy_map, legacy_enemy, error));
+            CHECK(legacy_enemy.enemy.archetype == "stalker");
+        }
+
+        std::string unknown_enemy_map = typed_enemy_map;
+        const std::string crawler_name = ""crawler"";
+        const std::size_t crawler_pos = unknown_enemy_map.find(crawler_name);
+        CHECK(crawler_pos != std::string::npos);
+        if (crawler_pos != std::string::npos) {
+            unknown_enemy_map.replace(crawler_pos, crawler_name.size(), ""unknown"");
+            CHECK(!parse_map(unknown_enemy_map, typed_enemy, error));
+        }
+    }
+
     const sb::MapView* view = sb::find_view(map, "v");
     CHECK(view != nullptr && view->flashlight);
     CHECK(sb::find_view(map, "other") == nullptr);
@@ -798,6 +834,23 @@ void test_enemy_awareness_and_stealth() {
     animated.prev_pos = animated.pos;
     const sb::EnemyRenderState idle_pose = sb::enemy_render_state(animated, 1.0f);
     CHECK(!idle_pose.moving);
+
+    // The authored archetype selects a distinct runtime rig and traversal cadence.
+    sb::MapEnemy archetype_data;
+    archetype_data.patrol.push_back(sb::MapEnemyPoint{});
+    archetype_data.archetype = "crawler";
+    sb::EnemyState crawler;
+    sb::enemy_reset_from_map(archetype_data, config, crawler);
+    CHECK(crawler.archetype == sb::EnemyArchetype::Crawler);
+    CHECK(sb::enemy_render_state(crawler, 1.0f).archetype == sb::EnemyArchetype::Crawler);
+    archetype_data.archetype = "heavy";
+    sb::EnemyState heavy;
+    sb::enemy_reset_from_map(archetype_data, config, heavy);
+    CHECK(heavy.archetype == sb::EnemyArchetype::Heavy);
+    archetype_data.archetype = "stalker";
+    sb::EnemyState stalker;
+    sb::enemy_reset_from_map(archetype_data, config, stalker);
+    CHECK(stalker.archetype == sb::EnemyArchetype::Stalker);
 
     sb::EnemyConfig tuned = config;
     CHECK(sb::enemy_set_tuning(tuned, "chase_speed", 3.5f) && near(tuned.chase_speed, 3.5f));
@@ -2136,6 +2189,7 @@ void test_cooked_enemy_integration() {
     sb::GameConfig config;
     CHECK(sb::game_start(game, map, 991u, config, error));
     CHECK(game.enemy.active);
+    CHECK(game.enemy.archetype == sb::EnemyArchetype::Stalker);
     const sb::Vec3 initial = game.enemy.pos;
     for (int i = 0; i < 360; ++i) {
         sb::PlayerInput input;
@@ -2299,6 +2353,7 @@ void test_cooked_map_save_load_round_trip() {
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
     CHECK(map.name == "relay" && map.has_enemy && !map.pickups.empty());
+    CHECK(map.enemy.archetype == "stalker");
     CHECK(!map.scares.empty() && map.scares[0].id == "storage_pipe_crash");
 
     sb::GameConfig config;

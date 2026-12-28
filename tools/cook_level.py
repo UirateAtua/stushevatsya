@@ -1420,6 +1420,9 @@ def main():
     if raw_enemy is not None:
         if not isinstance(raw_enemy, dict):
             fail("enemy must be an object")
+        archetype = raw_enemy.get("archetype", "stalker")
+        if archetype not in ("stalker", "crawler", "heavy"):
+            fail("enemy.archetype must be stalker, crawler or heavy")
         spawn = raw_enemy.get("spawn")
         if not isinstance(spawn, dict):
             fail("enemy.spawn must be an object")
@@ -1444,7 +1447,8 @@ def main():
         tuning = raw_enemy.get("tuning", {})
         if not isinstance(tuning, dict) or not all(is_num(v) and 0 < v <= 1000 for v in tuning.values()):
             fail("enemy.tuning must be an object of positive numbers up to 1000")
-        enemy_out = {"spawn": {"pos": [round_out(v) for v in enemy_pos],
+        enemy_out = {"archetype": archetype,
+                     "spawn": {"pos": [round_out(v) for v in enemy_pos],
                                "yaw_degrees": round_out(enemy_yaw)}, "patrol": patrol_out,
                      **({"tuning": tuning} if tuning else {})}
 

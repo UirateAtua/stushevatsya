@@ -72,6 +72,7 @@ struct MapEnemyPoint {
 };
 
 struct MapEnemy {
+    std::string archetype = "stalker";  // stalker, crawler or heavy; visual rig and traversal pace
     float spawn_pos[3] = {0.0f, 0.0f, 0.0f};
     float spawn_yaw_degrees = 0.0f;
     std::vector<MapEnemyPoint> patrol;

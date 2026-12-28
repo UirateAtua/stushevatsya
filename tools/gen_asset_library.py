@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Generate the deterministic PSX asset pack as SBMESH JSON (stdlib only)."""
 import argparse,json,math,os,tempfile
+from gen_textures import TEXTURES
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_SPEC=os.path.join(ROOT,"level_assets","blender","asset_library.spec.json")
 DEFAULT_OUTPUT=os.path.join(ROOT,"level_assets","blender","asset_library.sbmesh.json")
-MATERIALS={"stained_concrete","dirty_tile","painted_metal","rust","dark_wood","ceiling_panel","grime","faded_enamel","warning_yellow","sterile_linen","rubber","monitor_glass","wilted_foliage","paper","worn_cloth","pale_skin","scuffed_leather","medical_plastic"}
+MATERIALS=set(TEXTURES)
 def add(a,b): return [a[i]+b[i] for i in range(3)]
 def sub(a,b): return [a[i]-b[i] for i in range(3)]
 def mul(a,s): return [v*s for v in a]

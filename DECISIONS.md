@@ -668,3 +668,9 @@ cooked map. The negative fixture removes all colliders whose kind is wall.
 - 2026-12-28 (M12): Brightness calibration swatches mirror the post-pass brightness and
   gamma transform because menus are drawn after that pass. The test target is deliberately
   visual: the darkest patch should be barely visible on the player's display.
+
+
+- 2026-12-28 (M13): Hiding/leave motion is presentation-only camera interpolation over the authored nook stand/hide positions. It does not introduce a visible first-person body or new save fields. On load, the camera starts in the settled state implied by the saved hiding index.
+- 2026-12-28 (M13): Room floor material selects concrete, tile, metal or wood footstep audio and default noise radii; `footstep_surface` may override that mapping. Cooked zones must not overlap. Defaults are crouch/walk/sprint radii respectively: concrete 2/6/11 m, tile 2.5/7/12 m, metal 3.5/9/15 m, wood 1.5/4.5/8 m.
+- 2026-12-28 (M13): Ambient source zones are bounded to eight per map, each using a catalogued pipe-hum, water-drip or air-vent loop with a 0..1 volume and 0.1..50 m distance fade. Zone data participates in the map save-compatibility signature.
+- 2026-12-28 (M13): The asset library grows from 53 to 66 generic Y-up SBMESH models. The default workwear character is faceless and used as a static mannequin/set-dressing mesh; a first-person body is deliberately not rendered. Live enemy animation remains procedural and separate from the static source meshes.

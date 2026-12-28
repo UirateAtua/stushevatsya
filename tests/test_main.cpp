@@ -354,6 +354,46 @@ void test_map_validation() {
     CHECK(map.scares[0].after_scare.empty() && near(map.scares[0].flicker_strength, 1.0f));
     CHECK(map.lights.size() == 1 && near(map.lights[0].radius, 5.0f));
     CHECK(map.views.size() == 1 && map.views[0].ui == sb::ViewUi::Overlay);
+    CHECK(map.footstep_zones.empty() && map.ambient_zones.empty());
+
+    std::string authored_audio_zones = kValidMap;
+    const std::string zone_anchor = R"JSON("views": [)JSON";
+    const std::size_t zone_anchor_pos = authored_audio_zones.find(zone_anchor);
+    CHECK(zone_anchor_pos != std::string::npos);
+    if (zone_anchor_pos != std::string::npos) {
+        authored_audio_zones.insert(zone_anchor_pos, R"JSON(
+  "footstep_zones": [{
+    "id": "metal_hall", "min": [0, 0], "max": [2, 4], "surface": "metal",
+    "walk_radius": 9, "sprint_radius": 15, "crouch_radius": 3.5
+  }],
+  "ambient_zones": [{
+    "id": "pipe_hum", "loop": "pipe_hum", "min": [0, 0, 0], "max": [2, 2.5, 4],
+    "volume": 0.4, "fade_distance": 2
+  }],
+)JSON");
+        sb::RuntimeMap audio_zones;
+        CHECK(parse_map(authored_audio_zones, audio_zones, error));
+        CHECK(audio_zones.footstep_zones.size() == 1);
+        CHECK(audio_zones.footstep_zones[0].surface == "metal");
+        CHECK(near(audio_zones.footstep_zones[0].sprint_radius, 15.0f));
+        CHECK(sb::map_footstep_zone_at(audio_zones, 1.0f, 2.0f) == &audio_zones.footstep_zones[0]);
+        CHECK(sb::map_footstep_zone_at(audio_zones, 2.0f, 2.0f) == nullptr);
+        CHECK(audio_zones.ambient_zones.size() == 1);
+        CHECK(audio_zones.ambient_zones[0].loop == "pipe_hum");
+        CHECK(near(audio_zones.ambient_zones[0].volume, 0.4f));
+        const auto rejects_audio_zone_edit = [&](const std::string& from, const std::string& to) {
+            std::string invalid = authored_audio_zones;
+            const std::size_t position = invalid.find(from);
+            if (position == std::string::npos) return false;
+            invalid.replace(position, from.size(), to);
+            sb::RuntimeMap rejected;
+            return !parse_map(invalid, rejected, error) && !error.empty();
+        };
+        CHECK(rejects_audio_zone_edit(R"JSON("surface": "metal")JSON", R"JSON("surface": "stone")JSON"));
+        CHECK(rejects_audio_zone_edit(R"JSON("loop": "pipe_hum")JSON", R"JSON("loop": "unknown")JSON"));
+        CHECK(rejects_audio_zone_edit(R"JSON("volume": 0.4)JSON", R"JSON("volume": 1.2)JSON"));
+        CHECK(rejects_audio_zone_edit(R"JSON("crouch_radius": 3.5)JSON", R"JSON("crouch_radius": 16)JSON"));
+    }
 
     // Enemy archetypes are authored per map; old content without the field defaults to stalker.
     std::string typed_enemy_map = kValidMap;
@@ -2248,6 +2288,9 @@ void test_sound_queue_and_spatialization() {
     const sb::SoundSpatial muffled = sb::sound_spatialize(listener, 0.0f, ahead, 0.45f);
     CHECK(muffled.muffle > 0.5f);
     CHECK(muffled.gain < s_ahead.gain);
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepTile)) == "caption_footstep");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepMetal)) == "caption_footstep");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepWood)) == "caption_footstep");
 }
 
 void test_menu_model() {
@@ -2860,6 +2903,8 @@ void test_cooked_enemy_integration() {
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
     CHECK(map.has_enemy);
+    CHECK(!map.footstep_zones.empty());
+    CHECK(!map.ambient_zones.empty());
     sb::GameState game;
     sb::GameConfig config;
     CHECK(sb::game_start(game, map, 991u, config, error));
@@ -3191,6 +3236,12 @@ void test_hiding_spots_and_notes() {
     CHECK(game.player.yaw_degrees == 180.0f);
     CHECK(!game.player.flashlight);
     CHECK(sb::game_is_hidden(game));
+    CHECK(game.hide_transition_valid);
+    sb::PlayerInput idle_transition;
+    for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle_transition, config);
+    sb::FrameCamera entering_camera = sb::game_camera(game, config, 1.0f);
+    CHECK(entering_camera.pos.z > 2.0f && entering_camera.pos.z < 2.9f);
+    CHECK(entering_camera.yaw_degrees > 0.0f && entering_camera.yaw_degrees < 180.0f);
     // Movement is locked and look is clamped to the authored cone.
     sb::PlayerInput walk;
     walk.move_forward = 1.0f;
@@ -3222,6 +3273,9 @@ void test_hiding_spots_and_notes() {
     sb::enemy_tick(enemy, world, game.player.pos, rng, config.enemy, result, hidden_visibility);
     CHECK(!result.caught_player);
 
+    // Let the entry camera reach the authored hidden endpoint before reversing it.
+    for (int tick = 0; tick < 12; ++tick) sb::game_tick(game, idle_transition, config);
+
     // Step back out to the authored stand position.
     sb::PlayerInput leave;
     leave.interact = true;
@@ -3229,6 +3283,13 @@ void test_hiding_spots_and_notes() {
     CHECK(game.hiding_spot == -1);
     CHECK(game.player.pos.x == 1.5f && game.player.pos.z == 1.5f);
     CHECK(!sb::game_is_hidden(game));
+    for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle_transition, config);
+    sb::FrameCamera leaving_camera = sb::game_camera(game, config, 1.0f);
+    CHECK(leaving_camera.pos.z > 1.5f && leaving_camera.pos.z < 2.0f);
+    for (int tick = 0; tick < 24; ++tick) sb::game_tick(game, idle_transition, config);
+    CHECK(game.player.hide_blend == 0.0f && !game.hide_transition_valid);
+    sb::FrameCamera standing_camera = sb::game_camera(game, config, 1.0f);
+    CHECK(near(standing_camera.pos.z, 1.5f, 1e-4f));
 
     // A hidden player is invisible to the ordinary sight check.
     sb::EnemyState seer;
@@ -3275,6 +3336,7 @@ void test_hiding_spots_and_notes() {
     game.player.pitch_degrees = -40.6f;
     sb::game_tick(game, hide, config);
     CHECK(game.hiding_spot == 0);
+    for (int tick = 0; tick < 24; ++tick) sb::game_tick(game, idle_transition, config);
     std::string json;
     CHECK(sb::game_save_to_json(game, json, error));
     sb::GameState restored;
@@ -3286,6 +3348,7 @@ void test_hiding_spots_and_notes() {
 
     // A save with a reading note round-trips the open sheet.
     sb::game_tick(game, leave, config);
+    for (int tick = 0; tick < 24; ++tick) sb::game_tick(game, idle_transition, config);
     game.player.pos = sb::Vec3{1.5f, 0.0f, 2.9f};
     game.player.prev_pos = game.player.pos;
     game.player.yaw_degrees = 0.0f;
@@ -3490,6 +3553,44 @@ void test_game_noclip_sounds_and_events() {
         if (event != nullptr && event->cue == sb::SoundCue::Footstep) ++footsteps;
     }
     CHECK(footsteps >= 1);
+
+    sb::RuntimeMap metal_map = map;
+    sb::MapFootstepZone metal_zone;
+    metal_zone.id = "test_metal_floor";
+    metal_zone.min[0] = -10.0f; metal_zone.min[1] = -10.0f;
+    metal_zone.max[0] = 10.0f; metal_zone.max[1] = 10.0f;
+    metal_zone.surface = "metal";
+    metal_zone.walk_radius = 9.0f;
+    metal_zone.sprint_radius = 15.0f;
+    metal_zone.crouch_radius = 3.5f;
+    metal_map.footstep_zones.push_back(metal_zone);
+    sb::GameState metal_walk;
+    CHECK(sb::game_start(metal_walk, metal_map, 31u, config, error));
+    metal_walk.player.pos = sb::Vec3{2.0f, 0.0f, 2.0f};
+    metal_walk.player.prev_pos = metal_walk.player.pos;
+    metal_walk.player.yaw_degrees = 0.0f;
+    for (int i = 0; i < 45; ++i) {
+        sb::PlayerInput move;
+        move.move_forward = 1.0f;
+        move.faster = true;
+        sb::game_tick(metal_walk, move, config);
+    }
+    int metal_footsteps = 0;
+    for (uint32_t seq = sb::sound_oldest_sequence(metal_walk.sounds); seq < metal_walk.sounds.written; ++seq) {
+        const sb::SoundEvent* event = sb::sound_event_at(metal_walk.sounds, seq);
+        if (event != nullptr && event->cue == sb::SoundCue::FootstepMetal) ++metal_footsteps;
+    }
+    CHECK(metal_footsteps >= 1);
+    bool heard_metal_sprint = false;
+    const uint32_t oldest_noise = metal_walk.noise_log.written > sb::kNoiseLogCapacity
+        ? metal_walk.noise_log.written - sb::kNoiseLogCapacity : 0u;
+    for (uint32_t seq = oldest_noise; seq < metal_walk.noise_log.written; ++seq) {
+        const sb::NoiseEvent* noise = sb::noise_log_at(metal_walk.noise_log, seq);
+        if (noise != nullptr && noise->kind == sb::NoiseKind::Sprint && near(noise->radius, 15.0f)) {
+            heard_metal_sprint = true;
+        }
+    }
+    CHECK(heard_metal_sprint);
 
     sb::GameState door_game;
     CHECK(sb::game_start(door_game, map, 5u, config, error));

@@ -547,7 +547,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         return fail(error, "game state does not match its map");
     }
     if (!game.requested_level.empty()) return fail(error, "cannot save while a level transition is pending");
-    if (game.level_states.size() > 32u || game.campaign_flags.size() > 1024u) {
+    if (game.inventory.size() > 1024u || game.level_states.size() > 32u || game.campaign_flags.size() > 1024u) {
         return fail(error, "campaign contains too many saved levels or progress flags");
     }
     std::set<std::string> saved_level_names;

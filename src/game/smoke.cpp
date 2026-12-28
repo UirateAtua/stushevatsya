@@ -22,6 +22,11 @@ bool finite_position(Vec3 pos) {
     return std::isfinite(pos.x) && std::isfinite(pos.y) && std::isfinite(pos.z);
 }
 
+void disable_enemies(GameState& game) {
+    game.enemy.active = false;
+    for (EnemyState& enemy : game.additional_enemies) enemy.active = false;
+}
+
 const MapExit* find_exit_to(const RuntimeMap& map, const std::string& destination) {
     for (const MapExit& exit : map.exits) {
         if (exit.destination == destination) return &exit;
@@ -102,7 +107,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
 
     // Maps without exits still get a deterministic fixed-tick simulation.
     if (source.map.exits.empty()) {
-        if (source.enemy.active) source.enemy.active = false;
+        disable_enemies(source);
         for (int tick = 0; tick < ticks; ++tick) {
             PlayerInput idle;
             game_tick(source, idle, config);
@@ -169,7 +174,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         }
     }
 
-    if (destination.enemy.active) destination.enemy.active = false;
+    disable_enemies(destination);
     for (int tick = 0; tick < ticks; ++tick) {
         PlayerInput tick_input;
         game_tick(destination, tick_input, config);
@@ -201,7 +206,7 @@ bool smoke_test_run(const std::string& map_path, int ticks, uint64_t seed, const
         return false;
     }
 
-    loaded_destination.enemy.active = false;
+    disable_enemies(loaded_destination);
     loaded_destination.player.pos = exit_center(return_exit_copy);
     loaded_destination.player.prev_pos = loaded_destination.player.pos;
     game_tick(loaded_destination, idle, config);

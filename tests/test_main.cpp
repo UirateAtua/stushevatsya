@@ -519,16 +519,23 @@ void test_map_validation() {
 }
 
 void test_map_exit_validation() {
-    const char* valid = R"JSON({
-      "version": 1, "name": "source", "title": "",
-      "ambient": [0.1, 0.1, 0.1],
-      "spawn": {"pos": [2, 0, 2], "yaw_degrees": 0},
-      "fog": {"color": [0.02, 0.02, 0.02], "start": 1, "end": 20},
-      "chunks": [{"id":"room","bounds_min":[0,0,0],"bounds_max":[4,2.5,4],"parts":[]}],
-      "colliders": [], "doors": [], "pickups": [], "lights": [],
-      "views": [{"name":"v","pos":[2,1,2],"yaw":0,"pitch":0,"flashlight":false,"ui":"none"}],
-      "exits": [{"id":"to_annex","destination":"annex","min":[1,0,1],"max":[2,2,2]}]
-    })JSON";
+    std::string valid = kValidMap;
+    const std::string old_chunk_bounds = R"JSON("bounds_max": [1, 1, 1])JSON";
+    const std::size_t chunk_bounds_at = valid.find(old_chunk_bounds);
+    CHECK(chunk_bounds_at != std::string::npos);
+    if (chunk_bounds_at != std::string::npos) {
+        valid.replace(chunk_bounds_at, old_chunk_bounds.size(),
+                      R"JSON("bounds_max": [3, 2.5, 3])JSON");
+    }
+    const std::size_t object_end = valid.rfind('}');
+    CHECK(object_end != std::string::npos);
+    if (object_end != std::string::npos) {
+        valid.insert(object_end,
+            R"JSON(,
+  "exits": [{"id":"to_annex","destination":"annex","min":[1.2,0,1.2],"max":[1.8,2,1.8]}]
+)JSON");
+    }
+
     sb::RuntimeMap map;
     std::string error;
     CHECK(sb::parse_runtime_map(valid, map, error));
@@ -546,27 +553,33 @@ void test_map_exit_validation() {
     std::string self_destination = valid;
     pos = self_destination.find(destination);
     if (pos != std::string::npos) self_destination.replace(pos, destination.size(),
-        R"JSON("destination":"source")JSON");
+        R"JSON("destination":"test")JSON");
     CHECK(!sb::parse_runtime_map(self_destination, map, error));
 
     std::string duplicate = valid;
-    const std::string one_exit = R"JSON({"id":"to_annex","destination":"annex","min":[1,0,1],"max":[2,2,2]})JSON";
+    const std::string one_exit = R"JSON({"id":"to_annex","destination":"annex","min":[1.2,0,1.2],"max":[1.8,2,1.8]})JSON";
     pos = duplicate.find(one_exit);
     CHECK(pos != std::string::npos);
     if (pos != std::string::npos) duplicate.replace(pos, one_exit.size(), one_exit + "," + one_exit);
     CHECK(!sb::parse_runtime_map(duplicate, map, error));
 
     std::string out_of_bounds = valid;
-    const std::string max_bound = R"JSON("max":[2,2,2])JSON";
+    const std::string max_bound = R"JSON("max":[1.8,2,1.8])JSON";
     pos = out_of_bounds.find(max_bound);
-    if (pos != std::string::npos) out_of_bounds.replace(pos, max_bound.size(), R"JSON("max":[8,2,8])JSON");
+    if (pos != std::string::npos) out_of_bounds.replace(pos, max_bound.size(),
+        R"JSON("max":[8,2,8])JSON");
     CHECK(!sb::parse_runtime_map(out_of_bounds, map, error));
 
     std::string blocked = valid;
-    const std::string no_colliders = R"JSON("colliders": [])JSON";
-    pos = blocked.find(no_colliders);
-    if (pos != std::string::npos) blocked.replace(pos, no_colliders.size(),
-        R"JSON("colliders": [{"id":"block","min":[1.2,0,1.2],"max":[1.8,2.5,1.8],"kind":"prop"}])JSON");
+    const std::string original_colliders =
+        R"JSON("colliders": [{"id": "col", "min": [0, 0, 0], "max": [1, 1, 1], "kind": "wall"}])JSON";
+    pos = blocked.find(original_colliders);
+    CHECK(pos != std::string::npos);
+    if (pos != std::string::npos) blocked.replace(pos, original_colliders.size(),
+        R"JSON("colliders": [
+          {"id":"col","min":[0,0,0],"max":[1,1,1],"kind":"wall"},
+          {"id":"exit_block","min":[1.2,0,1.2],"max":[1.8,2,1.8],"kind":"wall"}
+        ])JSON");
     CHECK(!sb::parse_runtime_map(blocked, map, error));
 }
 

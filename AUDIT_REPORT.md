@@ -84,3 +84,63 @@ The relay was cooked once with the uniform-grid path and once with the brute-for
 - Validation/CI/docs: per-class view thresholds and metrics; visible cooked-test skips; workflow/README changes; updated `AGENTS.md`, `DECISIONS.md`, and this report.
 
 No third-party dependency source was modified. The project archive had no `.git` directory, so no Git commit could be created.
+
+
+## 2026-12-28 repository audit through M14
+
+**Baseline:** `main` at `fe5c96a2c3dee1f7aa8f581e205dec6575ca93c9` (M13 and M14 merged; latest baseline CI green).  
+**Scope:** first-party C++ runtime and core/world/game boundaries; map/save/settings
+parsing and validation; procedural asset/texture/audio generation; Blender/SBMESH
+validation; level cooking, lighting, colliders and doors; Relay/Annex source placements;
+CMake presets, CI jobs, render/view checks, documentation and the accumulated M5–M14
+change history.
+
+### Findings and remediation
+
+| Finding | Severity | Result |
+|---|---|---|
+| Relay storage slider moved into the adjacent solid wall without a modelled recess. The door leaf could visually intersect the uncut doorway jamb/wall surface. | Medium | Fixed. The source door declares a hall-side pocket. The cooker validates the adjacent wall cells, cuts only the approach-side wall and shared jamb, adds a lattice-split blind recess, and preserves the rear wall and static collision. |
+| Door movement paths were not checked against authored box/mesh prop placements. | Medium | Fixed. The cooker now checks each closed-to-open swept AABB against every authored static prop bound and names both conflicting IDs on failure. Current Relay and Annex placements pass. |
+| The storage entrance had no dedicated render capture; the existing `storage` camera looks into the room rather than at the entrance. | Low | Fixed. Added `storage_door_approach` and made it a required capture in CI and the documented render workflow. |
+| Roadmap status and audit housekeeping were stale relative to merged M10–M14 work. | Low | Updated current status and closed the source-audit item; manual real-hardware play and large-translation-unit splits remain outstanding. |
+
+### Current source review notes
+
+- No box or mesh prop was authored inside the storage door's closed leaf bounds or its
+  slide sweep. The issue was in the wall/reveal geometry and the unmodelled slide pocket,
+  not a misplaced storage prop. The new general sweep validator protects the other
+  doors and future content from the same class of overlap.
+- Relay has three doors, 95 box props and 28 mesh-prop placements; Annex is the second
+  generic test map. The model library contains 70 static models / 820 authored primitives.
+  Source placements validate against the shared material and SBMESH pipeline.
+- Runtime remains C++17/raylib with a raylib-free `game_core`; asset tools remain
+  Python-standard-library-only. The changes do not add dependencies, alter the runtime
+  mesh format, change save versions, or add story/lore.
+- Existing protections retained include bounded JSON parsing, path/symlink containment,
+  transactional cooking and writes, progression-graph validation, safe save restoration,
+  map-boundary checks, strict asset references, and strict compiler warnings.
+
+### Remaining limits / non-blocking work
+
+- Automated Windows CI verifies Debug/Release builds, tests, cooking, asset references,
+  headless smoke, startup and packaging; it does not provide a representative GPU render.
+  Linux CI provides the automated software-render captures.
+- No real Windows PC / Intel UHD 620 / player-session frame-time or input-feel session was
+  performed as part of this source audit. The 60 FPS target still needs representative
+  hardware profiling.
+- `game.cpp`, `save_game.cpp` and `test_main.cpp` remain large translation units and
+  are still candidates for future structural splitting; this audit did not perform a
+  risky broad refactor.
+- The Steam Runtime CI container tracks the `latest` SDK image tag; pinning an immutable
+  image digest would improve reproducibility but is a CI-maintenance task, not a current
+  runtime failure.
+- Blender is not part of runtime or CI. The source generator and checked-in interchange
+  validator are tested, but an interactive Blender export session is not performed by
+  automated CI.
+
+### Verification status
+
+This branch's Linux sanitizer/tests/cook/headless smoke/render checks, Steam Runtime Linux
+release/package, and Windows x64 Debug/Release/test/cook/smoke/package jobs must all pass
+before merge. The new storage view is included in render/reference checks. The final
+merged commit and its main-branch CI run will be recorded after integration.

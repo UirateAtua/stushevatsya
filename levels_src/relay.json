@@ -234,7 +234,8 @@
       ],
       "material": "rust",
       "speed": 1.3,
-      "required_item": "storage_key"
+      "required_item": "storage_key",
+      "pocket_face": "-z"
     }
   ],
   "triggers": [
@@ -2049,6 +2050,18 @@
         11.8
       ],
       "yaw": 175,
+      "pitch": -3,
+      "flashlight": true,
+      "ui": "none"
+    },
+    {
+      "name": "storage_door_approach",
+      "pos": [
+        5.5,
+        1.6,
+        9
+      ],
+      "yaw": 180,
       "pitch": -3,
       "flashlight": true,
       "ui": "none"

@@ -4,10 +4,10 @@
 needs a story to be decided. Change the order freely.
 
 ## Where the game is
-M10 connects the generic relay and annex test maps. Authored exits load destination
-maps; inventory, flags and campaign resources carry over; previously visited floors
-retain their doors, pickups, notes, triggers and scares. Version-10 saves record the
-active map and other map checkpoints. M9 progression features remain in place.
+M14 is merged. The project includes multi-map campaign progression, multiple
+persistent enemies, rebinding/accessibility options, hiding and footstep feel, spatial
+ambient audio, and an expanded low-poly character/facility asset library. This audit
+also adds a recessed storage-room slider and a dedicated doorway render check.
 
 ## Next big updates
 
@@ -60,9 +60,10 @@ remain procedural, and the first-person player remains invisible by design.
 ## Housekeeping, between updates
 - Play on a real Windows PC and check frame rate, mouse feel and readability.
 - Split `game.cpp`, `save_game.cpp` and `test_main.cpp` by system.
-- Run unit tests from a folder where cooked content is found. From `ctest` in some
-  build layouts the content tests are skipped silently.
-- Finish the file-by-file audit that was started and not completed.
+- Content-dependent CTest cases emit explicit named skip reasons before cooking and
+  execute after the cook step in CI.
+- File-by-file source and content audit through M14 completed on 2026-12-28; see
+  `AUDIT_REPORT.md` for findings, fixed issues and remaining verification limits.
 
 ## Decisions for the owner
 - Should an enemy that watched you hide almost always find you? It does now.

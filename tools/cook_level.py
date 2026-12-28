@@ -335,6 +335,62 @@ def add_box_faces(faces, box, material, keep_face=None, lattice=True):
             emit(corners, nz, ((xa + xb) / 2.0, (ya + yb) / 2.0, z + nz[2] * 0.01))
 
 
+
+def aabb_overlaps(a, b):
+    """Strict overlap test for two [min xyz, max xyz] AABBs."""
+    return all(a[axis] < b[axis + 3] - EPS and a[axis + 3] > b[axis] + EPS
+               for axis in range(3))
+
+
+def door_pocket_face_matches(face, pocket):
+    center = face["center"]
+    normal = face["normal"]
+    front_face = (
+        all(abs(normal[axis] - pocket["front_normal"][axis]) <= 1e-6 for axis in range(3)) and
+        abs(center[pocket["normal_axis"]] - pocket["front_plane"]) <= EPS and
+        pocket["slide_min"] - EPS <= center[pocket["slide_axis"]] <= pocket["slide_max"] + EPS and
+        pocket["y_min"] - EPS <= center[1] <= pocket["y_max"] + EPS
+    )
+    entry_jamb = (
+        all(abs(normal[axis] - pocket["entry_normal"][axis]) <= 1e-6 for axis in range(3)) and
+        abs(center[pocket["slide_axis"]] - pocket["entry_plane"]) <= EPS and
+        pocket["depth_min"] - EPS <= center[pocket["normal_axis"]] <= pocket["depth_max"] + EPS and
+        pocket["y_min"] - EPS <= center[1] <= pocket["y_max"] + EPS
+    )
+    return front_face or entry_jamb
+
+
+def remove_door_pocket_faces(faces, pocket):
+    """Remove only the approach wall and shared doorway jamb surfaces of a slide pocket."""
+    return [face for face in faces if not door_pocket_face_matches(face, pocket)]
+
+
+def add_door_pocket_faces(faces, pocket):
+    """Finish the blind recess with its far wall, floor and ceiling, split on the cook lattice."""
+    y0, y1 = pocket["y_min"], pocket["y_max"]
+    material = pocket["material"]
+    if pocket["slide_axis"] == 0:
+        x = pocket["far_plane"]
+        for (ya, yb), (za, zb) in itertools.product(
+                split_range(y0, y1), split_range(pocket["depth_min"], pocket["depth_max"])):
+            corners = [(x, ya, za), (x, yb, za), (x, yb, zb), (x, ya, zb)]
+            add_quad_face(faces, material, corners, pocket["entry_normal"])
+    else:
+        z = pocket["far_plane"]
+        for (ya, yb), (xa, xb) in itertools.product(
+                split_range(y0, y1), split_range(pocket["depth_min"], pocket["depth_max"])):
+            corners = [(xa, ya, z), (xb, ya, z), (xb, yb, z), (xa, yb, z)]
+            add_quad_face(faces, material, corners, pocket["entry_normal"])
+
+    for (xa, xb), (za, zb) in itertools.product(
+            split_range(pocket["slide_min"], pocket["slide_max"]),
+            split_range(pocket["depth_min"], pocket["depth_max"])):
+        floor_corners = [(xa, y0, za), (xb, y0, za), (xb, y0, zb), (xa, y0, zb)]
+        ceiling_corners = [(xa, y1, za), (xb, y1, za), (xb, y1, zb), (xa, y1, zb)]
+        add_quad_face(faces, pocket["floor_material"], floor_corners, (0.0, 1.0, 0.0))
+        add_quad_face(faces, material, ceiling_corners, (0.0, -1.0, 0.0))
+
+
 def _ray_hits_box(origin, direction, box):
     """Exact segment/AABB test shared by the brute-force and grid paths."""
     ox, oy, oz = origin
@@ -583,6 +639,35 @@ def self_test():
     assert is_num(1) and is_num(0.5)
     assert not is_num(True) and not is_num(float("inf")) and not is_num(1e300)
     assert not is_num(10 ** 10000)
+
+    assert aabb_overlaps((0, 0, 0, 1, 1, 1), (0.5, 0.5, 0.5, 1.5, 1.5, 1.5))
+    assert not aabb_overlaps((0, 0, 0, 1, 1, 1), (1, 0, 0, 2, 1, 1))
+    pocket = {
+        "normal_axis": 2, "slide_axis": 0,
+        "front_normal": (0.0, 0.0, -1.0), "entry_normal": (-1.0, 0.0, 0.0),
+        "front_plane": 10.5, "entry_plane": 6.0, "far_plane": 7.0,
+        "slide_min": 6.0, "slide_max": 7.0, "depth_min": 10.5, "depth_max": 11.0,
+        "y_min": 0.0, "y_max": 2.0, "material": "rust", "floor_material": "stained_concrete",
+    }
+    pocket_fixture = [
+        {"normal": (0.0, 0.0, -1.0), "center": (6.5, 1.0, 10.5)},
+        {"normal": (-1.0, 0.0, 0.0), "center": (6.0, 1.0, 10.75)},
+        {"normal": (0.0, 0.0, 1.0), "center": (6.5, 1.0, 11.0)},
+        {"normal": (-1.0, 0.0, 0.0), "center": (5.5, 1.0, 10.5)},
+    ]
+    kept = remove_door_pocket_faces(pocket_fixture, pocket)
+    assert len(kept) == 2 and pocket_fixture[2] in kept and pocket_fixture[3] in kept
+    add_door_pocket_faces(kept, pocket)
+    assert len(kept) == 10, "door pocket did not add its far side, floor and ceiling panels"
+    for face in kept[2:]:
+        assert face["material"] in ("rust", "stained_concrete")
+        for corner in face["corners"]:
+            for axis in range(3):
+                assert abs(corner[axis] / GRID - round(corner[axis] / GRID)) < 1e-6
+        for edge in range(4):
+            a, b = face["corners"][edge], face["corners"][(edge + 1) % 4]
+            delta = [abs(round(b[axis] / GRID) - round(a[axis] / GRID)) for axis in range(3)]
+            assert delta.count(0) == 2 and max(delta) == 1, "door pocket face has an unsplit grid edge"
     assert safe_identifier("relay")
     assert safe_identifier("storage_key-2")
     assert FOOTSTEP_SURFACE_DEFAULTS["stained_concrete"] == "concrete"
@@ -959,8 +1044,11 @@ def main():
                     corners = [(cx0, cy0, z), (cx1, cy0, z), (cx1, cy1, z), (cx0, cy1, z)]
                 add_quad_face(faces, material, corners, normal)
 
+    architecture_face_count = len(faces)
+
     # ---- props ----
     prop_boxes = []
+    static_prop_boxes = []
     colliders = []
 
     def collide_box(ident, box, kind):
@@ -984,6 +1072,7 @@ def main():
         collide = need_bool(raw.get("collide", True), f"props[{index}].collide")
         box = (lo[0], lo[1], lo[2], hi[0], hi[1], hi[2])
         prop_boxes.append(box)
+        static_prop_boxes.append((pid, box))
         add_box_faces(faces, box, material,
                       keep_face=lambda point, normal: point_in_air(point), lattice=False)
         if collide:
@@ -1091,6 +1180,7 @@ def main():
             fail(f"mesh prop {pid} has empty bounds")
         mesh_box = bounds_min + bounds_max
         prop_boxes.append(mesh_box)
+        static_prop_boxes.append((pid, mesh_box))
         if collide:
             collide_box("mesh_prop_" + pid, mesh_box, "prop")
 
@@ -1119,6 +1209,8 @@ def main():
 
     # ---- doorways and doors ----
     door_meshes = []
+    door_pockets = []
+    door_pocket_cells = {}
     for index, raw in enumerate(level.get("doors", [])):
         if not isinstance(raw, dict):
             fail(f"doors[{index}] must be an object")
@@ -1165,6 +1257,127 @@ def main():
                         open_min[2] - EPS <= pz <= open_max[2] + EPS and
                         open_min[1] < 1.0 and open_max[1] > 0.0):
                     fail(f"open door {did} still blocks its doorway")
+
+        pocket_face = raw.get("pocket_face", "")
+        if not isinstance(pocket_face, str) or pocket_face not in ("", "-x", "+x", "-z", "+z"):
+            fail(f"door {did} pocket_face must be -x, +x, -z or +z")
+        pocket = None
+        if pocket_face:
+            face_sign = -1 if pocket_face[0] == "-" else 1
+            normal_axis = 0 if pocket_face.endswith("x") else 2
+            slide_axis = 2 if normal_axis == 0 else 0
+            slide_delta = open_pos[slide_axis] - closed_pos[slide_axis]
+            if (size[normal_axis] >= size[slide_axis] or
+                    abs(open_pos[normal_axis] - closed_pos[normal_axis]) > EPS or
+                    abs(open_pos[1] - closed_pos[1]) > EPS):
+                fail(f"door {did} pocket must slide parallel to its wall")
+            if abs(abs(slide_delta) - size[slide_axis]) > EPS:
+                fail(f"door {did} pocket slide must move exactly one leaf width")
+            if abs(closed_pos[1]) > EPS:
+                fail(f"door {did} pocket leaf must start at floor level")
+            y_min, y_max = closed_pos[1], closed_pos[1] + size[1]
+            on_grid(y_min, f"door {did} pocket bottom")
+            on_grid(y_max, f"door {did} pocket top")
+
+            slide_min = open_pos[slide_axis] - size[slide_axis] * 0.5
+            slide_max = open_pos[slide_axis] + size[slide_axis] * 0.5
+            slide_cell_min = on_grid(slide_min, f"door {did} pocket minimum")
+            slide_cell_max = on_grid(slide_max, f"door {did} pocket maximum")
+            if slide_cell_max <= slide_cell_min:
+                fail(f"door {did} pocket has empty bounds")
+
+            if slide_axis == 0:
+                opening_slide_min = matched["ix0"] * GRID
+                opening_slide_max = matched["ix1"] * GRID
+            else:
+                opening_slide_min = matched["iz0"] * GRID
+                opening_slide_max = matched["iz1"] * GRID
+            if slide_delta > 0.0:
+                if abs(slide_min - opening_slide_max) > EPS:
+                    fail(f"door {did} positive slide pocket must adjoin the opening")
+                slide_sign = 1
+                entry_plane, far_plane = slide_min, slide_max
+            else:
+                if abs(slide_max - opening_slide_min) > EPS:
+                    fail(f"door {did} negative slide pocket must adjoin the opening")
+                slide_sign = -1
+                entry_plane, far_plane = slide_max, slide_min
+
+            if normal_axis == 0:
+                wall_low, wall_high = matched["ix0"], matched["ix1"]
+                if wall_high - wall_low != 1:
+                    fail(f"door {did} pocket requires a one-cell-thick wall")
+                wall_index = wall_low if face_sign < 0 else wall_high - 1
+                depth_min, depth_max = wall_low * GRID, wall_high * GRID
+            else:
+                wall_low, wall_high = matched["iz0"], matched["iz1"]
+                if wall_high - wall_low != 1:
+                    fail(f"door {did} pocket requires a one-cell-thick wall")
+                wall_index = wall_low if face_sign < 0 else wall_high - 1
+                depth_min, depth_max = wall_low * GRID, wall_high * GRID
+            front_plane = depth_min if face_sign < 0 else depth_max
+
+            front_normal_values = [0.0, 0.0, 0.0]
+            front_normal_values[normal_axis] = float(face_sign)
+            entry_normal_values = [0.0, 0.0, 0.0]
+            entry_normal_values[slide_axis] = float(-slide_sign)
+            front_normal = tuple(front_normal_values)
+            entry_normal = tuple(entry_normal_values)
+
+            pocket_cells = []
+            for slide_cell in range(slide_cell_min, slide_cell_max):
+                if normal_axis == 0:
+                    cell = (wall_index, slide_cell)
+                    front_cell = (wall_index + face_sign, slide_cell)
+                    back_cell = (wall_index - face_sign, slide_cell)
+                else:
+                    cell = (slide_cell, wall_index)
+                    front_cell = (slide_cell, wall_index + face_sign)
+                    back_cell = (slide_cell, wall_index - face_sign)
+                if cell not in wall_cells or cell in opening_cells:
+                    fail(f"door {did} pocket does not occupy a continuous solid wall")
+                if front_cell not in room_cells or back_cell not in room_cells:
+                    fail(f"door {did} pocket must be bounded by rooms on both sides")
+                if cell in door_pocket_cells:
+                    fail(f"door {did} pocket overlaps another door pocket")
+                pocket_cells.append(cell)
+
+            floor_material = matched["floor"]
+            if floor_material is None:
+                if normal_axis == 0:
+                    adjacent = room_cells.get((wall_index - face_sign, slide_cell_min))
+                else:
+                    adjacent = room_cells.get((slide_cell_min, wall_index - face_sign))
+                floor_material = adjacent["floor"] if adjacent is not None else material
+
+            pocket = {
+                "normal_axis": normal_axis,
+                "slide_axis": slide_axis,
+                "front_normal": front_normal,
+                "entry_normal": entry_normal,
+                "front_plane": front_plane,
+                "entry_plane": entry_plane,
+                "far_plane": far_plane,
+                "slide_min": slide_min,
+                "slide_max": slide_max,
+                "depth_min": depth_min,
+                "depth_max": depth_max,
+                "y_min": y_min,
+                "y_max": y_max,
+                "material": matched["reveal"] or material,
+                "floor_material": floor_material,
+            }
+            for cell in pocket_cells:
+                door_pocket_cells[cell] = pocket
+            door_pockets.append(pocket)
+
+        swept_box = tuple(min(closed_pos[axis], open_pos[axis]) + local_min[axis]
+                          for axis in range(3)) + tuple(
+                          max(closed_pos[axis], open_pos[axis]) + local_max[axis]
+                          for axis in range(3))
+        for prop_id, prop_box in static_prop_boxes:
+            if aabb_overlaps(swept_box, prop_box):
+                fail(f"door {did} movement path overlaps static prop {prop_id}")
         door_meshes.append({
             "id": did,
             "min": local_min,
@@ -1175,8 +1388,17 @@ def main():
             "speed": speed,
             "required_item": required_item,
             "required_flag": required_flag,
+            "pocket": pocket,
             "probe": v_add(closed_pos, (0.0, size[1] * 0.5, 0.0)),
         })
+
+    if door_pockets:
+        architecture_faces = faces[:architecture_face_count]
+        authored_faces = faces[architecture_face_count:]
+        for pocket in door_pockets:
+            architecture_faces = remove_door_pocket_faces(architecture_faces, pocket)
+            add_door_pocket_faces(architecture_faces, pocket)
+        faces = architecture_faces + authored_faces
 
     # ---- colliders: merged solid wall runs ----
     solid_wall_cells = set()
@@ -1233,6 +1455,39 @@ def main():
     # Wall shadow boxes: merge each solid column vertically, keep lintels too.
     by_column = {}
     for (ix, iz) in wall_cells:
+        pocket = door_pocket_cells.get((ix, iz))
+        if pocket is not None:
+            if pocket["y_max"] < ceiling_height - EPS:
+                shadow_boxes.append(((ix * GRID, pocket["y_max"], iz * GRID),
+                                    ((ix + 1) * GRID, ceiling_height, (iz + 1) * GRID)))
+            # The blind far wall remains an occluder. Place the thin blocker on
+            # its back side so the pocket-facing surface does not shadow itself.
+            thickness = min(0.02, (pocket["depth_max"] - pocket["depth_min"]) * 0.1)
+            back_min = [ix * GRID, pocket["y_min"], iz * GRID]
+            back_max = [(ix + 1) * GRID, pocket["y_max"], (iz + 1) * GRID]
+            normal_axis = pocket["slide_axis"]
+            back_sign = -1.0 if pocket["entry_normal"][normal_axis] > 0.0 else 1.0
+            if back_sign > 0.0:
+                back_min[normal_axis] = pocket["far_plane"]
+                back_max[normal_axis] = pocket["far_plane"] + thickness
+            else:
+                back_min[normal_axis] = pocket["far_plane"] - thickness
+                back_max[normal_axis] = pocket["far_plane"]
+            shadow_boxes.append((tuple(back_min), tuple(back_max)))
+            # The blind end wall is also a real light blocker. Its visible
+            # pocket face must not self-shadow, so keep this slab just behind it.
+            depth_axis = pocket["normal_axis"]
+            rear_sign = -1.0 if pocket["front_normal"][depth_axis] > 0.0 else 1.0
+            rear_min = [ix * GRID, pocket["y_min"], iz * GRID]
+            rear_max = [(ix + 1) * GRID, pocket["y_max"], (iz + 1) * GRID]
+            if rear_sign > 0.0:
+                rear_min[depth_axis] = pocket["depth_max"]
+                rear_max[depth_axis] = pocket["depth_max"] + thickness
+            else:
+                rear_min[depth_axis] = pocket["depth_min"] - thickness
+                rear_max[depth_axis] = pocket["depth_min"]
+            shadow_boxes.append((tuple(rear_min), tuple(rear_max)))
+            continue
         opening = opening_cells.get((ix, iz))
         if opening is None:
             by_column[(ix, iz)] = [(0, hk)]

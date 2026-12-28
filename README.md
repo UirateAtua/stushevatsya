@@ -3,9 +3,9 @@
 A small first-person horror game in a PSX / early-3D style, for Windows and Linux.
 C++17 and raylib 6.2. The title is temporary.
 
-**Status:** M10 multi-map campaign progression and save/restore, M11 multi-enemy
-AI with adaptive patrol pacing and investigation/search/lost-sight audio cues, and M12
-keyboard rebinding, directional sound captions and brightness calibration are implemented.
+**Status:** M10 multi-map campaign progression, M11 multi-enemy AI and adaptive
+pacing, M12 accessibility options, and M13 hiding camera animations, surface-aware
+footsteps, ambient sound zones and the expanded PSX asset set are implemented.
 The game retains the PSX-style rendering and content pipeline, deterministic fixed-tick
 simulation, environmental scares, hiding and note overlays, and the two connected
 generic test maps (`relay` and `annex`). FOV, head bob, crouch and other existing
@@ -231,15 +231,27 @@ thresholds - and the worst-case frame stays inside the 150-draw-call budget with
 creature on screen.
 
 ## Audio
-`tools/gen_audio.py` writes deterministic 16-bit mono WAVs: an 8 s seamless ambient
-drone loop, a 2 s seamless fluorescent buzz loop placed at up to four cold-blue lamps,
-and one-shots for door slide, door clunk, footsteps, UI clicks, heavy enemy steps, a
-catch sting, the thrown-bottle glass impact, the M5 pipe-crash stinger, a metal locker
-rattle, a treatment-room monitor pop, the M8 cloth scuffle of squeezing into a nook and
-the dry crackle of unfolding a note. All fourteen runtime WAVs are checked as 16-bit
-mono PCM. Master volume and mute apply to everything; point sounds use distance
-attenuation (20 m range), stereo pan and wall/door occlusion (reduced gain and pitch). `--noaudio` and `--headless` never open an audio device; if no device can be opened
-the game warns and continues silently.
+`tools/gen_audio.py` writes deterministic 16-bit mono WAVs: an 8 s ambient drone,
+a fluorescent buzz loop, three authored ambient beds (pipe resonance, water drips and
+ventilation), and one-shots for doors, footsteps, UI, enemy movement/state changes,
+bottles, scares, hiding and note rustle. Surface-specific concrete, tile, metal and wood
+footsteps use separate timbres. All twenty runtime WAVs are checked as 16-bit mono PCM.
+
+Room floor materials select a default footstep surface; a level may override it with
+`footstep_surface`. The cooker emits non-overlapping rectangular `footstep_zones` with
+separate crouch/walk/sprint noise radii. Authored `ambient_zones` stream one of the three
+loop beds inside a 3D box, with smooth distance fade, master-volume control and wall
+transmission. The runtime validates these definitions and includes them in the map
+compatibility signature. Point sounds retain the 20 m distance cutoff, stereo pan and
+wall/door occlusion. `--noaudio` and `--headless` never open an audio device; if no
+device can be opened the game warns and continues silently.
+
+## M13 hiding feel
+Entering and leaving a nook now eases the first-person camera through its authored
+stand/hide positions, including a small duck-under/stand-up dip and smooth yaw/pitch
+interpolation. Movement remains locked until the leave animation completes. The
+first-person game does not render a player body; the expanded character mesh is used
+for static set dressing and future NPC scenes.
 
 ## Headless smoke test
 `--smoke-test` runs fixed-tick input with no window, GL or audio and exits 0 or 1.
@@ -411,17 +423,17 @@ barriers, fences, barricades, benches and street lamps); vegetation (potted plan
 dead tree, conifer, broadleaf tree, fern, shrub and stump); and three faceless mannequin
 poses for static set dressing.
 
-The first three faceless mannequin poses remain static set dressing. Eight additional
-generic human and creature silhouettes cover workwear, a long coat, crouching and prone
-poses plus stalker, crawler, tall and heavy creature proportions. These static meshes are
-available for future scenes; they are not skeletons or NPC logic. The live enemy now has
-a separate procedural low-poly rig assembled at render time, with distance-driven
-alternating steps, body bob, opposing arm swing, head scanning, a faster chase gait and
-a forward-reach fail pose. It is rendered through the world shader, so the flashlight,
-fog and PSX vertex snapping still affect it. Trees and building modules remain generic
-assets for future spaces; the current relay remains indoors. Six new props are placed in
-the relay as a representative usage pass. The pack uses a shared muted palette,
-low-sided primitives, flat-shaded facets and metre-scale proportions.
+The library now contains 66 models, including a more detailed faceless default
+workwear character, maintenance and patient variants, improved stalker/crawler source
+silhouettes, and reusable lockers, carts, drains, pipe junctions, generators, stretchers,
+intercoms, ceiling fixtures, vents and cable coils. Selected pieces are placed in Relay
+and Annex and validated through the normal source-asset cooker. These static source
+meshes are set dressing and future NPC assets, not a skeleton/animation system. The live
+enemy remains a separate procedural low-poly rig assembled at render time; its stalker,
+crawler and heavy silhouettes now have additional anatomical layers while retaining
+distance-driven gait, idle scanning and chase/fail poses. All are rendered through the
+world shader, so flashlight, fog and PSX vertex snapping still apply. The pack keeps a
+shared muted palette, low-sided primitives, flat-shaded facets and metre-scale proportions.
 
 Regenerate manually with `python3 tools/gen_asset_library.py`. Edit the JSON spec,
 not the generated `asset_library.sbmesh.json` file. The generated interchange is

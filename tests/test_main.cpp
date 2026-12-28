@@ -2617,7 +2617,9 @@ void test_accessibility_controls() {
     input.confirm = true;
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && !settings.sound_captions);
-    sb::menu_select_setting(menu, sb::SettingsRow::Reset);
+    menu.category = sb::SettingsCategory::Audio;
+    menu.page = sb::MenuPage::Settings;
+    menu.settings_index = 6;  // Audio category Reset row (Category, volume, effects, interface, captions, mute, Reset).
     result = sb::menu_handle(menu, input, settings);
     CHECK(result.changed && settings.sound_captions);
 

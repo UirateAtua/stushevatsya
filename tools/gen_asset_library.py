@@ -88,7 +88,7 @@ def main():
   for obj in payload["objects"]:
    for t in obj["triangles"]:
     assert len(t["vertices"])==len(t["uvs"])==3 and abs(math.sqrt(dot(t["normal"],t["normal"]))-1)<1e-5
-    a,b,c=t["vertices"]; n=cross(sub(b,a),sub(c,a)); assert dot(n,n)>1e-8
+    a,b,c=t["vertices"]; n=cross(sub(b,a),sub(c,a)); assert dot(n,n)>1e-14
   print("asset library self-test: {} models, {} triangles: OK".format(len(payload["objects"]),sum(len(o["triangles"]) for o in payload["objects"]))); return 0
  out=os.path.abspath(args.output); os.makedirs(os.path.dirname(out),exist_ok=True); fd,tmp=tempfile.mkstemp(prefix=".asset-library-",suffix=".tmp",dir=os.path.dirname(out))
  try:

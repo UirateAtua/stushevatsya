@@ -196,6 +196,14 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     if (!world_init(game.map, game.world, error)) return false;
     if (!check_movement_safety(game.world, config, error)) return false;
     if (!enemy_init(game.map, game.world, config.enemy, game.enemy, error)) return false;
+    game.additional_enemies.clear();
+    for (std::size_t i = 1; i < game.map.enemies.size(); ++i) {
+        EnemyConfig enemy_config = config.enemy;
+        for (const auto& entry : game.map.enemies[i].tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
+        EnemyState additional;
+        if (!enemy_init(game.map, game.map.enemies[i], game.world, enemy_config, additional, error)) return false;
+        game.additional_enemies.push_back(std::move(additional));
+    }
 
     game.player.pos = Vec3{game.map.spawn_pos[0], game.map.spawn_pos[1], game.map.spawn_pos[2]};
     game.player.prev_pos = game.player.pos;
@@ -1060,8 +1068,14 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         break;
     }
 
-    world_tick_doors_with_enemy(game.world, player.pos, config.player.half_extent, game.enemy.pos,
-                                config.enemy.half_extent, game.enemy.active, dt);
+    Vec3 enemy_positions[8]{};
+    std::size_t enemy_count = 0;
+    if (game.enemy.active) enemy_positions[enemy_count++] = game.enemy.pos;
+    for (const EnemyState& enemy : game.additional_enemies) {
+        if (enemy.active && enemy_count < 8u) enemy_positions[enemy_count++] = enemy.pos;
+    }
+    world_tick_doors_with_enemies(game.world, player.pos, config.player.half_extent,
+                                  enemy_positions, enemy_count, config.enemy.half_extent, dt);
 
     update_projectiles(game, config);
 
@@ -1102,40 +1116,78 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
-    EnemyConfig enemy_config = config.enemy;
-    for (const auto& entry : game.map.enemy.tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
+    const auto for_each_enemy = [&](auto&& action) {
+        if (game.enemy.active) action(game.enemy, game.map.enemies.empty() ? game.map.enemy : game.map.enemies.front());
+        for (std::size_t i = 0; i < game.additional_enemies.size(); ++i) {
+            action(game.additional_enemies[i], game.map.enemies[i + 1u]);
+        }
+    };
+    const auto tuned_config = [&](const MapEnemy& definition) {
+        EnemyConfig enemy_config = config.enemy;
+        for (const auto& entry : definition.tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
+        return enemy_config;
+    };
     while (game.noise_cursor < game.noise_log.written) {
         const NoiseEvent* noise = noise_log_at(game.noise_log, game.noise_cursor++);
-        if (noise != nullptr) enemy_hear_noise(game.enemy, game.world, *noise, enemy_config);
+        if (noise != nullptr) {
+            for_each_enemy([&](EnemyState& enemy, const MapEnemy& definition) {
+                enemy_hear_noise(enemy, game.world, *noise, tuned_config(definition));
+            });
+        }
     }
-    EnemyTickResult enemy_result;
     PlayerVisibility visibility;
     visibility.crouched = player.crouched;
     visibility.light_on = player.flashlight;
     visibility.hidden_spot = game.hiding_spot;
     visibility.hidden = game.hiding_spot >= 0;
-    enemy_tick(game.enemy, game.world, player.pos, game.rng, enemy_config, enemy_result, visibility);
-    if (enemy_result.emit_step) {
-        SoundEvent step;
-        step.cue = SoundCue::EnemyStep;
-        step.spatial = true;
-        step.pos[0] = game.enemy.pos.x;
-        step.pos[1] = game.enemy.pos.y + 0.1f;
-        step.pos[2] = game.enemy.pos.z;
-        step.volume = enemy_result.step_volume;
-        sound_push(game.sounds, step);
-    }
-    if (enemy_result.caught_player) {
+    bool caught_player = false;
+    for_each_enemy([&](EnemyState& enemy, const MapEnemy& definition) {
+        const EnemyMode previous_mode = enemy.mode;
+        EnemyTickResult result;
+        enemy_tick(enemy, game.world, player.pos, game.rng, tuned_config(definition), result, visibility);
+        SoundCue transition = SoundCue::Count;
+        if (previous_mode == EnemyMode::Patrol && enemy.mode == EnemyMode::Investigate) {
+            transition = SoundCue::EnemySuspicious;
+        } else if (previous_mode == EnemyMode::Chase && enemy.mode != EnemyMode::Chase) {
+            transition = SoundCue::EnemyLost;
+        } else if (previous_mode == EnemyMode::Investigate && enemy.mode == EnemyMode::Search) {
+            transition = SoundCue::EnemySearching;
+        }
+        if (transition != SoundCue::Count) {
+            SoundEvent event;
+            event.cue = transition;
+            event.spatial = true;
+            event.pos[0] = enemy.pos.x;
+            event.pos[1] = enemy.pos.y + 1.0f;
+            event.pos[2] = enemy.pos.z;
+            event.volume = 0.9f;
+            sound_push(game.sounds, event);
+        }
+        if (result.emit_step) {
+            SoundEvent step;
+            step.cue = SoundCue::EnemyStep;
+            step.spatial = true;
+            step.pos[0] = enemy.pos.x;
+            step.pos[1] = enemy.pos.y + 0.1f;
+            step.pos[2] = enemy.pos.z;
+            step.volume = result.step_volume;
+            sound_push(game.sounds, step);
+        }
+        if (result.caught_player && !caught_player) {
+            caught_player = true;
+            SoundEvent caught;
+            caught.cue = SoundCue::Caught;
+            caught.spatial = true;
+            caught.pos[0] = enemy.pos.x;
+            caught.pos[1] = enemy.pos.y + 1.0f;
+            caught.pos[2] = enemy.pos.z;
+            caught.volume = 1.0f;
+            sound_push(game.sounds, caught);
+        }
+    });
+    if (caught_player) {
         game.failed = true;
         ++game.fail_count;
-        SoundEvent caught;
-        caught.cue = SoundCue::Caught;
-        caught.spatial = true;
-        caught.pos[0] = game.enemy.pos.x;
-        caught.pos[1] = game.enemy.pos.y + 1.0f;
-        caught.pos[2] = game.enemy.pos.z;
-        caught.volume = 1.0f;
-        sound_push(game.sounds, caught);
     }
     if (game.requested_level.empty() && !game.failed && !game.noclip &&
         game.hiding_spot < 0 && game.reading_note < 0) {

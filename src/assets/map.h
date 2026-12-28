@@ -93,6 +93,7 @@ struct MapEnemyPoint {
 };
 
 struct MapEnemy {
+    std::string id = "enemy";
     std::string archetype = "stalker";  // stalker, crawler or heavy; visual rig and traversal pace
     float spawn_pos[3] = {0.0f, 0.0f, 0.0f};
     float spawn_yaw_degrees = 0.0f;
@@ -161,7 +162,8 @@ struct RuntimeMap {
     std::vector<MapExit> exits;
     std::vector<MapScare> scares;
     bool has_enemy = false;
-    MapEnemy enemy;
+    MapEnemy enemy;  // compatibility alias for the first enemy
+    std::vector<MapEnemy> enemies;
     std::map<std::string, std::string> strings;  // UI text lives in map data
 };
 

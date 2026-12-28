@@ -171,6 +171,49 @@ def make_enemy_step():
     return normalize(samples, 0.72)
 
 
+def make_enemy_suspicious():
+    duration = 0.42
+    count = int(RATE * duration)
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        env = math.exp(-t * 8.0)
+        samples.append(env * (0.32 * math.sin(TAU * 640.0 * t) +
+                              0.18 * math.sin(TAU * 960.0 * t) +
+                              0.08 * math.sin(TAU * 1280.0 * t)))
+    fade_edges(samples, int(0.002 * RATE), int(0.04 * RATE))
+    return normalize(samples, 0.52)
+
+
+def make_enemy_searching():
+    duration = 0.62
+    count = int(RATE * duration)
+    rng = random.Random(7731)
+    samples = []
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        low += 0.08 * (rng.uniform(-1.0, 1.0) - low)
+        envelope = math.sin(math.pi * min(1.0, t / duration)) ** 2
+        samples.append(envelope * (0.24 * math.sin(TAU * 310.0 * t) +
+                                   0.18 * math.sin(TAU * 465.0 * t) + 0.12 * low))
+    fade_edges(samples, int(0.004 * RATE), int(0.06 * RATE))
+    return normalize(samples, 0.48)
+
+
+def make_enemy_lost():
+    duration = 0.50
+    count = int(RATE * duration)
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        env = math.exp(-t * 5.5)
+        frequency = 520.0 - 280.0 * (t / duration)
+        samples.append(env * 0.34 * math.sin(TAU * frequency * t))
+    fade_edges(samples, int(0.002 * RATE), int(0.05 * RATE))
+    return normalize(samples, 0.48)
+
+
 def make_caught():
     """Short dissonant impact sting for the fail transition."""
     duration = 0.72

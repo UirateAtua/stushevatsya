@@ -79,6 +79,9 @@ void world_set_door_target(World& world, int door_index, bool open);
 
 // Advances doors one tick. A closing door that would overlap the player (or
 // the optional enemy body) stops and flips back to opening.
+void world_tick_doors_with_enemies(World& world, Vec3 player_pos, float player_half_extent,
+                                  const Vec3* enemy_positions, std::size_t enemy_count,
+                                  float enemy_half_extent, float dt);
 void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
                                  float enemy_half_extent, bool has_enemy, float dt);
 

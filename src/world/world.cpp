@@ -290,8 +290,9 @@ float world_sound_transmission(const World& world, Vec3 from, Vec3 to) {
 }
 
 
-void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
-                                 float enemy_half_extent, bool has_enemy, float dt) {
+void world_tick_doors_with_enemies(World& world, Vec3 player_pos, float player_half_extent,
+                                  const Vec3* enemy_positions, std::size_t enemy_count,
+                                  float enemy_half_extent, float dt) {
     for (DoorState& door : world.doors) {
         door.prev_progress = door.progress;
         const float dx = door.open_pos[0] - door.closed_pos[0];
@@ -308,7 +309,13 @@ void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_hal
             const float candidate = std::max(0.0f, door.progress - step);
             const Aabb box = world_door_box(door, candidate);
             const bool hits_player = overlaps_xz_box(player_pos, player_half_extent, box, 0.0f);
-            const bool hits_enemy = has_enemy && overlaps_xz_box(enemy_pos, enemy_half_extent, box, 0.0f);
+            bool hits_enemy = false;
+            for (std::size_t i = 0; enemy_positions != nullptr && i < enemy_count; ++i) {
+                if (overlaps_xz_box(enemy_positions[i], enemy_half_extent, box, 0.0f)) {
+                    hits_enemy = true;
+                    break;
+                }
+            }
             if (hits_player || hits_enemy) {
                 // Stop closing and reopen instead of crushing a body.
                 door.open_target = true;
@@ -317,6 +324,13 @@ void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_hal
             }
         }
     }
+}
+
+void world_tick_doors_with_enemy(World& world, Vec3 player_pos, float player_half_extent, Vec3 enemy_pos,
+                                 float enemy_half_extent, bool has_enemy, float dt) {
+    world_tick_doors_with_enemies(world, player_pos, player_half_extent,
+                                  has_enemy ? &enemy_pos : nullptr, has_enemy ? 1u : 0u,
+                                  enemy_half_extent, dt);
 }
 
 }  // namespace sb

@@ -139,6 +139,7 @@ struct GameState {
     World world;
     PlayerState player;
     EnemyState enemy;
+    std::vector<EnemyState> additional_enemies;
     Rng rng;
     uint64_t seed = 1;
     int tick_count = 0;

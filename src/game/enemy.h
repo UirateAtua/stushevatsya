@@ -98,6 +98,7 @@ struct EnemyConfig {
     // Speed multipliers for the body variants.
     float crawler_speed_scale = 1.08f;
     float heavy_speed_scale = 0.72f;
+    float patrol_near_quiet_seconds = 45.0f;
 };
 
 // What the enemy can perceive about the player besides position.
@@ -109,6 +110,7 @@ struct PlayerVisibility {
 };
 
 struct EnemyState {
+    std::string id = "enemy";
     bool active = false;
     EnemyMode mode = EnemyMode::Patrol;
     EnemyArchetype archetype = EnemyArchetype::Stalker;
@@ -130,6 +132,8 @@ struct EnemyState {
     float noise_memory_timer = 0.0f;
     float noise_confidence = 0.0f;
     NoiseKind last_noise_kind = NoiseKind::Footstep;
+    Vec3 last_noise_pos{};
+    bool has_last_noise = false;
     float step_distance = 0.0f;
     // Presentation-only gait phase, advanced from travelled distance for deterministic animation.
     float gait_phase = 0.0f;
@@ -141,6 +145,9 @@ struct EnemyState {
     uint32_t hides_considered = 0;  // one bit per nook, cleared for each search
     float awareness = 0.0f;  // 0..1; a chase starts at 1
     float alert_timer = 0.0f;
+    float quiet_timer = 0.0f;
+    float sight_range = 7.5f;
+    float sight_half_angle_degrees = 48.0f;
     bool was_seen = false;  // seen on the previous tick
     Vec3 last_seen_velocity{};
 };
@@ -155,18 +162,29 @@ struct EnemyTickResult {
 
 struct EnemyRenderState {
     bool active = false;
+    std::string id;
     Vec3 pos{};
     float yaw_degrees = 0.0f;
     EnemyArchetype archetype = EnemyArchetype::Stalker;
     float gait_phase = 0.0f;
     bool moving = false;
     EnemyMode mode = EnemyMode::Patrol;
+    float awareness = 0.0f;
+    bool target_active = false;
+    Vec3 target{};
+    bool has_last_noise = false;
+    Vec3 last_noise_pos{};
+    NoiseKind last_noise_kind = NoiseKind::Footstep;
+    float sight_range = 7.5f;
+    float sight_half_angle_degrees = 48.0f;
 };
 
 // Validates spawn/patrol placement and reachability, then resets runtime state.
 // A map without enemy data yields an inactive enemy and returns true.
 bool enemy_init(const RuntimeMap& map, const World& world, const EnemyConfig& config, EnemyState& out,
                 std::string& error);
+bool enemy_init(const RuntimeMap& map, const MapEnemy& data, const World& world, const EnemyConfig& config,
+                EnemyState& out, std::string& error);
 void enemy_reset_from_map(const MapEnemy& data, const EnemyConfig& config, EnemyState& out);
 void enemy_hear_noise(EnemyState& enemy, const World& world, const NoiseEvent& noise, const EnemyConfig& config);
 void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, const EnemyConfig& config,

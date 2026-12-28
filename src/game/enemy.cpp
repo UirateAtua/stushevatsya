@@ -128,21 +128,44 @@ void enter_chase(EnemyState& enemy, Vec3 player_pos) {
     clear_path(enemy);
 }
 
-// Resume the route at the waypoint closest to the last contact.
-void patrol_near_last_known(EnemyState& enemy) {
+void patrol_away_from_last_known(EnemyState& enemy, const World& world) {
     if (enemy.patrol.empty()) return;
     const int count = static_cast<int>(enemy.patrol.size());
-    int best = 0;
-    float best_distance = std::numeric_limits<float>::infinity();
+    int best = -1;
+    float best_distance = -1.0f;
+    std::vector<Vec3> path;
     for (int i = 0; i < count; ++i) {
         const MapEnemyPoint& point = enemy.patrol[static_cast<std::size_t>(i)];
-        const float d = distance_xz(Vec3{point.pos[0], 0.0f, point.pos[1]}, enemy.last_known);
-        if (d < best_distance) {
-            best_distance = d;
-            best = i;
-        }
+        const Vec3 candidate{point.pos[0], 0.0f, point.pos[1]};
+        if (!world_find_path(world, enemy.pos, candidate, path)) continue;
+        const float distance = distance_xz(candidate, enemy.last_known);
+        if (distance > best_distance) { best_distance = distance; best = i; }
     }
-    enemy.patrol_index = (best + count - 1) % count;
+    if (best >= 0) enemy.patrol_index = (best + count - 1) % count;
+    enemy.target_active = false;
+    clear_path(enemy);
+    enemy.quiet_timer = 0.0f;
+}
+
+void patrol_near_player(EnemyState& enemy, const World& world, Vec3 player_pos) {
+    if (enemy.patrol.empty()) return;
+    const int count = static_cast<int>(enemy.patrol.size());
+    int best = -1;
+    float best_distance = std::numeric_limits<float>::infinity();
+    std::vector<Vec3> path;
+    for (int i = 0; i < count; ++i) {
+        const MapEnemyPoint& point = enemy.patrol[static_cast<std::size_t>(i)];
+        const Vec3 candidate{point.pos[0], 0.0f, point.pos[1]};
+        if (!world_find_path(world, enemy.pos, candidate, path)) continue;
+        const float distance = distance_xz(candidate, player_pos);
+        if (distance < best_distance) { best_distance = distance; best = i; }
+    }
+    if (best >= 0) {
+        enemy.patrol_index = (best + count - 1) % count;
+        enemy.target_active = false;
+        clear_path(enemy);
+    }
+    enemy.quiet_timer = 0.0f;
 }
 
 // Extrapolate the player's escape, falling back to where they were last seen.
@@ -304,23 +327,33 @@ void noise_log_clear(NoiseLog& log) {
 
 bool enemy_init(const RuntimeMap& map, const World& world, const EnemyConfig& config, EnemyState& out,
                 std::string& error) {
+    if (!map.has_enemy) {
+        out = EnemyState{};
+        error.clear();
+        return true;
+    }
+    const MapEnemy& data = map.enemies.empty() ? map.enemy : map.enemies.front();
+    return enemy_init(map, data, world, config, out, error);
+}
+
+bool enemy_init(const RuntimeMap& map, const MapEnemy& data, const World& world, const EnemyConfig& config,
+                EnemyState& out, std::string& error) {
     error.clear();
     out = EnemyState{};
-    if (!map.has_enemy) return true;
     if (!(config.half_extent > 0.0f) || !(config.patrol_speed > 0.0f) ||
         !(config.investigate_speed > 0.0f) || !(config.search_speed > 0.0f) ||
         !(config.chase_speed > 0.0f) || !(config.catch_distance > 0.0f) ||
         !(config.sight_range > 0.0f) || !(config.sight_memory_duration > 0.0f) ||
         !(config.noise_memory_duration > 0.0f) || !(config.noise_min_confidence >= 0.0f) ||
         !(config.noise_replace_ratio >= 0.0f && config.noise_replace_ratio <= 1.0f) ||
-        !(config.search_revisit_distance > 0.0f) || !std::isfinite(config.sight_range) ||
+        !(config.search_revisit_distance > 0.0f) || !(config.patrol_near_quiet_seconds > 0.0f) ||
+        !std::isfinite(config.sight_range) || !std::isfinite(config.patrol_near_quiet_seconds) ||
         !std::isfinite(config.sight_memory_duration) || !std::isfinite(config.noise_memory_duration) ||
         !std::isfinite(config.noise_min_confidence) || !std::isfinite(config.noise_replace_ratio) ||
         !std::isfinite(config.search_revisit_distance)) {
         error = "enemy config has invalid dimensions or speeds";
         return false;
     }
-    const MapEnemy& data = map.enemy;
     if (data.patrol.empty()) {
         error = "map enemy has no patrol points";
         return false;
@@ -351,6 +384,7 @@ bool enemy_init(const RuntimeMap& map, const World& world, const EnemyConfig& co
 void enemy_reset_from_map(const MapEnemy& data, const EnemyConfig& config, EnemyState& out) {
     out = EnemyState{};
     if (data.patrol.empty()) return;
+    out.id = data.id;
     out.active = true;
     out.mode = EnemyMode::Patrol;
     if (data.archetype == "crawler") out.archetype = EnemyArchetype::Crawler;
@@ -368,7 +402,8 @@ void enemy_reset_from_map(const MapEnemy& data, const EnemyConfig& config, Enemy
     out.target_active = false;
     out.last_known = out.pos;
     out.step_distance = 0.0f;
-    (void)config;
+    out.sight_range = config.sight_range;
+    out.sight_half_angle_degrees = config.sight_half_angle_degrees;
 }
 
 void enemy_hear_noise(EnemyState& enemy, const World& world, const NoiseEvent& noise, const EnemyConfig& config) {
@@ -400,6 +435,8 @@ void enemy_hear_noise(EnemyState& enemy, const World& world, const NoiseEvent& n
     enemy.noise_confidence = confidence;
     enemy.noise_memory_timer = config.noise_memory_duration;
     enemy.last_noise_kind = noise.kind;
+    enemy.last_noise_pos = Vec3{noise.pos.x, 0.0f, noise.pos.z};
+    enemy.has_last_noise = true;
     if (enemy.mode == EnemyMode::Chase) {
         enemy.last_known = Vec3{noise.pos.x, 0.0f, noise.pos.z};
         enemy.target = enemy.last_known;
@@ -436,6 +473,14 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
     enemy.alert_timer = std::max(0.0f, enemy.alert_timer - dt);
     const bool sees = can_see_player(world, enemy, player_pos, config, visibility);
     result.sees_player = sees;
+    if (enemy.mode == EnemyMode::Patrol && !sees && enemy.noise_memory_timer <= 0.0f) {
+        enemy.quiet_timer += dt;
+        if (enemy.quiet_timer >= config.patrol_near_quiet_seconds) {
+            patrol_near_player(enemy, world, player_pos);
+        }
+    } else {
+        enemy.quiet_timer = 0.0f;
+    }
     if (sees) {
         const Vec3 seen{player_pos.x, 0.0f, player_pos.z};
         if (enemy.was_seen) {
@@ -499,7 +544,7 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
         enemy.search_timer -= dt;
         if (enemy.search_timer <= 0.0f) {
             enter_patrol(enemy);
-            if (enemy.alert_timer > 0.0f) patrol_near_last_known(enemy);
+            patrol_away_from_last_known(enemy, world);
         }
     }
 
@@ -673,6 +718,7 @@ bool enemy_set_tuning(EnemyConfig& config, const std::string& name, float value)
         {"prediction_seconds", &EnemyConfig::prediction_seconds},
         {"hide_find_distance", &EnemyConfig::hide_find_distance},
         {"hide_check_chance", &EnemyConfig::hide_check_chance},
+        {"patrol_near_quiet_seconds", &EnemyConfig::patrol_near_quiet_seconds},
         {"crawler_speed_scale", &EnemyConfig::crawler_speed_scale},
         {"heavy_speed_scale", &EnemyConfig::heavy_speed_scale},
     };
@@ -688,8 +734,17 @@ bool enemy_set_tuning(EnemyConfig& config, const std::string& name, float value)
 EnemyRenderState enemy_render_state(const EnemyState& enemy, float alpha) {
     EnemyRenderState state;
     state.active = enemy.active;
+    state.id = enemy.id;
     state.mode = enemy.mode;
     state.archetype = enemy.archetype;
+    state.awareness = enemy.awareness;
+    state.target_active = enemy.target_active;
+    state.target = enemy.target;
+    state.has_last_noise = enemy.has_last_noise;
+    state.last_noise_pos = enemy.last_noise_pos;
+    state.last_noise_kind = enemy.last_noise_kind;
+    state.sight_range = enemy.sight_range;
+    state.sight_half_angle_degrees = enemy.sight_half_angle_degrees;
     const float a = std::min(1.0f, std::max(0.0f, alpha));
     state.pos = Vec3{enemy.prev_pos.x + (enemy.pos.x - enemy.prev_pos.x) * a,
                      enemy.prev_pos.y + (enemy.pos.y - enemy.prev_pos.y) * a,

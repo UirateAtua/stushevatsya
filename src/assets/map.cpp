@@ -481,12 +481,13 @@ bool parse_light(const JsonValue& value, std::size_t index, MapLight& out, std::
     return true;
 }
 
-bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error) {
+bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error, bool require_id = false) {
     if (!value.is_object()) {
-        error = "map.enemy must be an object";
+        error = "enemy entry must be an object";
         return false;
     }
-    if (!get_string(value, "archetype", false, "stalker", out.archetype, "enemy", error)) return false;
+    if (!get_string(value, "id", require_id, "enemy", out.id, "enemy", error) ||
+        !get_string(value, "archetype", false, "stalker", out.archetype, "enemy", error)) return false;
     if (out.archetype != "stalker" && out.archetype != "crawler" && out.archetype != "heavy") {
         error = "enemy.archetype must be stalker, crawler or heavy";
         return false;
@@ -920,10 +921,35 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     out.fog_end = static_cast<float>(fog_end);
 
     const JsonValue* enemy = root.member("enemy");
+    const JsonValue* enemies = root.member("enemies");
+    if (enemy != nullptr && enemies != nullptr) {
+        error = "map cannot define both enemy and enemies";
+        return false;
+    }
+    out.enemies.clear();
     if (enemy != nullptr) {
         if (!parse_enemy(*enemy, out.enemy, error)) return false;
-        out.has_enemy = true;
+        out.enemies.push_back(out.enemy);
+    } else if (enemies != nullptr) {
+        if (!enemies->is_array() || enemies->items.empty() || enemies->items.size() > 8u) {
+            error = "map.enemies must contain between 1 and 8 entries";
+            return false;
+        }
+        std::vector<std::string> ids;
+        for (const JsonValue& value : enemies->items) {
+            MapEnemy parsed;
+            if (!parse_enemy(value, parsed, error, true)) return false;
+            if (!safe_level_identifier(parsed.id) ||
+                std::find(ids.begin(), ids.end(), parsed.id) != ids.end()) {
+                error = "map.enemies contains an unsafe or duplicate id: " + parsed.id;
+                return false;
+            }
+            ids.push_back(parsed.id);
+            out.enemies.push_back(std::move(parsed));
+        }
     }
+    out.has_enemy = !out.enemies.empty();
+    if (out.has_enemy) out.enemy = out.enemies.front();
     if (!parse_array(root, "chunks", out.chunks, "map", parse_chunk, error)) return false;
     if (!parse_array(root, "colliders", out.colliders, "map", parse_collider, error)) return false;
     if (!parse_array(root, "doors", out.doors, "map", parse_door, error)) return false;

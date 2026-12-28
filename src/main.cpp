@@ -442,7 +442,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         return true;
     };
 
-    int exit_code = 0;    int exit_code = 0;
+    int exit_code = 0;
     bool screenshot_taken = false;
     bool first_frame = true;
     bool quit_requested = false;

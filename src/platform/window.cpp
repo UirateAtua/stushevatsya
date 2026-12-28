@@ -48,7 +48,7 @@ void window_set_title(const char* title) {
     if (IsWindowReady() && title != nullptr) SetWindowTitle(title);
 }
 
-void window_close() {void window_close() {
+void window_close() {
     CloseWindow();
 }
 

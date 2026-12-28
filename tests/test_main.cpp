@@ -3270,6 +3270,10 @@ void test_hiding_spots_and_notes() {
     for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle_transition, config);
     sb::FrameCamera leaving_camera = sb::game_camera(game, config, 1.0f);
     CHECK(leaving_camera.pos.z > 1.5f && leaving_camera.pos.z < 2.0f);
+    for (int tick = 0; tick < 24; ++tick) sb::game_tick(game, idle_transition, config);
+    CHECK(game.player.hide_blend == 0.0f && !game.hide_transition_valid);
+    sb::FrameCamera standing_camera = sb::game_camera(game, config, 1.0f);
+    CHECK(near(standing_camera.pos.z, 1.5f, 1e-4f));
 
     // A hidden player is invisible to the ordinary sight check.
     sb::EnemyState seer;

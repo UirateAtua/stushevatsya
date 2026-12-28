@@ -2497,6 +2497,54 @@
       ],
       "yaw_degrees": 270,
       "collide": false
+    },
+    {
+      "id": "intake_medical_bed",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_medical_bed",
+      "origin": [
+        6.8,
+        0,
+        2.1
+      ],
+      "yaw_degrees": 0,
+      "collide": false
+    },
+    {
+      "id": "intake_crash_cart",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_crash_cart",
+      "origin": [
+        9.1,
+        0,
+        5.15
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "intake_oxygen_console",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_wall_oxygen_console",
+      "origin": [
+        4.25,
+        0.45,
+        4.7
+      ],
+      "yaw_degrees": 270,
+      "collide": false
+    },
+    {
+      "id": "treatment_overhead_pipe_tray",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_overhead_pipe_tray",
+      "origin": [
+        14.7,
+        2,
+        1.25
+      ],
+      "yaw_degrees": 0,
+      "collide": false
     }
   ],
   "hiding_spots": [

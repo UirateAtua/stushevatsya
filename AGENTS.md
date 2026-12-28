@@ -3,7 +3,7 @@
 Read `docs/SPEC.md` in full before changing code. It is the design contract; it wins
 if this summary and the spec disagree.
 
-## Current implementation (M13)
+## Current implementation (M14)
 Fixed-tick first-person movement, doors, pickups/inventory, flashlight batteries,
 deterministic thrown bottles, three enemy archetypes, awareness/perception, hiding
 nooks, readable notes, one-shot triggers, progress flags, objectives, flag-sealed doors,
@@ -11,8 +11,9 @@ authored multi-map exits, multiple enemies and adaptive patrol pacing are implem
 Campaign state carries inventory and flags, retains each visited map's progress, and
 saves the active map plus checkpoints. Directional sound captions, validated keyboard
 rebinding and brightness calibration are available. Hiding camera transitions, room-based
-footstep surface/noise zones and spatial ambient loops are implemented. The source asset
-library contains 66 generic PSX-style models. Game saves are version 10; settings are
+footstep surface/noise zones and spatial ambient loops are implemented. The source asset library contains 70 generic PSX-style models with faceted character
+meshes and medical/facility props. The offline asset generator supports ellipsoids,
+tapered tubes and bounded polygon meshes; generated textures are the material catalog. Game saves are version 10; settings are
 version 4 and migrate versions 1–3. The relay and annex are replaceable test fixtures,
 not established story canon.
 

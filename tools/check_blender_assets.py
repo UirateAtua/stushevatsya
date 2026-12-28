@@ -8,6 +8,11 @@ import os
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gen_textures import TEXTURES  # noqa: E402
+
+AVAILABLE_MATERIALS = set(TEXTURES)
+
 
 def fail(message):
     raise ValueError(message)
@@ -47,6 +52,8 @@ def load_source(path):
             where = f"{path}: {name}.triangles[{ti}]"
             if not isinstance(tri, dict) or not isinstance(tri.get("material"), str) or not tri["material"]:
                 fail(f"{where}: material must be a non-empty string")
+            if tri["material"] not in AVAILABLE_MATERIALS:
+                fail(f"{where}: material {tri['material']!r} has no generated texture")
             vertices = [finite_vector(v, 3, where + ".vertices") for v in tri.get("vertices", [])]
             uvs = [finite_vector(v, 2, where + ".uvs") for v in tri.get("uvs", [])]
             if len(vertices) != 3 or len(uvs) != 3:
@@ -159,6 +166,7 @@ def self_test():
             lambda d: d["objects"][0]["triangles"][0].update(normal=[0,0,0]),
             lambda d: d["objects"][0]["triangles"][0].update(uvs=[[0,0],[1,0]]),
             lambda d: d["objects"][0]["triangles"][0].update(material=""),
+            lambda d: d["objects"][0]["triangles"][0].update(material="missing_texture"),
         )
         for mutate in mutations:
             bad = json.loads(json.dumps(payload))

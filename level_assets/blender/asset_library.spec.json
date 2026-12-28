@@ -6091,6 +6091,228 @@
           "radius": 0.018,
           "material": "rust",
           "sides": 5
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.95,
+            -0.06
+          ],
+          "radii": [
+            0.21,
+            0.38,
+            0.16
+          ],
+          "material": "grime",
+          "subdivisions": 2
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.55,
+            -0.16
+          ],
+          "radii": [
+            0.14,
+            0.19,
+            0.13
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.19,
+            1.25,
+            -0.06
+          ],
+          "radii": [
+            0.1,
+            0.14,
+            0.12
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.19,
+            1.25,
+            -0.06
+          ],
+          "radii": [
+            0.1,
+            0.14,
+            0.12
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.36,
+            0.69,
+            -0.12
+          ],
+          "radii": [
+            0.07,
+            0.08,
+            0.08
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.36,
+            0.67,
+            -0.12
+          ],
+          "radii": [
+            0.07,
+            0.08,
+            0.08
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.15,
+            0.42,
+            0.04
+          ],
+          "radii": [
+            0.085,
+            0.11,
+            0.08
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.15,
+            0.42,
+            0.04
+          ],
+          "radii": [
+            0.085,
+            0.11,
+            0.08
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.18,
+            1.12,
+            -0.05
+          ],
+          "end": [
+            -0.32,
+            0.68,
+            -0.15
+          ],
+          "radius_start": 0.09,
+          "radius_end": 0.055,
+          "material": "grime",
+          "sides": 7
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.18,
+            1.12,
+            -0.05
+          ],
+          "end": [
+            0.33,
+            0.66,
+            -0.15
+          ],
+          "radius_start": 0.09,
+          "radius_end": 0.055,
+          "material": "grime",
+          "sides": 7
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.33,
+            0.66,
+            -0.15
+          ],
+          "end": [
+            -0.43,
+            0.17,
+            -0.25
+          ],
+          "radius_start": 0.055,
+          "radius_end": 0.035,
+          "material": "rubber",
+          "sides": 6
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.33,
+            0.66,
+            -0.15
+          ],
+          "end": [
+            0.44,
+            0.17,
+            -0.25
+          ],
+          "radius_start": 0.055,
+          "radius_end": 0.035,
+          "material": "rubber",
+          "sides": 6
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.39,
+            0.18,
+            -0.25
+          ],
+          "end": [
+            -0.48,
+            0.04,
+            -0.43
+          ],
+          "radius_start": 0.034,
+          "radius_end": 0.008,
+          "material": "scuffed_leather",
+          "sides": 5
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.39,
+            0.18,
+            -0.25
+          ],
+          "end": [
+            0.48,
+            0.04,
+            -0.43
+          ],
+          "radius_start": 0.034,
+          "radius_end": 0.008,
+          "material": "scuffed_leather",
+          "sides": 5
         }
       ]
     },
@@ -6426,6 +6648,269 @@
           "radius": 0.045,
           "material": "rubber",
           "sides": 5
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.45,
+            0.04
+          ],
+          "radii": [
+            0.36,
+            0.2,
+            0.3
+          ],
+          "material": "grime",
+          "subdivisions": 2
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.64,
+            -0.37
+          ],
+          "radii": [
+            0.17,
+            0.15,
+            0.17
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.28,
+            0.38,
+            0.04
+          ],
+          "radii": [
+            0.12,
+            0.11,
+            0.15
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.28,
+            0.38,
+            0.04
+          ],
+          "radii": [
+            0.12,
+            0.11,
+            0.15
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.38,
+            0.15,
+            -0.35
+          ],
+          "radii": [
+            0.08,
+            0.07,
+            0.08
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.36,
+            0.2,
+            0.28
+          ],
+          "radii": [
+            0.09,
+            0.08,
+            0.1
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.17,
+            0.46,
+            -0.22
+          ],
+          "end": [
+            -0.31,
+            0.22,
+            -0.32
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.045,
+          "material": "grime",
+          "sides": 7
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.31,
+            0.22,
+            -0.32
+          ],
+          "end": [
+            -0.39,
+            0.09,
+            -0.42
+          ],
+          "radius_start": 0.045,
+          "radius_end": 0.025,
+          "material": "rubber",
+          "sides": 6
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.38,
+            0.15,
+            -0.35
+          ],
+          "radii": [
+            0.08,
+            0.07,
+            0.08
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.36,
+            0.2,
+            0.28
+          ],
+          "radii": [
+            0.09,
+            0.08,
+            0.1
+          ],
+          "material": "grime",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.17,
+            0.46,
+            -0.22
+          ],
+          "end": [
+            0.31,
+            0.22,
+            -0.32
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.045,
+          "material": "grime",
+          "sides": 7
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.31,
+            0.22,
+            -0.32
+          ],
+          "end": [
+            0.39,
+            0.09,
+            -0.42
+          ],
+          "radius_start": 0.045,
+          "radius_end": 0.025,
+          "material": "rubber",
+          "sides": 6
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.64,
+            0.06
+          ],
+          "radii": [
+            0.04,
+            0.07,
+            0.075
+          ],
+          "material": "rust",
+          "subdivisions": 0
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.5650000000000001,
+            0.2
+          ],
+          "radii": [
+            0.04,
+            0.07,
+            0.075
+          ],
+          "material": "rust",
+          "subdivisions": 0
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.49,
+            0.34
+          ],
+          "radii": [
+            0.04,
+            0.07,
+            0.075
+          ],
+          "material": "rust",
+          "subdivisions": 0
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.41500000000000004,
+            0.48000000000000004
+          ],
+          "radii": [
+            0.04,
+            0.07,
+            0.075
+          ],
+          "material": "rust",
+          "subdivisions": 0
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.34,
+            0.6200000000000001
+          ],
+          "radii": [
+            0.04,
+            0.07,
+            0.075
+          ],
+          "material": "rust",
+          "subdivisions": 0
         }
       ]
     },
@@ -7031,1361 +7516,209 @@
       "name": "SB_character_default",
       "primitives": [
         {
-          "type": "box",
+          "type": "mesh",
+          "vertices": [
+            [
+              -0.19,
+              0.82,
+              -0.12
+            ],
+            [
+              0.19,
+              0.82,
+              -0.12
+            ],
+            [
+              0.19,
+              0.82,
+              0.12
+            ],
+            [
+              -0.19,
+              0.82,
+              0.12
+            ],
+            [
+              -0.225,
+              1.04,
+              -0.135
+            ],
+            [
+              0.225,
+              1.04,
+              -0.135
+            ],
+            [
+              0.225,
+              1.04,
+              0.135
+            ],
+            [
+              -0.225,
+              1.04,
+              0.135
+            ],
+            [
+              -0.285,
+              1.28,
+              -0.145
+            ],
+            [
+              0.285,
+              1.28,
+              -0.145
+            ],
+            [
+              0.285,
+              1.28,
+              0.145
+            ],
+            [
+              -0.285,
+              1.28,
+              0.145
+            ],
+            [
+              -0.13,
+              1.4,
+              -0.1
+            ],
+            [
+              0.13,
+              1.4,
+              -0.1
+            ],
+            [
+              0.13,
+              1.4,
+              0.1
+            ],
+            [
+              -0.13,
+              1.4,
+              0.1
+            ]
+          ],
+          "faces": [
+            [
+              0,
+              3,
+              2,
+              1
+            ],
+            [
+              12,
+              13,
+              14,
+              15
+            ],
+            [
+              0,
+              1,
+              5,
+              4
+            ],
+            [
+              1,
+              2,
+              6,
+              5
+            ],
+            [
+              2,
+              3,
+              7,
+              6
+            ],
+            [
+              3,
+              0,
+              4,
+              7
+            ],
+            [
+              4,
+              5,
+              9,
+              8
+            ],
+            [
+              5,
+              6,
+              10,
+              9
+            ],
+            [
+              6,
+              7,
+              11,
+              10
+            ],
+            [
+              7,
+              4,
+              8,
+              11
+            ],
+            [
+              8,
+              9,
+              13,
+              12
+            ],
+            [
+              9,
+              10,
+              14,
+              13
+            ],
+            [
+              10,
+              11,
+              15,
+              14
+            ],
+            [
+              11,
+              8,
+              12,
+              15
+            ]
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "ellipsoid",
           "center": [
             0,
-            1.06,
-            0
-          ],
-          "size": [
-            0.48,
-            0.52,
-            0.29
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.03,
-            -0.157
-          ],
-          "size": [
-            0.4,
-            0.43,
-            0.025
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.79,
-            0
-          ],
-          "size": [
-            0.46,
-            0.14,
-            0.29
-          ],
-          "material": "dark_wood"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.79,
-            -0.157
-          ],
-          "size": [
-            0.45,
-            0.065,
-            0.026
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.79,
-            -0.176
-          ],
-          "size": [
-            0.075,
-            0.07,
-            0.02
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.13,
-            1.16,
-            -0.18
-          ],
-          "size": [
-            0.12,
-            0.13,
-            0.03
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.13,
-            1.16,
-            -0.18
-          ],
-          "size": [
-            0.12,
-            0.13,
-            0.03
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.13,
-            1.16,
-            -0.198
-          ],
-          "size": [
-            0.055,
-            0.018,
-            0.008
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.13,
-            1.16,
-            -0.198
-          ],
-          "size": [
-            0.055,
-            0.018,
-            0.008
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.11,
-            -0.181
-          ],
-          "size": [
-            0.055,
-            0.15,
-            0.016
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.22,
-            1.28,
-            -0.02
-          ],
-          "end": [
-            0.17,
-            0.83,
-            -0.1
-          ],
-          "radius": 0.018,
-          "material": "rubber",
-          "sides": 5
-        },
-        {
-          "type": "tube",
-          "start": [
-            0,
-            1.32,
-            -0.14
-          ],
-          "end": [
-            0,
-            1.43,
-            -0.12
-          ],
-          "radius": 0.065,
-          "material": "rubber",
-          "sides": 7
-        },
-        {
-          "type": "octa",
-          "center": [
-            0,
-            1.62,
-            0
-          ],
-          "radii": [
-            0.125,
-            0.16,
-            0.12
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.77,
-            -0.005
-          ],
-          "size": [
-            0.25,
-            0.055,
-            0.22
-          ],
-          "material": "dark_wood"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.75,
-            -0.115
-          ],
-          "size": [
-            0.28,
-            0.025,
-            0.11
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.38,
+            1.105,
             -0.015
           ],
-          "size": [
-            0.22,
-            0.055,
-            0.2
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.01,
-            0.19
-          ],
-          "size": [
-            0.22,
-            0.25,
-            0.1
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.1,
-            0.245
-          ],
-          "size": [
-            0.14,
-            0.09,
-            0.02
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.08,
-            1.16,
-            0.24
-          ],
-          "end": [
-            0.1,
-            1.47,
-            0.24
-          ],
-          "radius": 0.012,
-          "material": "rust",
-          "sides": 5
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.22,
-            1.27,
-            0
-          ],
-          "end": [
-            -0.31,
-            0.94,
-            -0.02
-          ],
-          "radius": 0.09,
-          "material": "faded_enamel",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.31,
-            0.94,
-            -0.02
-          ],
-          "end": [
-            -0.34,
-            0.71,
-            -0.06
-          ],
-          "radius": 0.071,
-          "material": "painted_metal",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.34,
-            0.71,
-            -0.06
-          ],
-          "end": [
-            -0.35,
-            0.62,
-            -0.1
-          ],
-          "radius": 0.06,
-          "material": "rubber",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.22,
-            1.27,
-            0
-          ],
-          "end": [
-            0.31,
-            0.94,
-            -0.02
-          ],
-          "radius": 0.09,
-          "material": "faded_enamel",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.31,
-            0.94,
-            -0.02
-          ],
-          "end": [
-            0.34,
-            0.71,
-            -0.06
-          ],
-          "radius": 0.071,
-          "material": "painted_metal",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.34,
-            0.71,
-            -0.06
-          ],
-          "end": [
-            0.35,
-            0.62,
-            -0.1
-          ],
-          "radius": 0.06,
-          "material": "rubber",
-          "sides": 7
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.36,
-            1,
-            -0.02
-          ],
-          "size": [
-            0.16,
-            0.07,
-            0.15
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.36,
-            1,
-            -0.02
-          ],
-          "size": [
-            0.16,
-            0.07,
-            0.15
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "octa",
-          "center": [
-            -0.35,
-            0.59,
-            -0.11
-          ],
           "radii": [
-            0.065,
-            0.055,
-            0.055
+            0.225,
+            0.255,
+            0.145
           ],
-          "material": "rubber"
+          "material": "worn_cloth",
+          "subdivisions": 1
         },
         {
-          "type": "octa",
-          "center": [
-            0.35,
-            0.59,
-            -0.11
-          ],
-          "radii": [
-            0.065,
-            0.055,
-            0.055
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.13,
-            0.76,
-            0
-          ],
-          "end": [
-            -0.145,
-            0.42,
-            0.005
-          ],
-          "radius": 0.09,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.145,
-            0.42,
-            0.005
-          ],
-          "end": [
-            -0.15,
-            0.14,
-            -0.02
-          ],
-          "radius": 0.072,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.13,
-            0.76,
-            0
-          ],
-          "end": [
-            0.145,
-            0.42,
-            0.005
-          ],
-          "radius": 0.09,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.145,
-            0.42,
-            0.005
-          ],
-          "end": [
-            0.15,
-            0.14,
-            -0.02
-          ],
-          "radius": 0.072,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.145,
-            0.4,
-            -0.055
-          ],
-          "size": [
-            0.16,
-            0.14,
-            0.16
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.145,
-            0.4,
-            -0.055
-          ],
-          "size": [
-            0.16,
-            0.14,
-            0.16
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.15,
-            0.095,
-            -0.065
-          ],
-          "size": [
-            0.19,
-            0.16,
-            0.3
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.15,
-            0.095,
-            -0.065
-          ],
-          "size": [
-            0.19,
-            0.16,
-            0.3
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.255,
-            0.82,
-            -0.09
-          ],
-          "size": [
-            0.13,
-            0.15,
-            0.16
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.255,
-            0.82,
-            -0.178
-          ],
-          "size": [
-            0.11,
-            0.08,
-            0.02
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.2,
-            0.82,
-            -0.18
-          ],
-          "end": [
-            -0.31,
-            0.82,
-            -0.18
-          ],
-          "radius": 0.013,
-          "material": "rust",
-          "sides": 5
-        },
-        {
-          "type": "box",
-          "center": [
-            0.245,
-            1.03,
-            -0.177
-          ],
-          "size": [
-            0.075,
-            0.095,
-            0.018
-          ],
-          "material": "paper"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.245,
-            1.03,
-            -0.19
-          ],
-          "size": [
-            0.032,
-            0.01,
-            0.008
-          ],
-          "material": "warning_yellow"
-        }
-      ]
-    },
-    {
-      "name": "SB_character_maintenance",
-      "primitives": [
-        {
-          "type": "box",
+          "type": "ellipsoid",
           "center": [
             0,
-            1.06,
-            0
-          ],
-          "size": [
-            0.48,
-            0.52,
-            0.29
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.03,
-            -0.157
-          ],
-          "size": [
-            0.4,
-            0.43,
-            0.025
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.79,
-            0
-          ],
-          "size": [
-            0.46,
-            0.14,
-            0.29
-          ],
-          "material": "dark_wood"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.79,
-            -0.157
-          ],
-          "size": [
-            0.45,
-            0.065,
-            0.026
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.79,
-            -0.176
-          ],
-          "size": [
-            0.075,
-            0.07,
-            0.02
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.13,
-            1.16,
-            -0.18
-          ],
-          "size": [
-            0.12,
-            0.13,
-            0.03
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.13,
-            1.16,
-            -0.18
-          ],
-          "size": [
-            0.12,
-            0.13,
-            0.03
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.13,
-            1.16,
-            -0.198
-          ],
-          "size": [
-            0.055,
-            0.018,
-            0.008
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.13,
-            1.16,
-            -0.198
-          ],
-          "size": [
-            0.055,
-            0.018,
-            0.008
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.11,
-            -0.181
-          ],
-          "size": [
-            0.055,
-            0.15,
-            0.016
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.22,
-            1.28,
-            -0.02
-          ],
-          "end": [
-            0.17,
-            0.83,
-            -0.1
-          ],
-          "radius": 0.018,
-          "material": "rubber",
-          "sides": 5
-        },
-        {
-          "type": "tube",
-          "start": [
-            0,
-            1.32,
-            -0.14
-          ],
-          "end": [
-            0,
-            1.43,
-            -0.12
-          ],
-          "radius": 0.065,
-          "material": "rubber",
-          "sides": 7
-        },
-        {
-          "type": "octa",
-          "center": [
-            0,
-            1.62,
+            0.835,
             0
           ],
           "radii": [
-            0.125,
-            0.16,
-            0.12
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.77,
-            -0.005
-          ],
-          "size": [
-            0.25,
-            0.055,
-            0.22
-          ],
-          "material": "dark_wood"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.75,
-            -0.115
-          ],
-          "size": [
-            0.28,
-            0.025,
-            0.11
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.38,
-            -0.015
-          ],
-          "size": [
-            0.22,
-            0.055,
-            0.2
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.01,
-            0.19
-          ],
-          "size": [
-            0.22,
-            0.25,
-            0.1
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.1,
-            0.245
-          ],
-          "size": [
-            0.14,
-            0.09,
-            0.02
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.08,
-            1.16,
-            0.24
-          ],
-          "end": [
-            0.1,
-            1.47,
-            0.24
-          ],
-          "radius": 0.012,
-          "material": "rust",
-          "sides": 5
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.22,
-            1.27,
-            0
-          ],
-          "end": [
-            -0.31,
-            0.94,
-            -0.02
-          ],
-          "radius": 0.09,
-          "material": "faded_enamel",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.31,
-            0.94,
-            -0.02
-          ],
-          "end": [
-            -0.34,
-            0.71,
-            -0.06
-          ],
-          "radius": 0.071,
-          "material": "painted_metal",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.34,
-            0.71,
-            -0.06
-          ],
-          "end": [
-            -0.35,
-            0.62,
-            -0.1
-          ],
-          "radius": 0.06,
-          "material": "rubber",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.22,
-            1.27,
-            0
-          ],
-          "end": [
-            0.31,
-            0.94,
-            -0.02
-          ],
-          "radius": 0.09,
-          "material": "faded_enamel",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.31,
-            0.94,
-            -0.02
-          ],
-          "end": [
-            0.34,
-            0.71,
-            -0.06
-          ],
-          "radius": 0.071,
-          "material": "painted_metal",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.34,
-            0.71,
-            -0.06
-          ],
-          "end": [
-            0.35,
-            0.62,
-            -0.1
-          ],
-          "radius": 0.06,
-          "material": "rubber",
-          "sides": 7
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.36,
-            1,
-            -0.02
-          ],
-          "size": [
-            0.16,
-            0.07,
-            0.15
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.36,
-            1,
-            -0.02
-          ],
-          "size": [
-            0.16,
-            0.07,
-            0.15
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "octa",
-          "center": [
-            -0.35,
-            0.59,
-            -0.11
-          ],
-          "radii": [
-            0.065,
-            0.055,
-            0.055
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "octa",
-          "center": [
-            0.35,
-            0.59,
-            -0.11
-          ],
-          "radii": [
-            0.065,
-            0.055,
-            0.055
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.13,
-            0.76,
-            0
-          ],
-          "end": [
-            -0.145,
-            0.42,
-            0.005
-          ],
-          "radius": 0.09,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.145,
-            0.42,
-            0.005
-          ],
-          "end": [
-            -0.15,
-            0.14,
-            -0.02
-          ],
-          "radius": 0.072,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
+            0.205,
             0.13,
-            0.76,
-            0
+            0.13
           ],
-          "end": [
-            0.145,
-            0.42,
-            0.005
-          ],
-          "radius": 0.09,
-          "material": "dark_wood",
-          "sides": 7
+          "material": "worn_cloth",
+          "subdivisions": 1
         },
         {
-          "type": "tube",
-          "start": [
-            0.145,
-            0.42,
-            0.005
-          ],
-          "end": [
-            0.15,
-            0.14,
-            -0.02
-          ],
-          "radius": 0.072,
-          "material": "dark_wood",
-          "sides": 7
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.145,
-            0.4,
-            -0.055
-          ],
-          "size": [
-            0.16,
-            0.14,
-            0.16
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.145,
-            0.4,
-            -0.055
-          ],
-          "size": [
-            0.16,
-            0.14,
-            0.16
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.15,
-            0.095,
-            -0.065
-          ],
-          "size": [
-            0.19,
-            0.16,
-            0.3
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.15,
-            0.095,
-            -0.065
-          ],
-          "size": [
-            0.19,
-            0.16,
-            0.3
-          ],
-          "material": "rubber"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.255,
-            0.82,
-            -0.09
-          ],
-          "size": [
-            0.13,
-            0.15,
-            0.16
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.255,
-            0.82,
-            -0.178
-          ],
-          "size": [
-            0.11,
-            0.08,
-            0.02
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.2,
-            0.82,
-            -0.18
-          ],
-          "end": [
-            -0.31,
-            0.82,
-            -0.18
-          ],
-          "radius": 0.013,
-          "material": "rust",
-          "sides": 5
-        },
-        {
-          "type": "box",
-          "center": [
-            0.245,
-            1.03,
-            -0.177
-          ],
-          "size": [
-            0.075,
-            0.095,
-            0.018
-          ],
-          "material": "paper"
-        },
-        {
-          "type": "box",
-          "center": [
-            0.245,
-            1.03,
-            -0.19
-          ],
-          "size": [
-            0.032,
-            0.01,
-            0.008
-          ],
-          "material": "warning_yellow"
-        },
-        {
-          "type": "cylinder",
-          "center": [
-            0,
-            1.75,
-            0
-          ],
-          "radius": 0.15,
-          "height": 0.11,
-          "material": "warning_yellow",
-          "sides": 8
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.81,
-            -0.03
-          ],
-          "size": [
-            0.32,
-            0.025,
-            0.18
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.82,
-            -0.25
-          ],
-          "size": [
-            0.22,
-            0.16,
-            0.14
-          ],
-          "material": "painted_metal"
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.03,
-            1.26,
-            -0.08
-          ],
-          "end": [
-            0.21,
-            0.93,
-            -0.15
-          ],
-          "radius": 0.022,
-          "material": "warning_yellow",
-          "sides": 5
-        },
-        {
-          "type": "box",
-          "center": [
-            -0.35,
-            0.96,
-            -0.09
-          ],
-          "size": [
-            0.17,
-            0.16,
-            0.06
-          ],
-          "material": "rubber"
-        }
-      ]
-    },
-    {
-      "name": "SB_character_patient",
-      "primitives": [
-        {
-          "type": "box",
-          "center": [
-            0,
-            1.02,
-            0
-          ],
-          "size": [
-            0.46,
-            0.78,
-            0.25
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.67,
-            0.015
-          ],
-          "size": [
-            0.43,
-            0.35,
-            0.27
-          ],
-          "material": "sterile_linen"
-        },
-        {
-          "type": "octa",
-          "center": [
-            0,
-            1.63,
-            0
-          ],
-          "radii": [
-            0.12,
-            0.15,
-            0.11
-          ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "tube",
+          "type": "tapered_tube",
           "start": [
             0,
             1.39,
@@ -8393,180 +7726,2157 @@
           ],
           "end": [
             0,
-            1.47,
+            1.52,
             0
           ],
-          "radius": 0.06,
-          "material": "rubber",
+          "radius_start": 0.075,
+          "radius_end": 0.062,
+          "material": "pale_skin",
           "sides": 7
         },
         {
-          "type": "tube",
-          "start": [
-            -0.22,
-            1.29,
-            0
-          ],
-          "end": [
-            -0.27,
-            0.89,
-            -0.03
-          ],
-          "radius": 0.075,
-          "material": "sterile_linen",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.27,
-            0.89,
-            -0.03
-          ],
-          "end": [
-            -0.29,
-            0.71,
-            -0.1
-          ],
-          "radius": 0.055,
-          "material": "faded_enamel",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.22,
-            1.29,
-            0
-          ],
-          "end": [
-            0.27,
-            0.89,
-            -0.03
-          ],
-          "radius": 0.075,
-          "material": "sterile_linen",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.27,
-            0.89,
-            -0.03
-          ],
-          "end": [
-            0.29,
-            0.71,
-            -0.1
-          ],
-          "radius": 0.055,
-          "material": "faded_enamel",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            -0.13,
-            0.56,
-            0.01
-          ],
-          "end": [
-            -0.14,
-            0.15,
-            0.03
-          ],
-          "radius": 0.09,
-          "material": "sterile_linen",
-          "sides": 7
-        },
-        {
-          "type": "tube",
-          "start": [
-            0.13,
-            0.56,
-            0.01
-          ],
-          "end": [
-            0.14,
-            0.15,
-            0.03
-          ],
-          "radius": 0.09,
-          "material": "sterile_linen",
-          "sides": 7
-        },
-        {
-          "type": "box",
+          "type": "ellipsoid",
           "center": [
-            -0.14,
-            0.09,
-            -0.04
+            0,
+            1.67,
+            0.005
           ],
-          "size": [
-            0.18,
-            0.14,
-            0.25
+          "radii": [
+            0.128,
+            0.168,
+            0.115
           ],
-          "material": "rubber"
+          "material": "pale_skin",
+          "subdivisions": 2
         },
         {
-          "type": "box",
+          "type": "ellipsoid",
           "center": [
-            0.14,
-            0.09,
-            -0.04
+            0,
+            1.7,
+            -0.012
           ],
-          "size": [
-            0.18,
-            0.14,
-            0.25
+          "radii": [
+            0.139,
+            0.145,
+            0.12
           ],
-          "material": "rubber"
+          "material": "worn_cloth",
+          "subdivisions": 1
         },
         {
           "type": "box",
           "center": [
             0,
+            1.605,
+            -0.111
+          ],
+          "size": [
+            0.155,
+            0.13,
+            0.018
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.53,
+            -0.115
+          ],
+          "size": [
+            0.12,
+            0.026,
+            0.015
+          ],
+          "material": "rubber"
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.285,
+            1.29,
+            -0.01
+          ],
+          "radii": [
+            0.135,
+            0.145,
+            0.14
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.285,
+            1.29,
+            -0.01
+          ],
+          "radii": [
+            0.135,
+            0.145,
+            0.14
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.29,
+            1.28,
+            0
+          ],
+          "end": [
+            -0.335,
+            0.98,
+            -0.015
+          ],
+          "radius_start": 0.105,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.335,
+            0.98,
+            -0.015
+          ],
+          "radii": [
+            0.087,
+            0.09,
+            0.087
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.335,
+            0.97,
+            -0.015
+          ],
+          "end": [
+            -0.35,
+            0.7,
+            -0.035
+          ],
+          "radius_start": 0.082,
+          "radius_end": 0.065,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.35,
+            0.69,
+            -0.04
+          ],
+          "radii": [
+            0.073,
+            0.07,
+            0.07
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.36,
+            0.615,
+            -0.075
+          ],
+          "radii": [
+            0.061,
+            0.075,
+            0.07
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.29,
+            1.28,
+            0
+          ],
+          "end": [
+            0.335,
+            0.98,
+            -0.015
+          ],
+          "radius_start": 0.105,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.335,
+            0.98,
+            -0.015
+          ],
+          "radii": [
+            0.087,
+            0.09,
+            0.087
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.335,
+            0.97,
+            -0.015
+          ],
+          "end": [
+            0.35,
+            0.7,
+            -0.035
+          ],
+          "radius_start": 0.082,
+          "radius_end": 0.065,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.35,
+            0.69,
+            -0.04
+          ],
+          "radii": [
+            0.073,
+            0.07,
+            0.07
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.36,
+            0.615,
+            -0.075
+          ],
+          "radii": [
+            0.061,
+            0.075,
+            0.07
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.145,
+            0.825,
+            0
+          ],
+          "radii": [
+            0.105,
+            0.12,
+            0.115
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.145,
+            0.825,
+            0
+          ],
+          "radii": [
+            0.105,
+            0.12,
+            0.115
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.145,
+            0.81,
+            0
+          ],
+          "end": [
+            -0.155,
+            0.49,
+            -0.005
+          ],
+          "radius_start": 0.103,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.155,
+            0.48,
+            -0.005
+          ],
+          "radii": [
+            0.085,
+            0.1,
+            0.09
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.155,
+            0.47,
+            -0.005
+          ],
+          "end": [
+            -0.16,
+            0.15,
+            -0.025
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.057,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.16,
+            0.14,
+            -0.025
+          ],
+          "radii": [
+            0.065,
+            0.07,
+            0.067
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.16,
+            0.095,
+            -0.1
+          ],
+          "radii": [
+            0.105,
+            0.083,
+            0.18
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.145,
+            0.81,
+            0
+          ],
+          "end": [
+            0.155,
+            0.49,
+            -0.005
+          ],
+          "radius_start": 0.103,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.155,
+            0.48,
+            -0.005
+          ],
+          "radii": [
+            0.085,
+            0.1,
+            0.09
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.155,
+            0.47,
+            -0.005
+          ],
+          "end": [
+            0.16,
+            0.15,
+            -0.025
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.057,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.16,
+            0.14,
+            -0.025
+          ],
+          "radii": [
+            0.065,
+            0.07,
+            0.067
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.16,
+            0.095,
+            -0.1
+          ],
+          "radii": [
+            0.105,
+            0.083,
+            0.18
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.205,
+            0.855,
+            -0.11
+          ],
+          "end": [
+            0.205,
+            0.855,
+            -0.11
+          ],
+          "radius": 0.026,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.855,
+            -0.145
+          ],
+          "size": [
+            0.095,
+            0.075,
+            0.02
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.96,
+            -0.154
+          ],
+          "end": [
+            0,
+            1.34,
+            -0.143
+          ],
+          "radius": 0.009,
+          "material": "scuffed_leather",
+          "sides": 5
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.13,
+            1.17,
+            -0.153
+          ],
+          "size": [
+            0.13,
+            0.16,
+            0.026
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.13,
+            1.17,
+            -0.153
+          ],
+          "size": [
+            0.13,
+            0.16,
+            0.026
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.13,
+            1.17,
+            -0.171
+          ],
+          "size": [
+            0.09,
+            0.025,
+            0.014
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.13,
+            1.17,
+            -0.171
+          ],
+          "size": [
+            0.09,
+            0.025,
+            0.014
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.24,
+            1.29,
+            -0.03
+          ],
+          "end": [
+            -0.16,
+            1.34,
+            -0.13
+          ],
+          "radius": 0.025,
+          "material": "medical_plastic",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.24,
+            1.29,
+            -0.03
+          ],
+          "end": [
+            0.16,
+            1.34,
+            -0.13
+          ],
+          "radius": 0.025,
+          "material": "medical_plastic",
+          "sides": 6
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.19,
+            1.34,
+            -0.08
+          ],
+          "end": [
+            -0.11,
+            0.88,
+            -0.135
+          ],
+          "radius_start": 0.025,
+          "radius_end": 0.022,
+          "material": "scuffed_leather",
+          "sides": 6
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.19,
+            1.34,
+            -0.08
+          ],
+          "end": [
+            0.11,
+            0.88,
+            -0.135
+          ],
+          "radius_start": 0.025,
+          "radius_end": 0.022,
+          "material": "scuffed_leather",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.255,
+            0.87,
+            -0.085
+          ],
+          "size": [
+            0.14,
+            0.2,
+            0.12
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.255,
+            0.87,
+            -0.151
+          ],
+          "size": [
+            0.115,
+            0.08,
+            0.012
+          ],
+          "material": "scuffed_leather"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.34,
+            0.66,
+            -0.082
+          ],
+          "end": [
+            -0.375,
+            0.66,
+            -0.082
+          ],
+          "radius": 0.012,
+          "material": "rubber",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.34,
+            0.66,
+            -0.082
+          ],
+          "end": [
+            0.375,
+            0.66,
+            -0.082
+          ],
+          "radius": 0.012,
+          "material": "rubber",
+          "sides": 5
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.16,
+            0.13,
+            -0.245
+          ],
+          "size": [
+            0.13,
+            0.025,
+            0.018
+          ],
+          "material": "rubber"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.16,
+            0.13,
+            -0.245
+          ],
+          "size": [
+            0.13,
+            0.025,
+            0.018
+          ],
+          "material": "rubber"
+        }
+      ]
+    },
+    {
+      "name": "SB_character_maintenance",
+      "primitives": [
+        {
+          "type": "mesh",
+          "vertices": [
+            [
+              -0.19,
+              0.82,
+              -0.12
+            ],
+            [
+              0.19,
+              0.82,
+              -0.12
+            ],
+            [
+              0.19,
+              0.82,
+              0.12
+            ],
+            [
+              -0.19,
+              0.82,
+              0.12
+            ],
+            [
+              -0.225,
+              1.04,
+              -0.135
+            ],
+            [
+              0.225,
+              1.04,
+              -0.135
+            ],
+            [
+              0.225,
+              1.04,
+              0.135
+            ],
+            [
+              -0.225,
+              1.04,
+              0.135
+            ],
+            [
+              -0.285,
+              1.28,
+              -0.145
+            ],
+            [
+              0.285,
+              1.28,
+              -0.145
+            ],
+            [
+              0.285,
+              1.28,
+              0.145
+            ],
+            [
+              -0.285,
+              1.28,
+              0.145
+            ],
+            [
+              -0.13,
+              1.4,
+              -0.1
+            ],
+            [
+              0.13,
+              1.4,
+              -0.1
+            ],
+            [
+              0.13,
+              1.4,
+              0.1
+            ],
+            [
+              -0.13,
+              1.4,
+              0.1
+            ]
+          ],
+          "faces": [
+            [
+              0,
+              3,
+              2,
+              1
+            ],
+            [
+              12,
+              13,
+              14,
+              15
+            ],
+            [
+              0,
+              1,
+              5,
+              4
+            ],
+            [
+              1,
+              2,
+              6,
+              5
+            ],
+            [
+              2,
+              3,
+              7,
+              6
+            ],
+            [
+              3,
+              0,
+              4,
+              7
+            ],
+            [
+              4,
+              5,
+              9,
+              8
+            ],
+            [
+              5,
+              6,
+              10,
+              9
+            ],
+            [
+              6,
+              7,
+              11,
+              10
+            ],
+            [
+              7,
+              4,
+              8,
+              11
+            ],
+            [
+              8,
+              9,
+              13,
+              12
+            ],
+            [
+              9,
+              10,
+              14,
+              13
+            ],
+            [
+              10,
+              11,
+              15,
+              14
+            ],
+            [
+              11,
+              8,
+              12,
+              15
+            ]
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.105,
+            -0.015
+          ],
+          "radii": [
+            0.225,
+            0.255,
+            0.145
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.835,
+            0
+          ],
+          "radii": [
+            0.205,
+            0.13,
+            0.13
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0,
+            1.39,
+            0
+          ],
+          "end": [
+            0,
+            1.52,
+            0
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.062,
+          "material": "pale_skin",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.67,
+            0.005
+          ],
+          "radii": [
+            0.128,
+            0.168,
+            0.115
+          ],
+          "material": "pale_skin",
+          "subdivisions": 2
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.7,
+            -0.012
+          ],
+          "radii": [
+            0.139,
+            0.145,
+            0.12
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.605,
+            -0.111
+          ],
+          "size": [
+            0.155,
+            0.13,
+            0.018
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.53,
+            -0.115
+          ],
+          "size": [
+            0.12,
+            0.026,
+            0.015
+          ],
+          "material": "rubber"
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.285,
+            1.29,
+            -0.01
+          ],
+          "radii": [
+            0.135,
+            0.145,
+            0.14
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.285,
+            1.29,
+            -0.01
+          ],
+          "radii": [
+            0.135,
+            0.145,
+            0.14
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.29,
+            1.28,
+            0
+          ],
+          "end": [
+            -0.335,
+            0.98,
+            -0.015
+          ],
+          "radius_start": 0.105,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.335,
+            0.98,
+            -0.015
+          ],
+          "radii": [
+            0.087,
+            0.09,
+            0.087
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.335,
+            0.97,
+            -0.015
+          ],
+          "end": [
+            -0.35,
+            0.7,
+            -0.035
+          ],
+          "radius_start": 0.082,
+          "radius_end": 0.065,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.35,
+            0.69,
+            -0.04
+          ],
+          "radii": [
+            0.073,
+            0.07,
+            0.07
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.36,
+            0.615,
+            -0.075
+          ],
+          "radii": [
+            0.061,
+            0.075,
+            0.07
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.29,
+            1.28,
+            0
+          ],
+          "end": [
+            0.335,
+            0.98,
+            -0.015
+          ],
+          "radius_start": 0.105,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.335,
+            0.98,
+            -0.015
+          ],
+          "radii": [
+            0.087,
+            0.09,
+            0.087
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.335,
+            0.97,
+            -0.015
+          ],
+          "end": [
+            0.35,
+            0.7,
+            -0.035
+          ],
+          "radius_start": 0.082,
+          "radius_end": 0.065,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.35,
+            0.69,
+            -0.04
+          ],
+          "radii": [
+            0.073,
+            0.07,
+            0.07
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.36,
+            0.615,
+            -0.075
+          ],
+          "radii": [
+            0.061,
+            0.075,
+            0.07
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.145,
+            0.825,
+            0
+          ],
+          "radii": [
+            0.105,
+            0.12,
+            0.115
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.145,
+            0.825,
+            0
+          ],
+          "radii": [
+            0.105,
+            0.12,
+            0.115
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.145,
+            0.81,
+            0
+          ],
+          "end": [
+            -0.155,
+            0.49,
+            -0.005
+          ],
+          "radius_start": 0.103,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.155,
+            0.48,
+            -0.005
+          ],
+          "radii": [
+            0.085,
+            0.1,
+            0.09
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.155,
+            0.47,
+            -0.005
+          ],
+          "end": [
+            -0.16,
+            0.15,
+            -0.025
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.057,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.16,
+            0.14,
+            -0.025
+          ],
+          "radii": [
+            0.065,
+            0.07,
+            0.067
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.16,
+            0.095,
+            -0.1
+          ],
+          "radii": [
+            0.105,
+            0.083,
+            0.18
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.145,
+            0.81,
+            0
+          ],
+          "end": [
+            0.155,
+            0.49,
+            -0.005
+          ],
+          "radius_start": 0.103,
+          "radius_end": 0.082,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.155,
+            0.48,
+            -0.005
+          ],
+          "radii": [
+            0.085,
+            0.1,
+            0.09
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.155,
+            0.47,
+            -0.005
+          ],
+          "end": [
+            0.16,
+            0.15,
+            -0.025
+          ],
+          "radius_start": 0.075,
+          "radius_end": 0.057,
+          "material": "worn_cloth",
+          "sides": 8
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.16,
+            0.14,
+            -0.025
+          ],
+          "radii": [
+            0.065,
+            0.07,
+            0.067
+          ],
+          "material": "worn_cloth",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.16,
+            0.095,
+            -0.1
+          ],
+          "radii": [
+            0.105,
+            0.083,
+            0.18
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.205,
+            0.855,
+            -0.11
+          ],
+          "end": [
+            0.205,
+            0.855,
+            -0.11
+          ],
+          "radius": 0.026,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.855,
+            -0.145
+          ],
+          "size": [
+            0.095,
+            0.075,
+            0.02
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.96,
+            -0.154
+          ],
+          "end": [
+            0,
+            1.34,
+            -0.143
+          ],
+          "radius": 0.009,
+          "material": "scuffed_leather",
+          "sides": 5
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.13,
+            1.17,
+            -0.153
+          ],
+          "size": [
+            0.13,
+            0.16,
+            0.026
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.13,
+            1.17,
+            -0.153
+          ],
+          "size": [
+            0.13,
+            0.16,
+            0.026
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.13,
+            1.17,
+            -0.171
+          ],
+          "size": [
+            0.09,
+            0.025,
+            0.014
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.13,
+            1.17,
+            -0.171
+          ],
+          "size": [
+            0.09,
+            0.025,
+            0.014
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.24,
+            1.29,
+            -0.03
+          ],
+          "end": [
+            -0.16,
+            1.34,
+            -0.13
+          ],
+          "radius": 0.025,
+          "material": "medical_plastic",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.24,
+            1.29,
+            -0.03
+          ],
+          "end": [
+            0.16,
+            1.34,
+            -0.13
+          ],
+          "radius": 0.025,
+          "material": "medical_plastic",
+          "sides": 6
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.19,
+            1.34,
+            -0.08
+          ],
+          "end": [
+            -0.11,
+            0.88,
+            -0.135
+          ],
+          "radius_start": 0.025,
+          "radius_end": 0.022,
+          "material": "scuffed_leather",
+          "sides": 6
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.19,
+            1.34,
+            -0.08
+          ],
+          "end": [
+            0.11,
+            0.88,
+            -0.135
+          ],
+          "radius_start": 0.025,
+          "radius_end": 0.022,
+          "material": "scuffed_leather",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.255,
+            0.87,
+            -0.085
+          ],
+          "size": [
+            0.14,
+            0.2,
+            0.12
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.255,
+            0.87,
+            -0.151
+          ],
+          "size": [
+            0.115,
+            0.08,
+            0.012
+          ],
+          "material": "scuffed_leather"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.34,
+            0.66,
+            -0.082
+          ],
+          "end": [
+            -0.375,
+            0.66,
+            -0.082
+          ],
+          "radius": 0.012,
+          "material": "rubber",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.34,
+            0.66,
+            -0.082
+          ],
+          "end": [
+            0.375,
+            0.66,
+            -0.082
+          ],
+          "radius": 0.012,
+          "material": "rubber",
+          "sides": 5
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.16,
+            0.13,
+            -0.245
+          ],
+          "size": [
+            0.13,
+            0.025,
+            0.018
+          ],
+          "material": "rubber"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.16,
+            0.13,
+            -0.245
+          ],
+          "size": [
+            0.13,
+            0.025,
+            0.018
+          ],
+          "material": "rubber"
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.8,
+            0.005
+          ],
+          "radii": [
+            0.158,
+            0.075,
+            0.15
+          ],
+          "material": "warning_yellow",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.755,
+            -0.005
+          ],
+          "radii": [
+            0.17,
+            0.028,
+            0.155
+          ],
+          "material": "rubber",
+          "subdivisions": 1
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.8,
+            -0.12
+          ],
+          "size": [
+            0.19,
+            0.035,
+            0.02
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.18,
+            0.155
+          ],
+          "size": [
+            0.31,
+            0.24,
+            0.12
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.18,
+            0.22
+          ],
+          "size": [
+            0.25,
+            0.18,
+            0.018
+          ],
+          "material": "worn_cloth"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.29,
             1.03,
+            -0.12
+          ],
+          "size": [
+            0.15,
+            0.2,
+            0.12
+          ],
+          "material": "scuffed_leather"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.29,
+            1.03,
+            -0.19
+          ],
+          "size": [
+            0.11,
+            0.08,
+            0.018
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.2,
+            1.27,
+            0.04
+          ],
+          "end": [
+            0.24,
+            1.48,
+            0.04
+          ],
+          "radius_start": 0.012,
+          "radius_end": 0.006,
+          "material": "rubber",
+          "sides": 5
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.245,
+            1.3,
+            0.04
+          ],
+          "radii": [
+            0.035,
+            0.035,
+            0.035
+          ],
+          "material": "medical_plastic",
+          "subdivisions": 1
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.12,
+            1.31,
+            -0.158
+          ],
+          "size": [
+            0.07,
+            0.04,
+            0.012
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.12,
+            1.31,
+            -0.158
+          ],
+          "size": [
+            0.07,
+            0.04,
+            0.012
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.17,
+            0.86,
+            0.11
+          ],
+          "end": [
+            -0.27,
+            0.66,
+            0.11
+          ],
+          "radius_start": 0.025,
+          "radius_end": 0.018,
+          "material": "scuffed_leather",
+          "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_character_patient",
+      "primitives": [
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.11,
+            0
+          ],
+          "radii": [
+            0.235,
+            0.32,
+            0.145
+          ],
+          "material": "sterile_linen",
+          "subdivisions": 2
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.83,
+            0.01
+          ],
+          "radii": [
+            0.24,
+            0.19,
+            0.15
+          ],
+          "material": "sterile_linen",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            1.64,
+            0.005
+          ],
+          "radii": [
+            0.123,
+            0.16,
+            0.113
+          ],
+          "material": "pale_skin",
+          "subdivisions": 2
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.59,
+            -0.106
+          ],
+          "size": [
+            0.15,
+            0.12,
+            0.016
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0,
+            1.4,
+            0
+          ],
+          "end": [
+            0,
+            1.5,
+            0
+          ],
+          "radius_start": 0.065,
+          "radius_end": 0.055,
+          "material": "pale_skin",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.25,
+            1.25,
+            0
+          ],
+          "radii": [
+            0.12,
+            0.13,
+            0.12
+          ],
+          "material": "sterile_linen",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.25,
+            1.25,
+            0
+          ],
+          "radii": [
+            0.12,
+            0.13,
+            0.12
+          ],
+          "material": "sterile_linen",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.25,
+            1.24,
+            0
+          ],
+          "end": [
+            -0.29,
+            0.94,
+            -0.02
+          ],
+          "radius_start": 0.085,
+          "radius_end": 0.065,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.29,
+            0.93,
+            -0.02
+          ],
+          "radii": [
+            0.068,
+            0.075,
+            0.07
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.29,
+            0.92,
+            -0.02
+          ],
+          "end": [
+            -0.3,
+            0.72,
+            -0.04
+          ],
+          "radius_start": 0.063,
+          "radius_end": 0.045,
+          "material": "pale_skin",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.3,
+            0.68,
+            -0.05
+          ],
+          "radii": [
+            0.05,
+            0.055,
+            0.05
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.25,
+            1.24,
+            0
+          ],
+          "end": [
+            0.29,
+            0.94,
+            -0.02
+          ],
+          "radius_start": 0.085,
+          "radius_end": 0.065,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.29,
+            0.93,
+            -0.02
+          ],
+          "radii": [
+            0.068,
+            0.075,
+            0.07
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.29,
+            0.92,
+            -0.02
+          ],
+          "end": [
+            0.3,
+            0.72,
+            -0.04
+          ],
+          "radius_start": 0.063,
+          "radius_end": 0.045,
+          "material": "pale_skin",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.3,
+            0.68,
+            -0.05
+          ],
+          "radii": [
+            0.05,
+            0.055,
+            0.05
+          ],
+          "material": "pale_skin",
+          "subdivisions": 1
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.13,
+            0.72,
+            0
+          ],
+          "end": [
+            -0.14,
+            0.16,
+            0.01
+          ],
+          "radius_start": 0.085,
+          "radius_end": 0.055,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.13,
+            0.72,
+            0
+          ],
+          "end": [
+            0.14,
+            0.16,
+            0.01
+          ],
+          "radius_start": 0.085,
+          "radius_end": 0.055,
+          "material": "sterile_linen",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.14,
+            0.1,
+            -0.06
+          ],
+          "radii": [
+            0.09,
+            0.07,
+            0.14
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.14,
+            0.1,
+            -0.06
+          ],
+          "radii": [
+            0.09,
+            0.07,
+            0.14
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            1.06,
             -0.13
           ],
           "size": [
             0.2,
             0.26,
-            0.03
+            0.025
           ],
-          "material": "faded_enamel"
-        },
-        {
-          "type": "box",
-          "center": [
-            0,
-            0.82,
-            -0.14
-          ],
-          "size": [
-            0.025,
-            0.24,
-            0.02
-          ],
-          "material": "paper"
+          "material": "sterile_linen"
         },
         {
           "type": "tube",
           "start": [
-            -0.2,
-            1.24,
-            -0.04
+            -0.1,
+            1.31,
+            -0.08
           ],
           "end": [
-            0.2,
-            0.82,
-            -0.05
+            0,
+            1.36,
+            -0.09
           ],
-          "radius": 0.012,
-          "material": "paper",
+          "radius": 0.016,
+          "material": "medical_plastic",
           "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.1,
+            1.31,
+            -0.08
+          ],
+          "end": [
+            0,
+            1.36,
+            -0.09
+          ],
+          "radius": 0.016,
+          "material": "medical_plastic",
+          "sides": 5
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.31,
+            0.76,
+            -0.03
+          ],
+          "size": [
+            0.11,
+            0.08,
+            0.1
+          ],
+          "material": "sterile_linen"
         }
       ]
     },
@@ -10631,6 +11941,957 @@
           "radius": 0.032,
           "material": "rubber",
           "sides": 6
+        }
+      ]
+    },
+    {
+      "name": "SB_medical_bed",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.74,
+            0
+          ],
+          "size": [
+            1.35,
+            0.1,
+            0.62
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.83,
+            -0.015
+          ],
+          "radii": [
+            0.65,
+            0.105,
+            0.29
+          ],
+          "material": "sterile_linen",
+          "subdivisions": 1
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.48,
+            0.91,
+            -0.055
+          ],
+          "radii": [
+            0.19,
+            0.075,
+            0.24
+          ],
+          "material": "sterile_linen",
+          "subdivisions": 1
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.91,
+            0.26
+          ],
+          "size": [
+            1.18,
+            0.055,
+            0.045
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.91,
+            -0.26
+          ],
+          "size": [
+            1.18,
+            0.055,
+            0.045
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.59,
+            0.66,
+            0
+          ],
+          "size": [
+            0.055,
+            0.22,
+            0.055
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0.59,
+            0.66,
+            0
+          ],
+          "size": [
+            0.055,
+            0.22,
+            0.055
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.5,
+            0
+          ],
+          "size": [
+            0.96,
+            0.07,
+            0.42
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.47,
+            0.18,
+            -0.21
+          ],
+          "radius": 0.085,
+          "height": 0.07,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.47,
+            0.18,
+            0.21
+          ],
+          "radius": 0.085,
+          "height": 0.07,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.47,
+            0.18,
+            -0.21
+          ],
+          "radius": 0.085,
+          "height": 0.07,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.47,
+            0.18,
+            0.21
+          ],
+          "radius": 0.085,
+          "height": 0.07,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.55,
+            0.68,
+            -0.29
+          ],
+          "end": [
+            -0.55,
+            0.98,
+            -0.29
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.55,
+            0.68,
+            -0.29
+          ],
+          "end": [
+            0.55,
+            0.98,
+            -0.29
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 7
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.55,
+            0.98,
+            -0.29
+          ],
+          "end": [
+            0.55,
+            0.98,
+            -0.29
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 7
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.94,
+            -0.285
+          ],
+          "size": [
+            0.76,
+            0.04,
+            0.025
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.56,
+            -0.25
+          ],
+          "size": [
+            0.82,
+            0.065,
+            0.035
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0,
+            0.8,
+            0.02
+          ],
+          "radii": [
+            0.26,
+            0.055,
+            0.21
+          ],
+          "material": "medical_plastic",
+          "subdivisions": 1
+        }
+      ]
+    },
+    {
+      "name": "SB_wall_oxygen_console",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.7,
+            0
+          ],
+          "size": [
+            0.58,
+            1.25,
+            0.2
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.72,
+            -0.11
+          ],
+          "size": [
+            0.5,
+            1.12,
+            0.035
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.15,
+            1.08,
+            -0.15
+          ],
+          "radius": 0.105,
+          "height": 0.055,
+          "material": "medical_plastic",
+          "sides": 9
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.15,
+            1.08,
+            -0.185
+          ],
+          "radius": 0.078,
+          "height": 0.02,
+          "material": "monitor_glass",
+          "sides": 9
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.15,
+            0.69,
+            -0.16
+          ],
+          "radius": 0.065,
+          "height": 0.04,
+          "material": "warning_yellow",
+          "sides": 8
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            -0.15,
+            0.48,
+            -0.17
+          ],
+          "end": [
+            -0.15,
+            0.18,
+            -0.17
+          ],
+          "radius_start": 0.026,
+          "radius_end": 0.018,
+          "material": "rubber",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            -0.15,
+            1.3,
+            -0.16
+          ],
+          "radii": [
+            0.035,
+            0.035,
+            0.025
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.15,
+            1.08,
+            -0.15
+          ],
+          "radius": 0.105,
+          "height": 0.055,
+          "material": "medical_plastic",
+          "sides": 9
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.15,
+            1.08,
+            -0.185
+          ],
+          "radius": 0.078,
+          "height": 0.02,
+          "material": "monitor_glass",
+          "sides": 9
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.15,
+            0.69,
+            -0.16
+          ],
+          "radius": 0.065,
+          "height": 0.04,
+          "material": "warning_yellow",
+          "sides": 8
+        },
+        {
+          "type": "tapered_tube",
+          "start": [
+            0.15,
+            0.48,
+            -0.17
+          ],
+          "end": [
+            0.15,
+            0.18,
+            -0.17
+          ],
+          "radius_start": 0.026,
+          "radius_end": 0.018,
+          "material": "rubber",
+          "sides": 7
+        },
+        {
+          "type": "ellipsoid",
+          "center": [
+            0.15,
+            1.3,
+            -0.16
+          ],
+          "radii": [
+            0.035,
+            0.035,
+            0.025
+          ],
+          "material": "scuffed_leather",
+          "subdivisions": 1
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.2,
+            -0.12
+          ],
+          "size": [
+            0.38,
+            0.1,
+            0.03
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.22,
+            1.43,
+            0
+          ],
+          "end": [
+            0.22,
+            1.43,
+            0
+          ],
+          "radius": 0.022,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.82,
+            -0.145
+          ],
+          "size": [
+            0.32,
+            0.1,
+            0.025
+          ],
+          "material": "warning_yellow"
+        }
+      ]
+    },
+    {
+      "name": "SB_overhead_pipe_tray",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.06,
+            0
+          ],
+          "size": [
+            1.55,
+            0.08,
+            0.45
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.13,
+            -0.18
+          ],
+          "size": [
+            1.48,
+            0.06,
+            0.05
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.13,
+            0.18
+          ],
+          "size": [
+            1.48,
+            0.06,
+            0.05
+          ],
+          "material": "rust"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.6,
+            0.13,
+            -0.16
+          ],
+          "end": [
+            -0.6,
+            0.13,
+            0.16
+          ],
+          "radius": 0.018,
+          "material": "medical_plastic",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.3,
+            0.13,
+            -0.16
+          ],
+          "end": [
+            -0.3,
+            0.13,
+            0.16
+          ],
+          "radius": 0.018,
+          "material": "medical_plastic",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0,
+            0.13,
+            -0.16
+          ],
+          "end": [
+            0,
+            0.13,
+            0.16
+          ],
+          "radius": 0.018,
+          "material": "medical_plastic",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.3,
+            0.13,
+            -0.16
+          ],
+          "end": [
+            0.3,
+            0.13,
+            0.16
+          ],
+          "radius": 0.018,
+          "material": "medical_plastic",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.6,
+            0.13,
+            -0.16
+          ],
+          "end": [
+            0.6,
+            0.13,
+            0.16
+          ],
+          "radius": 0.018,
+          "material": "medical_plastic",
+          "sides": 5
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.58,
+            0.1,
+            -0.2
+          ],
+          "end": [
+            -0.58,
+            0.32,
+            -0.2
+          ],
+          "radius": 0.03,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.58,
+            0.1,
+            0.2
+          ],
+          "end": [
+            -0.58,
+            0.32,
+            0.2
+          ],
+          "radius": 0.03,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.58,
+            0.1,
+            -0.2
+          ],
+          "end": [
+            0.58,
+            0.32,
+            -0.2
+          ],
+          "radius": 0.03,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.58,
+            0.1,
+            0.2
+          ],
+          "end": [
+            0.58,
+            0.32,
+            0.2
+          ],
+          "radius": 0.03,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.7,
+            0.36,
+            0
+          ],
+          "end": [
+            0.7,
+            0.36,
+            0
+          ],
+          "radius": 0.045,
+          "material": "painted_metal",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.7,
+            0.27,
+            0.11
+          ],
+          "end": [
+            0.7,
+            0.27,
+            0.11
+          ],
+          "radius": 0.025,
+          "material": "rubber",
+          "sides": 6
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.26,
+            0.2
+          ],
+          "size": [
+            0.4,
+            0.08,
+            0.045
+          ],
+          "material": "warning_yellow"
+        }
+      ]
+    },
+    {
+      "name": "SB_crash_cart",
+      "primitives": [
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.6,
+            0
+          ],
+          "size": [
+            0.88,
+            0.16,
+            0.57
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.78,
+            0
+          ],
+          "size": [
+            0.82,
+            0.24,
+            0.52
+          ],
+          "material": "medical_plastic"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.13999999999999996,
+            -0.273
+          ],
+          "size": [
+            0.73,
+            0.14,
+            0.022
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.38,
+            -0.273
+          ],
+          "size": [
+            0.73,
+            0.14,
+            0.022
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.62,
+            -0.273
+          ],
+          "size": [
+            0.73,
+            0.14,
+            0.022
+          ],
+          "material": "painted_metal"
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.28,
+            0.68,
+            0.22
+          ],
+          "end": [
+            -0.28,
+            0.98,
+            0.22
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.28,
+            0.68,
+            0.22
+          ],
+          "end": [
+            0.28,
+            0.98,
+            0.22
+          ],
+          "radius": 0.025,
+          "material": "rust",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.28,
+            0.98,
+            0.22
+          ],
+          "end": [
+            0.28,
+            0.98,
+            0.22
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "tube",
+          "start": [
+            -0.34,
+            0.42,
+            0.18
+          ],
+          "end": [
+            -0.34,
+            0.17,
+            0.18
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.34,
+            0.12,
+            0.18
+          ],
+          "radius": 0.085,
+          "height": 0.06,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            -0.34,
+            0.12,
+            -0.18
+          ],
+          "radius": 0.085,
+          "height": 0.06,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "tube",
+          "start": [
+            0.34,
+            0.42,
+            0.18
+          ],
+          "end": [
+            0.34,
+            0.17,
+            0.18
+          ],
+          "radius": 0.025,
+          "material": "painted_metal",
+          "sides": 6
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.34,
+            0.12,
+            0.18
+          ],
+          "radius": 0.085,
+          "height": 0.06,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.34,
+            0.12,
+            -0.18
+          ],
+          "radius": 0.085,
+          "height": 0.06,
+          "material": "rubber",
+          "sides": 8
+        },
+        {
+          "type": "box",
+          "center": [
+            0,
+            0.88,
+            -0.29
+          ],
+          "size": [
+            0.42,
+            0.09,
+            0.028
+          ],
+          "material": "warning_yellow"
+        },
+        {
+          "type": "cylinder",
+          "center": [
+            0.2,
+            0.89,
+            -0.32
+          ],
+          "radius": 0.035,
+          "height": 0.025,
+          "material": "rust",
+          "sides": 7
+        },
+        {
+          "type": "box",
+          "center": [
+            -0.2,
+            0.9,
+            -0.31
+          ],
+          "size": [
+            0.07,
+            0.08,
+            0.018
+          ],
+          "material": "monitor_glass"
         }
       ]
     }

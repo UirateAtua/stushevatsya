@@ -375,6 +375,79 @@ def make_paper():
     return rows
 
 
+def make_worn_cloth():
+    """Tileable, coarse workwear weave with worn directional fibres."""
+    broad = Noise(151)
+    fine = Noise(152)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            warp = 3.2 if x % 4 == 0 else (-1.0 if x % 4 == 1 else 0.0)
+            weft = 2.4 if y % 4 == 0 else (-0.8 if y % 4 == 1 else 0.0)
+            mottle = (broad.fbm(x, y, (0.65, 0.35), (4, 8)) - 0.5) * 17.0
+            fibre = (fine.sample(x, y, 32) - 0.5) * 9.0
+            abrasion = max(0.0, broad.fbm(x, y, (0.7, 0.3), (4, 8)) - 0.70) * 22.0
+            value = 48.0 + warp + weft + mottle + fibre - abrasion
+            row.append((value * 0.94, value * 1.02, value * 0.86))
+        rows.append(row)
+    return rows
+
+
+def make_pale_skin():
+    """Desaturated, sickly skin tone; low-contrast mottle, no baked highlights."""
+    broad = Noise(161)
+    fine = Noise(162)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            mottle = (broad.fbm(x, y, (0.55, 0.30, 0.15), (4, 8, 16)) - 0.5) * 15.0
+            pore = (fine.sample(x, y, 32) - 0.5) * 5.0
+            cool = math.sin((x * 0.7 + y * 0.19) * 0.22) * 1.8
+            value = 83.0 + mottle + pore
+            row.append((value * 1.02 + 1.0, value * 0.91 + cool, value * 0.82 + cool * 1.3))
+        rows.append(row)
+    return rows
+
+
+def make_scuffed_leather():
+    """Dark work-boot leather with wrapped grain, scuffs and tiny scratches."""
+    broad = Noise(171)
+    fine = Noise(172)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            grain = broad.fbm(x, y, (0.55, 0.30, 0.15), (4, 8, 16))
+            scratches = fine.sample(x, y, 32) - 0.5
+            crease = math.sin((y * 0.28 + math.sin(x * 0.11) * 1.7) * 2.0) * 2.2
+            worn = max(0.0, grain - 0.64) * 28.0
+            value = 37.0 + (grain - 0.5) * 20.0 + scratches * 7.0 + crease + worn
+            row.append((value * 1.22, value * 0.91, value * 0.70))
+        rows.append(row)
+    return rows
+
+
+def make_medical_plastic():
+    """Aged grey-green moulded plastic with dirt in seams and subtle scratches."""
+    broad = Noise(181)
+    fine = Noise(182)
+    rows = []
+    for y in range(SIZE):
+        row = []
+        for x in range(SIZE):
+            edge = min(x % 16, 16 - x % 16, y % 16, 16 - y % 16)
+            dirt = max(0.0, 1.0 - edge / 3.0) * 8.0
+            mottle = (broad.fbm(x, y, (0.6, 0.4), (4, 8)) - 0.5) * 17.0
+            scratch = (fine.sample(x, y, 32) - 0.5) * 5.0
+            chip = 13.0 if broad.sample(x, y, 16) > 0.90 else 0.0
+            value = 91.0 + mottle + scratch - dirt - chip
+            row.append((value * 0.96, value * 1.02, value * 0.89))
+        rows.append(row)
+    return rows
+
+
 TEXTURES = {
     "stained_concrete": make_stained_concrete,
     "dirty_tile": make_dirty_tile,
@@ -390,6 +463,10 @@ TEXTURES = {
     "monitor_glass": make_monitor_glass,
     "wilted_foliage": make_wilted_foliage,
     "paper": make_paper,
+    "worn_cloth": make_worn_cloth,
+    "pale_skin": make_pale_skin,
+    "scuffed_leather": make_scuffed_leather,
+    "medical_plastic": make_medical_plastic,
 }
 
 

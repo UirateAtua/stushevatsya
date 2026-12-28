@@ -4,8 +4,9 @@ A small first-person horror game in a PSX / early-3D style, for Windows and Linu
 C++17 and raylib 6.2. The title is temporary.
 
 **Status:** M10 multi-map campaign progression, M11 multi-enemy AI and adaptive
-pacing, M12 accessibility options, and M13 hiding camera animations, surface-aware
-footsteps, ambient sound zones and the expanded PSX asset set are implemented.
+pacing, M12 accessibility, M13 hiding/audio feel and M14 character/geometry quality
+are implemented. M14 upgrades the procedural PSX asset library to 70 models with
+faceted character geometry and a broader set of medical/facility props.
 The game retains the PSX-style rendering and content pipeline, deterministic fixed-tick
 simulation, environmental scares, hiding and note overlays, and the two connected
 generic test maps (`relay` and `annex`). FOV, head bob, crouch and other existing
@@ -66,7 +67,7 @@ into `assets/maps/<name>/map.json` plus `.cmesh` files. Before cooking, the Blen
 source checker validates every referenced `.sbmesh.json` file, object name, triangle,
 normal, UV and project-relative path. The cooked-asset checker verifies every chunk,
 door and pickup texture/mesh path component by component with exact case, 64x64 PNG
-textures, all fourteen runtime WAVs as 16-bit mono PCM, unique view names and required
+textures, all twenty-three runtime WAVs as 16-bit mono PCM, unique view names and required
 views. These checkers and `tools/check_views.py` have self-tests in `ctest`.
 Cooked output is ignored by git; never hand-edit it.
 
@@ -235,7 +236,7 @@ creature on screen.
 a fluorescent buzz loop, three authored ambient beds (pipe resonance, water drips and
 ventilation), and one-shots for doors, footsteps, UI, enemy movement/state changes,
 bottles, scares, hiding and note rustle. Surface-specific concrete, tile, metal and wood
-footsteps use separate timbres. All twenty runtime WAVs are checked as 16-bit mono PCM.
+footsteps use separate timbres. All twenty-three runtime WAVs are checked as 16-bit mono PCM.
 
 Room floor materials select a default footstep surface; a level may override it with
 `footstep_surface`. The cooker emits non-overlapping rectangular `footstep_zones` with
@@ -250,8 +251,27 @@ device can be opened the game warns and continues silently.
 Entering and leaving a nook now eases the first-person camera through its authored
 stand/hide positions, including a small duck-under/stand-up dip and smooth yaw/pitch
 interpolation. Movement remains locked until the leave animation completes. The
-first-person game does not render a player body; the expanded character mesh is used
-for static set dressing and future NPC scenes.
+first-person game does not render a player body; character meshes are static set dressing
+and future NPC assets, not a visible player model or a skeletal animation system.
+
+## M14 character and geometry quality
+The asset generator now supports faceted ellipsoids (32/128 triangle variants), tapered
+tubes for limbs and fittings, and bounded custom polygon meshes. The default workwear
+figure has a shaped torso, neck/head, separated jacket sleeves, forearms, hands, legs,
+boots, collar, pockets, harness and belt details. Maintenance and patient figures share
+the same metre-scale proportions but use different clothing and equipment. All remain
+featureless/faceless placeholders.
+
+Four tileable materials were added: worn cloth, pale skin, scuffed leather and aged
+medical plastic. The model generator and Blender interchange checker use the generated
+texture catalog as the material source of truth, so a mesh cannot silently reference a
+texture that the cooker does not generate.
+
+The source library now contains 70 models and 820 primitive entries. Four additional
+facility assets (medical bed, wall oxygen console, overhead pipe tray and crash cart)
+are placed in Relay and Annex. Static stalker/crawler source geometry also gained more
+organic faceted volumes and tapered limbs. Live enemy animation continues to use the
+existing procedural renderer; these source models are not animated rigs.
 
 ## Headless smoke test
 `--smoke-test` runs fixed-tick input with no window, GL or audio and exits 0 or 1.
@@ -423,17 +443,17 @@ barriers, fences, barricades, benches and street lamps); vegetation (potted plan
 dead tree, conifer, broadleaf tree, fern, shrub and stump); and three faceless mannequin
 poses for static set dressing.
 
-The library now contains 66 models, including a more detailed faceless default
-workwear character, maintenance and patient variants, improved stalker/crawler source
-silhouettes, and reusable lockers, carts, drains, pipe junctions, generators, stretchers,
-intercoms, ceiling fixtures, vents and cable coils. Selected pieces are placed in Relay
-and Annex and validated through the normal source-asset cooker. These static source
-meshes are set dressing and future NPC assets, not a skeleton/animation system. The live
-enemy remains a separate procedural low-poly rig assembled at render time; its stalker,
-crawler and heavy silhouettes now have additional anatomical layers while retaining
-distance-driven gait, idle scanning and chase/fail poses. All are rendered through the
-world shader, so flashlight, fog and PSX vertex snapping still apply. The pack keeps a
-shared muted palette, low-sided primitives, flat-shaded facets and metre-scale proportions.
+The library now contains 70 models and 820 source primitive entries. It includes a
+rebuilt faceless default workwear character, maintenance and patient variants, richer
+stalker/crawler source meshes, lockers, carts, drains, pipe junctions, generators,
+stretchers, intercoms, ceiling fixtures, vents, cable coils, a medical bed, an oxygen
+console, an overhead pipe tray and a crash cart. Selected pieces are placed in Relay and
+Annex and validated through the normal source-asset cooker. The generator provides
+faceted ellipsoids, tapered tubes and convex polygon meshes, and the texture catalog
+adds worn cloth, pale skin, scuffed leather and medical plastic. These source meshes are
+static set dressing/future NPC assets, not a skeleton animation system. Live enemies
+remain procedural low-poly rigs assembled at render time. The pack keeps a shared muted
+palette, flat-shaded facets and metre-scale proportions.
 
 Regenerate manually with `python3 tools/gen_asset_library.py`. Edit the JSON spec,
 not the generated `asset_library.sbmesh.json` file. The generated interchange is

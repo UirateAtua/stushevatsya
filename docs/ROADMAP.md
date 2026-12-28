@@ -44,6 +44,19 @@ maps and passes the same source-asset validation/cook pipeline.
 The defaults are initial authored values; real Windows/Linux play sessions should still
 tune detection, hide-search chance, battery life, footstep radii and ambient balance.
 
+### M14: character and geometry quality — implemented
+Rebuilt the faceless default workwear, maintenance and patient figures with shaped low-poly
+geometry rather than a stack of boxes. The source generator now supports faceted
+ellipsoids, tapered tubes and bounded convex polygon meshes. Added worn-cloth, pale-skin,
+scuffed-leather and aged-medical-plastic textures, and made both generator and Blender
+source validation check the shared material catalog.
+
+The library now contains 70 models / 820 primitive entries. Four new medical/facility
+props (bed, oxygen console, overhead pipe tray and crash cart) are placed in the Relay
+and Annex fixtures. Stalker/crawler source meshes also gain more organic volumes and
+tapered appendages. Static character source meshes remain set dressing; live enemy rigs
+remain procedural, and the first-person player remains invisible by design.
+
 ## Housekeeping, between updates
 - Play on a real Windows PC and check frame rate, mouse feel and readability.
 - Split `game.cpp`, `save_game.cpp` and `test_main.cpp` by system.

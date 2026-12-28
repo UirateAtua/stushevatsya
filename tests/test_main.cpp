@@ -785,6 +785,20 @@ void test_enemy_awareness_and_stealth() {
     const int slow = ticks_to_chase(sneaking);
     CHECK(fast > 1 && slow > fast);
 
+    // The render pose interpolates the distance-driven gait and detects a stopped actor.
+    sb::EnemyState animated;
+    animated.active = true;
+    animated.prev_pos = sb::Vec3{0.0f, 0.0f, 0.0f};
+    animated.pos = sb::Vec3{0.5f, 0.0f, 0.0f};
+    animated.prev_gait_phase = 1.0f;
+    animated.gait_phase = 3.0f;
+    const sb::EnemyRenderState walking_pose = sb::enemy_render_state(animated, 0.25f);
+    CHECK(walking_pose.active && walking_pose.moving);
+    CHECK(near(walking_pose.gait_phase, 1.5f, 1e-5f));
+    animated.prev_pos = animated.pos;
+    const sb::EnemyRenderState idle_pose = sb::enemy_render_state(animated, 1.0f);
+    CHECK(!idle_pose.moving);
+
     sb::EnemyConfig tuned = config;
     CHECK(sb::enemy_set_tuning(tuned, "chase_speed", 3.5f) && near(tuned.chase_speed, 3.5f));
     CHECK(!sb::enemy_set_tuning(tuned, "no_such_field", 1.0f));
@@ -2142,6 +2156,8 @@ void test_cooked_enemy_integration() {
     CHECK(near(game.enemy.pos.x, replay.enemy.pos.x, 1e-5f));
     CHECK(near(game.enemy.pos.z, replay.enemy.pos.z, 1e-5f));
     CHECK(game.enemy.mode == replay.enemy.mode);
+    CHECK(std::isfinite(game.enemy.gait_phase));
+    CHECK(near(game.enemy.gait_phase, replay.enemy.gait_phase, 1e-5f));
 
     // In the hall, line of sight escalates patrol to chase and the enemy can
     // actually reach the player. This also guards against replans walking back

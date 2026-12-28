@@ -159,6 +159,141 @@ void draw_wire_aabb(const Aabb& box, Color color) {
     rlEnd();
 }
 
+
+Vector3 actor_point(const Vec3& root, float yaw_degrees, float x, float y, float z, float bob) {
+    constexpr float kActorPi = 3.14159265358979323846f;
+    const float yaw = yaw_degrees * (kActorPi / 180.0f);
+    const float c = std::cos(yaw);
+    const float s = std::sin(yaw);
+    return Vector3{root.x + x * c - z * s, root.y + y + bob, root.z + x * s + z * c};
+}
+
+void draw_actor_capsule(const Vec3& root, float yaw, float bob, float x0, float y0, float z0,
+                        float x1, float y1, float z1, float radius, Color color) {
+    DrawCapsule(actor_point(root, yaw, x0, y0, z0, bob),
+                actor_point(root, yaw, x1, y1, z1, bob), radius, 3, 5, color);
+}
+
+void draw_actor_sphere(const Vec3& root, float yaw, float bob, float x, float y, float z,
+                       float radius, Color color) {
+    DrawSphereEx(actor_point(root, yaw, x, y, z, bob), radius, 3, 5, color);
+}
+
+void draw_actor_claw(const Vec3& root, float yaw, float bob, float x0, float y0, float z0,
+                     float x1, float y1, float z1, Color color) {
+    DrawCylinderEx(actor_point(root, yaw, x0, y0, z0, bob),
+                   actor_point(root, yaw, x1, y1, z1, bob), 0.027f, 0.003f, 5, color);
+}
+
+// A compact, faceless creature assembled from low-sided capsules and spheres.
+// All parts use the world shader, so flashlight, fog and PSX vertex snapping apply.
+void draw_enemy_creature(const EnemyRenderState& enemy, float animation_time, bool lunge) {
+    constexpr float kPi = 3.14159265358979323846f;
+    const bool chasing = enemy.mode == EnemyMode::Chase;
+    const bool searching = enemy.mode == EnemyMode::Search || enemy.mode == EnemyMode::Investigate;
+    const float phase = enemy.gait_phase;
+    const float idle_sway = std::sin(animation_time * (searching ? 2.4f : 1.15f));
+    const float left_stride = enemy.moving ? std::sin(phase) : idle_sway * 0.035f;
+    const float right_stride = enemy.moving ? -std::sin(phase) : -idle_sway * 0.035f;
+    const float bob = enemy.moving ? 0.018f + std::fabs(std::sin(phase * 2.0f)) * (chasing ? 0.055f : 0.026f)
+                                   : 0.012f * std::sin(animation_time * 2.0f);
+    const float lean = lunge ? 0.26f : (chasing ? 0.16f : (searching ? 0.07f : 0.015f));
+    const float scan = std::sin(animation_time * (enemy.mode == EnemyMode::Search ? 3.2f : 1.35f)) *
+                       (enemy.mode == EnemyMode::Search ? 0.105f : (searching ? 0.06f : 0.025f));
+    const float arm_drive = enemy.moving ? 1.0f : 0.22f;
+    const float lunge_reach = lunge ? 0.20f : 0.0f;
+
+    const Color hide{43, 51, 45, 255};
+    const Color flesh{61, 71, 61, 255};
+    const Color raised{78, 82, 70, 255};
+    const Color tendon{54, 59, 52, 255};
+    const Color socket{17, 20, 18, 255};
+    const Color cut{76, 48, 42, 255};
+
+    // Pelvis, rib cage and an unusually long neck make the silhouette readable at distance.
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.0f, 0.62f, 0.0f,
+                       0.0f, 0.91f, -lean * 0.38f, 0.205f, hide);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.0f, 0.82f, -lean * 0.30f,
+                       0.0f, 1.34f, -lean, 0.225f, flesh);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -0.18f, 1.28f, -lean * 0.82f,
+                       0.18f, 1.28f, -lean * 0.82f, 0.105f, raised);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.0f, 1.29f, -lean,
+                       0.0f, 1.49f, -lean * 1.32f, 0.085f, tendon);
+
+    const float head_x = scan;
+    const float head_y = 1.63f + (chasing ? 0.015f : 0.0f);
+    const float head_z = -0.035f - lean * 1.42f;
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, head_x, head_y, head_z, 0.165f, flesh);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, head_x, 1.54f, head_z - 0.085f,
+                       head_x, 1.49f, head_z - 0.145f, 0.065f, hide);
+    // Deep eye sockets and a narrow mouth; no bright eyes or human facial features.
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, head_x - 0.058f, 1.655f, head_z - 0.142f,
+                      0.027f, socket);
+    draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, head_x + 0.058f, 1.655f, head_z - 0.142f,
+                      0.027f, socket);
+    draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, head_x - 0.055f, 1.555f, head_z - 0.152f,
+                       head_x + 0.055f, 1.555f, head_z - 0.152f, 0.014f, cut);
+
+    // Low dorsal ridges break the outline without turning it into a spiky fantasy creature.
+    for (int ridge = 0; ridge < 3; ++ridge) {
+        const float y = 1.22f - static_cast<float>(ridge) * 0.16f;
+        const float z = 0.15f + lean * 0.45f;
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, -0.055f, y, z,
+                           0.0f, y + 0.10f, z + 0.09f, 0.045f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, 0.055f, y, z,
+                           0.0f, y + 0.10f, z + 0.09f, 0.045f, raised);
+    }
+
+    // Long arms swing opposite the legs; the failed-state pose reaches forward.
+    for (int side_index = 0; side_index < 2; ++side_index) {
+        const float side = side_index == 0 ? -1.0f : 1.0f;
+        const float swing = (side_index == 0 ? -left_stride : -right_stride) * arm_drive;
+        const float shoulder_x = side * 0.255f;
+        const float elbow_x = side * 0.345f;
+        const float wrist_x = side * 0.405f;
+        const float shoulder_z = -lean * 0.82f;
+        const float elbow_z = shoulder_z - swing * 0.11f;
+        const float wrist_z = shoulder_z - swing * (chasing ? 0.23f : 0.12f) - lunge_reach;
+        const float wrist_y = 0.29f + (chasing ? std::max(0.0f, swing) * 0.07f : 0.0f) + (lunge ? 0.10f : 0.0f);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, shoulder_x, 1.26f, shoulder_z, 0.13f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, shoulder_x, 1.24f, shoulder_z,
+                           elbow_x, 0.79f, elbow_z, 0.105f, flesh);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, elbow_x, 0.79f, elbow_z, 0.082f, tendon);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, elbow_x, 0.78f, elbow_z,
+                           wrist_x, wrist_y, wrist_z, 0.075f, flesh);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, wrist_x, wrist_y, wrist_z, 0.073f, hide);
+        for (int finger = -1; finger <= 1; ++finger) {
+            const float spread = static_cast<float>(finger) * 0.045f;
+            draw_actor_claw(enemy.pos, enemy.yaw_degrees, bob,
+                            wrist_x + spread * 0.45f, wrist_y - 0.015f, wrist_z - 0.025f,
+                            wrist_x + spread, wrist_y - 0.095f, wrist_z - 0.16f, tendon);
+        }
+    }
+
+    // Bent legs alternate their stride; the chase cycle lifts the knees higher.
+    for (int side_index = 0; side_index < 2; ++side_index) {
+        const float side = side_index == 0 ? -1.0f : 1.0f;
+        const float stride = side_index == 0 ? left_stride : right_stride;
+        const float lift = enemy.moving ? std::max(0.0f, std::sin(phase + (side_index == 0 ? 0.0f : kPi))) *
+                                              (chasing ? 0.13f : 0.055f)
+                                        : 0.0f;
+        const float hip_x = side * 0.13f;
+        const float knee_x = side * 0.165f;
+        const float ankle_x = side * 0.155f;
+        const float knee_z = -stride * 0.13f;
+        const float ankle_z = -stride * (chasing ? 0.28f : 0.19f);
+        const float ankle_y = 0.105f + lift;
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, hip_x, 0.78f, 0.0f,
+                           knee_x, 0.41f + lift * 0.25f, knee_z, 0.12f, flesh);
+        draw_actor_sphere(enemy.pos, enemy.yaw_degrees, bob, knee_x, 0.41f + lift * 0.25f,
+                          knee_z, 0.085f, raised);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, knee_x, 0.41f + lift * 0.25f, knee_z,
+                           ankle_x, ankle_y, ankle_z, 0.082f, tendon);
+        draw_actor_capsule(enemy.pos, enemy.yaw_degrees, bob, ankle_x, ankle_y, ankle_z,
+                           ankle_x, 0.065f + lift, ankle_z - 0.16f, 0.065f, hide);
+    }
+}
+
 // Conservative bounding-sphere test against the camera frustum and fog end.
 bool sphere_visible(const float center[3], float radius, const Vec3& cam, const CameraBasis& basis,
                     float tan_half_y, float aspect, float fog_end) {
@@ -454,12 +589,12 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
     }
 
     if (debug.enemy.active) {
-        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
-        rlSetTexture(0);
-        const Vec3 p = debug.enemy.pos;
-        DrawCube(Vector3{p.x, p.y + 0.85f, p.z}, 0.52f, 1.7f, 0.52f, Color{112, 116, 118, 255});
-        DrawCubeWires(Vector3{p.x, p.y + 0.85f, p.z}, 0.54f, 1.72f, 0.54f, Color{34, 37, 39, 255});
+        const float creature_tint[3] = {1.0f, 1.0f, 1.0f};
+        SetShaderValue(renderer.world_shader, renderer.loc_tint,
+                       creature_tint, SHADER_UNIFORM_VEC3);
         rlSetShader(renderer.world_shader.id, renderer.world_shader.locs);
+        rlSetTexture(0);
+        draw_enemy_creature(debug.enemy, debug.animation_time, debug.enemy_lunge);
     }
 
     if (debug.show_colliders && debug.world != nullptr) {

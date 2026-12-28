@@ -464,3 +464,17 @@ and trees visually related. The three faceless mannequin poses are static set-dr
 meshes, not animated actors. Exterior trees and modular building pieces are available
 for future spaces; the current relay remains indoors. Six facility props are placed in
 the relay as a representative usage pass.
+
+
+## Procedural character motion (2026-12-28)
+
+The static SBMESH format stays version 1 and remains the source for reusable posed
+character/creature silhouettes. The live enemy is articulated procedurally in the renderer
+from low-sided capsules and spheres rather than adding a skeletal file format or runtime
+animation dependency. Its gait phase advances from distance travelled in the fixed 60 Hz
+enemy simulation and is interpolated with the actor position, so animation speed follows
+actual patrol/chase movement and remains deterministic. Idle breathing/head scanning use
+the game tick clock. This is presentation-only state and is intentionally not serialized.
+The actor uses the existing world shader and white default texture, preserving flashlight,
+fog and vertex snap treatment. A failed-state reach pose is a frozen presentation of the
+existing catch result, not a new gameplay attack state.

@@ -115,6 +115,9 @@ struct EnemyState {
     float noise_confidence = 0.0f;
     NoiseKind last_noise_kind = NoiseKind::Footstep;
     float step_distance = 0.0f;
+    // Presentation-only gait phase, advanced from travelled distance for deterministic animation.
+    float gait_phase = 0.0f;
+    float prev_gait_phase = 0.0f;
     Vec3 last_known{};
     std::vector<Vec3> search_visited;
     float awareness = 0.0f;  // 0..1; a chase starts at 1
@@ -135,6 +138,8 @@ struct EnemyRenderState {
     bool active = false;
     Vec3 pos{};
     float yaw_degrees = 0.0f;
+    float gait_phase = 0.0f;
+    bool moving = false;
     EnemyMode mode = EnemyMode::Patrol;
 };
 

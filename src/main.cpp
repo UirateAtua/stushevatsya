@@ -551,6 +551,8 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::game_door_render_positions(game, alpha, door_positions.data());
         sb::DebugRenderState debug;
         debug.enemy = sb::enemy_render_state(game.enemy, alpha);
+        debug.animation_time = (static_cast<float>(game.tick_count) + alpha) / 60.0f;
+        debug.enemy_lunge = game.failed;
         if (show_colliders) {
             debug.show_colliders = true;
             debug.world = &game.world;

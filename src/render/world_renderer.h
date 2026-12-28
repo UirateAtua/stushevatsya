@@ -114,6 +114,8 @@ struct DebugRenderState {
     float player_half_extent = 0.3f;
     float player_height = 1.75f;
     EnemyRenderState enemy{};
+    float animation_time = 0.0f;
+    bool enemy_lunge = false;
 };
 
 // UI state for one frame. Menu draws into the internal target after post;

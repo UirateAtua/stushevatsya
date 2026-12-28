@@ -310,11 +310,17 @@ barriers, fences, barricades, benches and street lamps); vegetation (potted plan
 dead tree, conifer, broadleaf tree, fern, shrub and stump); and three faceless mannequin
 poses for static set dressing.
 
-The mannequins are static meshes, not rigged/animated actors and not replacements for
-the live enemy. Trees and building modules are generic assets for future spaces; the
-current relay remains an indoor level. Six new props are placed in the relay as a
-representative usage pass. The pack uses a shared muted palette, low-sided primitives,
-flat-shaded facets and metre-scale proportions.
+The first three faceless mannequin poses remain static set dressing. Eight additional
+generic human and creature silhouettes cover workwear, a long coat, crouching and prone
+poses plus stalker, crawler, tall and heavy creature proportions. These static meshes are
+available for future scenes; they are not skeletons or NPC logic. The live enemy now has
+a separate procedural low-poly rig assembled at render time, with distance-driven
+alternating steps, body bob, opposing arm swing, head scanning, a faster chase gait and
+a forward-reach fail pose. It is rendered through the world shader, so the flashlight,
+fog and PSX vertex snapping still affect it. Trees and building modules remain generic
+assets for future spaces; the current relay remains indoors. Six new props are placed in
+the relay as a representative usage pass. The pack uses a shared muted palette,
+low-sided primitives, flat-shaded facets and metre-scale proportions.
 
 Regenerate manually with `python3 tools/gen_asset_library.py`. Edit the JSON spec,
 not the generated `asset_library.sbmesh.json` file. The generated interchange is

@@ -379,6 +379,7 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
     if (!enemy.active) return;
     enemy.prev_pos = enemy.pos;
     enemy.prev_yaw_degrees = enemy.yaw_degrees;
+    enemy.prev_gait_phase = enemy.gait_phase;
     const float dt = kTickSeconds;
 
     enemy.noise_memory_timer = std::max(0.0f, enemy.noise_memory_timer - dt);
@@ -564,6 +565,7 @@ void enemy_tick(EnemyState& enemy, World& world, Vec3 player_pos, Rng& rng, cons
                 const float max_turn = 540.0f * dt;
                 enemy.yaw_degrees = wrap_yaw(enemy.yaw_degrees + std::clamp(turn, -max_turn, max_turn));
                 const float moved_total = distance_xz(move_start, enemy.pos);
+                enemy.gait_phase += moved_total * (kTwoPi / 1.4f);
                 enemy.step_distance += moved_total;
                 if (enemy.step_distance >= config.step_length) {
                     enemy.step_distance -= config.step_length;
@@ -622,6 +624,8 @@ EnemyRenderState enemy_render_state(const EnemyState& enemy, float alpha) {
                      enemy.prev_pos.z + (enemy.pos.z - enemy.prev_pos.z) * a};
     float delta = angle_delta_degrees(enemy.yaw_degrees, enemy.prev_yaw_degrees);
     state.yaw_degrees = wrap_yaw(enemy.prev_yaw_degrees + delta * a);
+    state.gait_phase = enemy.prev_gait_phase + (enemy.gait_phase - enemy.prev_gait_phase) * a;
+    state.moving = distance_xz(enemy.prev_pos, enemy.pos) > 1e-4f;
     return state;
 }
 

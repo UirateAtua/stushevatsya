@@ -1139,7 +1139,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     }
 
     const JsonValue* inventory = member(root, "inventory", error);
-    if (inventory == nullptr || !inventory->is_array() || inventory->items.size() > map.pickups.size()) {
+    if (inventory == nullptr || !inventory->is_array() || inventory->items.size() > 1024u) {
         return fail(error, "inventory has an invalid array size");
     }
     std::set<std::string> items;

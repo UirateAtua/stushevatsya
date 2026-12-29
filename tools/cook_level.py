@@ -624,12 +624,20 @@ def replace_directory_transactionally(staged_dir, target_dir):
             pass
 
 
-def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls=()):
-    """Compute flags reachable from pickup seeds through satisfiable triggers."""
+def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls=(), phones=(), plan_notes=()):
+    """Compute flags reachable from pickups, answerable phones and satisfiable triggers."""
     reachable = {pickup["sets_flag"] for pickup in pickups if pickup.get("sets_flag")}
     changed = True
     while changed:
         changed = False
+        for phone in phones:
+            required = phone.get("ring_flag", "")
+            produced = phone.get("answer_flag", "")
+            if required and required not in reachable:
+                continue
+            if produced and produced not in reachable:
+                reachable.add(produced)
+                changed = True
         for trigger in triggers:
             required = trigger.get("requires_flag", "")
             produced = trigger.get("sets_flag", "")
@@ -647,10 +655,14 @@ def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls
         need_flag(door.get("required_flag", ""), f"door {door['id']}")
     for trigger in triggers:
         need_flag(trigger.get("requires_flag", ""), f"trigger {trigger['id']}")
+    for phone in phones:
+        need_flag(phone.get("ring_flag", ""), f"phone {phone['id']}")
     for objective in objectives:
         need_flag(objective["done_flag"], f"objective {objective['text_key']}")
     for wall in draft_walls:
         need_flag(wall.get("requires_flag", ""), f"draft wall {wall['id']}")
+    for note in plan_notes:
+        need_flag(note.get("flag", ""), f"plan note {note['text_key']}")
     return reachable
 
 
@@ -2203,7 +2215,7 @@ def main():
         phones_out.append({"id": phone_id, "pos": [round_out(v) for v in phone_pos],
                            "ring_flag": ring_flag, "answer_flag": answer_flag, "lure": lure})
 
-    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs)
+    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs, phones_out, plan_notes_out)
 
     def cook_enemy(raw_enemy, prefix, enemy_id):
         if not isinstance(raw_enemy, dict):

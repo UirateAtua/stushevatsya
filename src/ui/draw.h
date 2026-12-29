@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "assets/map.h"
 #include "core/math.h"
 #include "game/settings.h"

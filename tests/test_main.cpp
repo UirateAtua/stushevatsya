@@ -1611,7 +1611,7 @@ void test_inventory_menu_and_settings_pages() {
     const std::size_t added = text.find(",\n  \"effects_volume\"");
     CHECK(added != std::string::npos);
     std::string old = text.substr(0, added) + "\n}\n";
-    old.replace(old.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 2");
+    old.replace(old.find("\"version\": 5"), std::string("\"version\": 5").size(), "\"version\": 2");
     sb::Settings parsed;
     CHECK(sb::settings_from_json(old, parsed, error));
     CHECK(near(parsed.gamma, 1.0f) && !parsed.show_fps);
@@ -2216,7 +2216,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 10") != std::string::npos);
+    CHECK(json.find("\"version\": 11") != std::string::npos);
     CHECK(json.find("\"additional_enemies\": [") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
@@ -2290,9 +2290,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 10");
+    const std::size_t version_pos = bad_version.find("\"version\": 11");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 10").size(), "\"version\": 11");
+    bad_version.replace(version_pos, std::string("\"version\": 11").size(), "\"version\": 12");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2785,7 +2785,8 @@ void test_settings_file_round_trip_and_corrupt() {
 
     std::string text;
     CHECK(sb::settings_to_json(defaults, text, error));
-    CHECK(text.find("\"version\": 4") != std::string::npos);
+    CHECK(text.find("\"version\": 5") != std::string::npos);
+    CHECK(sb::settings_key_binding(defaults, sb::ControlAction::Plan) == 81);
     sb::Settings parsed;
     CHECK(sb::settings_from_json(text, parsed, error));
     CHECK(near(parsed.master_volume, defaults.master_volume));
@@ -2833,7 +2834,29 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(sb::settings_key_binding(parsed, sb::ControlAction::MoveForward) == 66);
     CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Crouch) == 341);
 
-    // A version-3 file lacks the new properties and loads their defaults.
+    // Version 4 had eleven bindings. It migrates by adding Q as Plan; if a
+    // custom legacy binding already uses Q, migration selects the first free key.
+    std::string version_four = text;
+    const std::size_t old_keys = version_four.find("\"key_bindings\": [");
+    const std::size_t keys_end = version_four.find(']', old_keys);
+    const std::size_t keys_comma = version_four.rfind(',', keys_end);
+    CHECK(old_keys != std::string::npos && keys_end != std::string::npos && keys_comma != std::string::npos);
+    if (keys_comma != std::string::npos) version_four.erase(keys_comma, keys_end - keys_comma);
+    version_four.replace(version_four.find("\"version\": 5"),
+                         std::string("\"version\": 5").size(), "\"version\": 4");
+    CHECK(sb::settings_from_json(version_four, parsed, error));
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Plan) == 81);
+
+    std::string version_four_conflict = version_four;
+    const std::size_t conflict_keys = version_four_conflict.find("\"key_bindings\": [");
+    const std::size_t old_inventory = version_four_conflict.find("73", conflict_keys);
+    CHECK(old_inventory != std::string::npos);
+    if (old_inventory != std::string::npos) version_four_conflict.replace(old_inventory, 2, "81");
+    CHECK(sb::settings_from_json(version_four_conflict, parsed, error));
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Inventory) == 81);
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Plan) == 67);
+
+    // A version-3 file lacks the v4/v5 properties and loads their defaults.
     std::string version_three = text;
     const std::size_t v4_fields = version_three.find("  \"sound_captions\":");
     CHECK(v4_fields != std::string::npos);
@@ -2845,15 +2868,15 @@ void test_settings_file_round_trip_and_corrupt() {
             version_three += "\n}\n";
         }
     }
-    version_three.replace(version_three.find("\"version\": 4"),
-                          std::string("\"version\": 4").size(), "\"version\": 3");
+    version_three.replace(version_three.find("\"version\": 5"),
+                          std::string("\"version\": 5").size(), "\"version\": 3");
     CHECK(sb::settings_from_json(version_three, parsed, error));
     CHECK(parsed.sound_captions);
     CHECK(sb::settings_key_binding(parsed, sb::ControlAction::MoveForward) == 87);
 
     // Unknown version, malformed JSON, missing fields and out-of-range values fail.
     std::string bad = text;
-    bad.replace(bad.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 5");
+    bad.replace(bad.find("\"version\": 5"), std::string("\"version\": 5").size(), "\"version\": 6");
     CHECK(!sb::settings_from_json(bad, parsed, error));
     CHECK(!error.empty());
     CHECK(!sb::settings_from_json("{not json", parsed, error));
@@ -2888,7 +2911,7 @@ void test_settings_file_round_trip_and_corrupt() {
     const std::size_t crt_offset = legacy.find(crt_line);
     CHECK(crt_offset != std::string::npos);
     legacy.erase(crt_offset, crt_line.size());
-    legacy.replace(legacy.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 1");
+    legacy.replace(legacy.find("\"version\": 5"), std::string("\"version\": 5").size(), "\"version\": 1");
     CHECK(sb::settings_from_json(legacy, parsed, error));
     CHECK(near(parsed.crt_amount, defaults.crt_amount));
 

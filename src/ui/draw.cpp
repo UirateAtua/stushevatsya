@@ -239,7 +239,7 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
             "controls_bind_forward", "controls_bind_backward", "controls_bind_left",
             "controls_bind_right", "controls_bind_interact", "controls_bind_flashlight",
             "controls_bind_sprint", "controls_bind_crouch", "controls_bind_battery",
-            "controls_bind_throw", "controls_bind_inventory",
+            "controls_bind_throw", "controls_bind_inventory", "controls_bind_plan",
         };
         const float top = 36.0f;
         const float bottom = hint_y - 20.0f;

@@ -45,6 +45,7 @@ DebugKeys poll_debug_keys() {
     keys.toggle_noclip = IsKeyPressed(KEY_F3);
     keys.cycle_post = IsKeyPressed(KEY_F4);
     keys.reload_assets = IsKeyPressed(KEY_F5);
+    keys.toggle_draft_walls = IsKeyPressed(KEY_F6);
     keys.pause = IsKeyPressed(KEY_ESCAPE);
     return keys;
 }

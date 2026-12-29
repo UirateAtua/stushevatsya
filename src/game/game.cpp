@@ -16,6 +16,36 @@ constexpr float kStepLength = 0.8f;
 constexpr float kTwoPi = 6.28318530717958647692f;
 constexpr float kBobRadiansPerMetre = kTwoPi / kStepLength;
 
+bool find_nearest_standable_player_position(const World& world, Vec3 origin, float half_extent,
+                                                  Vec3& out_position) {
+    if (!world_player_overlaps(world, origin, half_extent)) {
+        out_position = origin;
+        return true;
+    }
+
+    const NavGrid& nav = world.nav;
+    float best_distance = std::numeric_limits<float>::infinity();
+    bool found = false;
+    for (int cz = 0; cz < nav.height; ++cz) {
+        for (int cx = 0; cx < nav.width; ++cx) {
+            if (!nav.walkable_cell(cx, cz)) continue;
+            Vec3 candidate = nav.cell_center(cx, cz);
+            candidate.y = origin.y;
+            if (world_player_overlaps(world, candidate, half_extent)) continue;
+
+            const float dx = candidate.x - origin.x;
+            const float dz = candidate.z - origin.z;
+            const float distance = dx * dx + dz * dz;
+            if (distance < best_distance) {
+                best_distance = distance;
+                out_position = candidate;
+                found = true;
+            }
+        }
+    }
+    return found;
+}
+
 bool check_movement_safety(const World& world, const GameConfig& config, std::string& error) {
     const float thinnest = world_min_collider_thickness(world);
     if (!(thinnest > 0.0f)) {
@@ -522,6 +552,14 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
         next.door_target_before[i] = next.world.doors[i].open_target ? 1u : 0u;
         next.door_progress_before[i] = next.world.doors[i].progress;
     }
+    Vec3 safe_spawn{};
+    if (!find_nearest_standable_player_position(next.world, next.player.pos,
+                                                 config.player.half_extent, safe_spawn)) {
+        error = "destination floor has no free position near its spawn";
+        return false;
+    }
+    next.player.pos = safe_spawn;
+    next.player.prev_pos = safe_spawn;
     if (!game_set_checkpoint(next, error)) return false;
     out = std::move(next);
     return true;

@@ -1205,6 +1205,7 @@ void test_plan_smudge_and_pencil_audio() {
     sb::GameState returned;
     CHECK(sb::game_enter_level(loaded_other, map, config, returned, error));
     CHECK(returned.plan.unreachable_ticks == 30);
+    CHECK(!sb::world_player_overlaps(returned.world, returned.player.pos, config.player.half_extent));
     CHECK(returned.plan.order.size() == 1u && returned.map.draft_walls[0].drawn);
 
     std::string save;

@@ -201,6 +201,7 @@ float noise_weight(NoiseKind kind) {
         case NoiseKind::Scare: return 1.42f;
         case NoiseKind::Impact: return 1.3f;
         case NoiseKind::Pencil: return 1.35f;
+        case NoiseKind::Phone: return 1.4f;
     }
     return 0.75f;
 }

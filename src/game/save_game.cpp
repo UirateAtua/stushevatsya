@@ -194,6 +194,21 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_vec3(hash, trigger.max);
         hash_float(hash, trigger.noise_radius);
         hash_byte(hash, trigger.checkpoint ? 1u : 0u);
+        hash_float(hash, trigger.line_seconds);
+        for (const std::string& line : trigger.lines) hash_string(hash, line);
+    }
+    hash_byte(hash, 0xebu);
+    for (const MapPhone& phone : map.phones) {
+        hash_string(hash, phone.id);
+        hash_vec3(hash, phone.pos);
+        hash_string(hash, phone.ring_flag);
+        hash_string(hash, phone.answer_flag);
+        hash_byte(hash, phone.lure ? 1u : 0u);
+    }
+    hash_byte(hash, 0xeau);
+    for (const MapPlanNote& note : map.plan_notes) {
+        hash_string(hash, note.flag);
+        hash_string(hash, note.text_key);
     }
     hash_byte(hash, 0xf8u);
     for (const MapObjective& objective : map.objectives) {
@@ -228,6 +243,7 @@ uint32_t map_signature(const RuntimeMap& map) {
         }
         hash_vec3(hash, map.enemy.spawn_pos);
         hash_float(hash, map.enemy.spawn_yaw_degrees);
+        hash_string(hash, map.enemy.wake_flag);
         for (const MapEnemyPoint& point : map.enemy.patrol) {
             hash_float(hash, point.pos[0]);
             hash_float(hash, point.pos[1]);
@@ -237,6 +253,11 @@ uint32_t map_signature(const RuntimeMap& map) {
         for (const auto& tuning : map.enemy.tuning) {
             hash_string(hash, tuning.first);
             hash_float(hash, tuning.second);
+        }
+        for (std::size_t i = 1; i < map.enemies.size(); ++i) {
+            hash_string(hash, map.enemies[i].id);
+            hash_string(hash, map.enemies[i].wake_flag);
+            hash_string(hash, map.enemies[i].archetype);
         }
     }
     hash_byte(hash, 0xf3u);
@@ -495,7 +516,7 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, std::string& error) {
         !read_number(root, "sight_memory_timer", enemy.sight_memory_timer, error) ||
         !read_number(root, "noise_memory_timer", enemy.noise_memory_timer, error) ||
         !read_number(root, "noise_confidence", enemy.noise_confidence, error) ||
-        !read_integer(root, "last_noise_kind", 0, static_cast<int>(NoiseKind::Pencil), last_noise_kind, error) ||
+        !read_integer(root, "last_noise_kind", 0, static_cast<int>(NoiseKind::Phone), last_noise_kind, error) ||
         !read_vec3(root, "last_noise_pos", enemy.last_noise_pos, error) ||
         !read_bool(root, "has_last_noise", enemy.has_last_noise, error) ||
         !read_number(root, "quiet_timer", enemy.quiet_timer, error) ||

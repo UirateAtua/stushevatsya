@@ -21,6 +21,7 @@ SB_SOUND_CUE(NoteRustle, note_rustle, note_rustle, 0.60f, false)
 SB_SOUND_CUE(PencilDraw, pencil_draw, pencil_draw, 0.78f, false)
 SB_SOUND_CUE(PencilErase, pencil_erase, pencil_erase, 0.78f, false)
 SB_SOUND_CUE(WallGrind, wall_grind, wall_grind, 0.66f, false)
+SB_SOUND_CUE(PhoneRing, phone_ring, phone_ring, 0.72f, false)
 // Looping streams are assets too, but are not event-driven SoundCue values.
 SB_AUDIO_LOOP(ambient_drone)
 SB_AUDIO_LOOP(fluorescent_buzz)

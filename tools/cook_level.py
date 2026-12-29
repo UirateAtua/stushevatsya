@@ -2127,6 +2127,18 @@ def main():
         if not isinstance(checkpoint, bool):
             fail(f"trigger {tid} checkpoint must be true or false")
         entry["checkpoint"] = checkpoint
+        lines = raw.get("lines", [])
+        if not isinstance(lines, list) or len(lines) > 16:
+            fail(f"trigger {tid} lines must be an array with at most 16 entries")
+        for line in lines:
+            if not isinstance(line, str) or not line or line not in strings_out:
+                fail(f"trigger {tid} has an invalid or missing story string: {line!r}")
+        line_seconds = raw.get("line_seconds", 3.0)
+        if not is_num(line_seconds) or not 0.5 <= line_seconds <= 12.0:
+            fail(f"trigger {tid} line_seconds must be between 0.5 and 12")
+        if lines:
+            entry["lines"] = lines
+            entry["line_seconds"] = round_out(line_seconds)
         triggers_out.append(entry)
 
     objectives_out = []
@@ -2135,6 +2147,47 @@ def main():
             fail(f"objectives[{index}].text_key must name a string")
         flag = need_identifier(raw.get("done_flag"), f"objectives[{index}].done_flag")
         objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
+    raw_plan_notes = level.get("plan_notes", [])
+    if not isinstance(raw_plan_notes, list) or len(raw_plan_notes) > 32:
+        fail("plan_notes must be an array with at most 32 entries")
+    plan_notes_out = []
+    plan_note_flags = set()
+    for index, raw in enumerate(raw_plan_notes):
+        if not isinstance(raw, dict):
+            fail(f"plan_notes[{index}] must be an object")
+        flag = need_identifier(raw.get("flag"), f"plan_notes[{index}].flag")
+        text_key = raw.get("text_key")
+        if not isinstance(text_key, str) or text_key not in strings_out:
+            fail(f"plan_notes[{index}].text_key must name a string")
+        if flag in plan_note_flags:
+            fail(f"duplicate plan note flag: {flag}")
+        plan_note_flags.add(flag)
+        plan_notes_out.append({"flag": flag, "text_key": text_key})
+
+    raw_phones = level.get("phones", [])
+    if not isinstance(raw_phones, list) or len(raw_phones) > 32:
+        fail("phones must be an array with at most 32 entries")
+    phones_out = []
+    phone_ids = set()
+    answer_flags = set()
+    for index, raw in enumerate(raw_phones):
+        if not isinstance(raw, dict):
+            fail(f"phones[{index}] must be an object")
+        phone_id = need_identifier(raw.get("id"), f"phones[{index}].id")
+        answer_flag = need_identifier(raw.get("answer_flag"), f"phones[{index}].answer_flag")
+        ring_flag = raw.get("ring_flag", "")
+        if ring_flag:
+            ring_flag = need_identifier(ring_flag, f"phones[{index}].ring_flag")
+        lure = raw.get("lure", False)
+        if not isinstance(lure, bool):
+            fail(f"phones[{index}].lure must be true or false")
+        if phone_id in phone_ids or answer_flag in answer_flags:
+            fail(f"duplicate phone id or answer flag: {phone_id}")
+        phone_ids.add(phone_id)
+        answer_flags.add(answer_flag)
+        phones_out.append({"id": phone_id, "pos": [round_out(v) for v in need_vec3(raw.get("pos"), f"phones[{index}].pos")],
+                           "ring_flag": ring_flag, "answer_flag": answer_flag, "lure": lure})
+
     validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs)
 
     def cook_enemy(raw_enemy, prefix, enemy_id):
@@ -2164,6 +2217,9 @@ def main():
             if not is_num(wait) or wait < 0.0:
                 fail(f"{prefix}.patrol[{index}].wait must be a non-negative number")
             patrol_out.append({"pos": [round_out(v) for v in pos], "wait": round_out(wait)})
+        wake_flag = raw_enemy.get("wake_flag", "")
+        if wake_flag:
+            wake_flag = need_identifier(wake_flag, f"{prefix}.wake_flag")
         tuning = raw_enemy.get("tuning", {})
         if not isinstance(tuning, dict) or not all(is_num(v) and 0 < v <= 1000 for v in tuning.values()):
             fail(f"{prefix}.tuning must be an object of positive numbers up to 1000")
@@ -2176,6 +2232,8 @@ def main():
         }
         if tuning:
             result["tuning"] = {key: round_out(value) for key, value in sorted(tuning.items())}
+        if wake_flag:
+            result["wake_flag"] = wake_flag
         return result
 
     enemy_out = None
@@ -2322,6 +2380,8 @@ def main():
         "views": views_out,
         "strings": strings_out,
         "triggers": triggers_out,
+        "phones": phones_out,
+        "plan_notes": plan_notes_out,
         "objectives": objectives_out,
         "exits": exits_out,
         **({"enemy": enemy_out} if enemy_out is not None else {}),

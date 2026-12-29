@@ -226,6 +226,8 @@ const CampaignMapState* find_campaign_state(const std::vector<CampaignMapState>&
 CampaignMapState campaign_capture_map(const GameState& game);
 // Captures the current floor and campaign state as the active death checkpoint.
 bool game_set_checkpoint(GameState& game, std::string& error);
+// Activates enemies whose authored wake flag is now present in campaign progress.
+void game_sync_enemy_wake(GameState& game, const GameConfig& config);
 
 // Rebuilds the world from `map`. Keeps the player position if it is still free
 // (otherwise uses spawn), preserves look, resets doors closed, pickups/inventory

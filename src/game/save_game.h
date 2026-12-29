@@ -6,7 +6,7 @@
 
 namespace sb {
 
-constexpr int kSaveGameVersion = 13;
+constexpr int kSaveGameVersion = 14;
 
 // A single-slot versioned save. Loading is transactional: `out` is unchanged if
 // the file is corrupt, incompatible with the current map, or unsafe to resume.

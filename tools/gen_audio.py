@@ -583,6 +583,26 @@ def make_wall_grind():
     return normalize(samples, 0.52)
 
 
+
+def make_phone_ring():
+    """A two-burst analogue desk-phone ring with a slightly detuned bell pair."""
+    duration = 1.15
+    count = int(RATE * duration)
+    rng = random.Random(7427)
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        pulse = 1.0 if (0.04 <= t < 0.42 or 0.58 <= t < 0.96) else 0.0
+        phase = t % 0.54
+        edge = min(1.0, max(0.0, phase / 0.025), max(0.0, (0.42 - phase) / 0.025))
+        carrier = (0.58 * math.sin(TAU * 930.0 * t) +
+                   0.34 * math.sin(TAU * 1380.0 * t + 0.3) +
+                   0.16 * math.sin(TAU * 1860.0 * t + 1.1))
+        grit = 0.018 * rng.uniform(-1.0, 1.0)
+        samples.append(pulse * edge * carrier + grit * pulse)
+    fade_edges(samples, int(0.008 * RATE), int(0.025 * RATE))
+    return normalize(samples, 0.48)
+
 # Generator names mirror catalog basenames (`make_<basename>`). The shared
 # catalog decides which of these functions are emitted as runtime WAV assets.
 GENERATORS = {

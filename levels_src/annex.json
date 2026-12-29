@@ -98,9 +98,9 @@
       "source": "level_assets/blender/asset_library.sbmesh.json",
       "object": "SB_crash_cart",
       "origin": [
-        3.4,
+        3,
         0,
-        1.25
+        5.95
       ],
       "yaw_degrees": 0,
       "collide": true

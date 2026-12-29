@@ -18,6 +18,10 @@ struct PlayerInput {
     bool crouch = false;        // Ctrl/C held (or toggled, per settings)
     bool use_battery = false;   // R press event
     bool throw_item = false;    // G press event
+    bool plan = false;          // bound plan key press event
+    bool plan_close = false;    // Escape while the plan is open
+    int plan_step_x = 0;        // one-cell cursor step, -1 west .. +1 east
+    int plan_step_north = 0;    // one-cell cursor step, -1 south .. +1 north
 };
 
 // Button edge presses are held until a simulation tick consumes them, so frames
@@ -28,6 +32,10 @@ struct ButtonLatch {
     bool retry = false;
     bool use_battery = false;
     bool throw_item = false;
+    bool plan = false;
+    bool plan_close = false;
+    int plan_step_x = 0;
+    int plan_step_north = 0;
 };
 
 void latch_buttons(ButtonLatch& latch, const PlayerInput& frame_input);

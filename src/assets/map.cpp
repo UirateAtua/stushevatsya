@@ -1255,15 +1255,12 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
                 }
             }
             for (const MapDraftWall& previous : out.draft_walls) {
-                Aabb previous_box;
-                Aabb wall_box;
+                bool overlap = true;
                 for (int axis = 0; axis < 3; ++axis) {
-                    previous_box.min[axis] = previous.box_min[axis];
-                    previous_box.max[axis] = previous.box_max[axis];
-                    wall_box.min[axis] = wall.box_min[axis];
-                    wall_box.max[axis] = wall.box_max[axis];
+                    overlap = overlap && previous.box_min[axis] < wall.box_max[axis] &&
+                              previous.box_max[axis] > wall.box_min[axis];
                 }
-                if (aabb_overlap(previous_box, wall_box)) {
+                if (overlap) {
                     error = "draft wall " + wall.id + " overlaps draft wall " + previous.id;
                     return false;
                 }

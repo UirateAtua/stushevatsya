@@ -627,6 +627,14 @@ def replace_directory_transactionally(staged_dir, target_dir):
 def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls=(), phones=(), plan_notes=()):
     """Compute flags reachable from pickups, answerable phones and satisfiable triggers."""
     reachable = {pickup["sets_flag"] for pickup in pickups if pickup.get("sets_flag")}
+    # The player can set or clear every editable, non-permanent pencil line.
+    # Both authored edge flags are therefore attainable through the plan UI.
+    for wall in draft_walls:
+        if wall.get("kind", "pencil") == "pencil" and not wall.get("set", False):
+            if wall.get("drawn_flag"):
+                reachable.add(wall["drawn_flag"])
+            if wall.get("erased_flag"):
+                reachable.add(wall["erased_flag"])
     changed = True
     while changed:
         changed = False

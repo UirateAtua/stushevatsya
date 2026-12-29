@@ -904,7 +904,10 @@ bool game_has_flag(const GameState& game, const std::string& flag) {
         if (used && game.map.pickups[i].sets_flag == flag) return true;
     }
     for (std::size_t i = 0; i < game.map.triggers.size() && i < game.trigger_fired.size(); ++i) {
-        if (game.trigger_fired[i] != 0u && game.map.triggers[i].sets_flag == flag) return true;
+        // A story sequence produces its flag only after the final queued line;
+        // firing the trigger must not skip the dialogue or wake its enemy early.
+        if (game.trigger_fired[i] != 0u && game.map.triggers[i].lines.empty() &&
+            game.map.triggers[i].sets_flag == flag) return true;
     }
     return false;
 }

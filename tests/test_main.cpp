@@ -1960,10 +1960,12 @@ void test_phone_story_queue_and_enemy_wake() {
     CHECK(json.find("\"story_queue\"")!=std::string::npos);
     CHECK(json.find("\"story_message_ticks\": 30")!=std::string::npos);
     sb::GameState restored;
-    CHECK(sb::game_load_from_json(json,map,config,restored,error));
+    const bool loaded = sb::game_load_from_json(json,map,config,restored,error);
+    if (!loaded) std::fprintf(stderr, "phone/story save-load failed: %s\\n", error.c_str());
+    CHECK(loaded);
     CHECK(restored.story_queue.size()==4u);
     CHECK(restored.message==sb::GameMessage::StoryLine && restored.message_ticks==30);
-    CHECK(restored.story_queue.front().text_key=="caller_line");
+    if (!restored.story_queue.empty()) CHECK(restored.story_queue.front().text_key=="caller_line");
     CHECK(!restored.enemy.active);
     for(int tick=0;tick<180&&!sb::game_has_flag(restored,"foreman_finished");++tick){
         sb::game_tick(restored,idle,config);

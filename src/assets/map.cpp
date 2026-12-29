@@ -1188,12 +1188,12 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             const JsonValue& value = phones->items[i];
             MapPhone phone;
             const std::string context = "phones[" + std::to_string(i) + "]";
-            const float zero[3] = {0.0f, 0.0f, 0.0f};
+            const float phone_zero[3] = {0.0f, 0.0f, 0.0f};
             if (!value.is_object() ||
                 !get_string(value, "id", true, "", phone.id, context, error) ||
                 !get_string(value, "ring_flag", false, "", phone.ring_flag, context, error) ||
                 !get_string(value, "answer_flag", true, "", phone.answer_flag, context, error) ||
-                !get_vec3(value, "pos", true, zero, phone.pos, context, error) ||
+                !get_vec3(value, "pos", true, phone_zero, phone.pos, context, error) ||
                 !get_bool(value, "lure", false, false, phone.lure, context, error)) {
                 if (error.empty()) error = context + " must be an object";
                 return false;

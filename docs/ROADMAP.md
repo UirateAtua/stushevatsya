@@ -57,6 +57,11 @@ and Annex fixtures. Stalker/crawler source meshes also gain more organic volumes
 tapered appendages. Static character source meshes remain set dressing; live enemy rigs
 remain procedural, and the first-person player remains invisible by design.
 
+## Surveyor (M15 onward): planned
+
+The game is now designed: see `DESIGN.md`. Milestones M15-M28, each with its pass test, are
+in section 14 of `TECHNICAL_DESIGN.md`. M18 is the go or no-go point.
+
 ## Housekeeping, between updates
 - Play on a real Windows PC and check frame rate, mouse feel and readability.
 - Split `game.cpp`, `save_game.cpp` and `test_main.cpp` by system.
@@ -69,4 +74,4 @@ remain procedural, and the first-person player remains invisible by design.
 - Should an enemy that watched you hide almost always find you? It does now.
 - The creature variants are fairly specific designs, and `AGENTS.md` bans themed
   monsters until the story exists. Keep them as placeholders, or simplify?
-- Story one-pager: where, who, what hunts you and why, how long to play.
+- Story: decided on 2026-12-29, see `DESIGN.md`.

@@ -335,6 +335,12 @@ bool parse_plan_room(const JsonValue& value, std::size_t index, MapPlanRoom& out
         if (!read_float(rect->items[i], (context + ".rect[" + std::to_string(i) + "]").c_str(),
                         out.rect[i], error)) return false;
     }
+    for (float coordinate : out.rect) {
+        if (std::fabs(coordinate * 2.0f - std::round(coordinate * 2.0f)) > 1e-4f) {
+            error = context + ".rect coordinates must align to the 0.5 m grid";
+            return false;
+        }
+    }
     if (!(out.rect[0] < out.rect[2] && out.rect[1] < out.rect[3]) ||
         out.rect[2] - out.rect[0] > 24.0f || out.rect[3] - out.rect[1] > 24.0f) {
         error = context + ".rect must have positive dimensions no larger than 24 m";
@@ -401,9 +407,17 @@ bool parse_draft_wall(const JsonValue& value, std::size_t index, MapDraftWall& o
     }
     const float dx = out.box_max[0] - out.box_min[0];
     const float dz = out.box_max[2] - out.box_min[2];
-    if (std::fabs(dx - 0.5f) > 1e-4f && std::fabs(dz - 0.5f) > 1e-4f) {
-        error = context + " must be exactly 0.5 m thick on X or Z";
+    const bool thin_x = std::fabs(dx - 0.5f) <= 1e-4f;
+    const bool thin_z = std::fabs(dz - 0.5f) <= 1e-4f;
+    if (thin_x == thin_z) {
+        error = context + " must be exactly 0.5 m thick on one horizontal axis only";
         return false;
+    }
+    for (float coordinate : {out.box_min[0], out.box_min[2], out.box_max[0], out.box_max[2]}) {
+        if (std::fabs(coordinate * 2.0f - std::round(coordinate * 2.0f)) > 1e-4f) {
+            error = context + " horizontal bounds must align to the 0.5 m grid";
+            return false;
+        }
     }
     if (std::fabs(out.box_min[1]) > 1e-4f || out.box_max[1] <= 0.5f || out.box_max[1] > 8.0f) {
         error = context + " vertical bounds must start at floor level and have height in (0.5, 8]";
@@ -1204,6 +1218,12 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
                     error = "duplicate plan room id: " + room.id;
                     return false;
                 }
+                const bool overlap_x = room.rect[0] < previous.rect[2] && room.rect[2] > previous.rect[0];
+                const bool overlap_z = room.rect[1] < previous.rect[3] && room.rect[3] > previous.rect[1];
+                if (overlap_x && overlap_z) {
+                    error = "plan room " + room.id + " overlaps plan room " + previous.id;
+                    return false;
+                }
             }
             out.plan_rooms.push_back(std::move(room));
         }
@@ -1222,6 +1242,20 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             for (const MapDraftWall& previous : out.draft_walls) {
                 if (previous.id == wall.id) {
                     error = "duplicate draft wall id: " + wall.id;
+                    return false;
+                }
+            }
+            for (const MapDraftWall& previous : out.draft_walls) {
+                Aabb previous_box;
+                Aabb wall_box;
+                for (int axis = 0; axis < 3; ++axis) {
+                    previous_box.min[axis] = previous.box_min[axis];
+                    previous_box.max[axis] = previous.box_max[axis];
+                    wall_box.min[axis] = wall.box_min[axis];
+                    wall_box.max[axis] = wall.box_max[axis];
+                }
+                if (aabb_overlap(previous_box, wall_box)) {
+                    error = "draft wall " + wall.id + " overlaps draft wall " + previous.id;
                     return false;
                 }
             }

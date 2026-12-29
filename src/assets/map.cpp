@@ -386,6 +386,14 @@ bool parse_draft_wall(const JsonValue& value, std::size_t index, MapDraftWall& o
         error = context + ".set is only valid on an initially drawn pencil wall";
         return false;
     }
+    if ((out.kind == "ink" || out.kind == "record") && out.requires_flag.empty()) {
+        error = context + ".requires_flag is required for ink walls and record strokes";
+        return false;
+    }
+    if (!out.drawn_flag.empty() && out.drawn_flag == out.erased_flag) {
+        error = context + " drawn_flag and erased_flag must be different";
+        return false;
+    }
     if (out.kind == "record") {
         const JsonValue* parts = value.member("parts");
         if (parts != nullptr && (!parts->is_array() || !parts->items.empty())) {
@@ -1194,6 +1202,7 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
 
     double line_stock = 0.0;
     double smudge_seconds = 20.0;
+    const bool has_line_stock = root.member("line_stock") != nullptr;
     if (!get_number(root, "line_stock", false, 0.0, line_stock, "map", error) ||
         !get_number(root, "smudge_seconds", false, 20.0, smudge_seconds, "map", error)) return false;
     if (line_stock < 0.0 || line_stock > 32.0 || std::floor(line_stock) != line_stock ||
@@ -1279,12 +1288,33 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             error = "map.plan_rooms is required when draft_walls are present";
             return false;
         }
+        if (!out.draft_walls.empty() && !has_line_stock) {
+            error = "map.line_stock is required when draft_walls are present";
+            return false;
+        }
+        if (!out.draft_walls.empty()) {
+            float min_x = out.plan_rooms.front().rect[0];
+            float min_z = out.plan_rooms.front().rect[1];
+            float max_x = out.plan_rooms.front().rect[2];
+            float max_z = out.plan_rooms.front().rect[3];
+            for (const MapPlanRoom& room : out.plan_rooms) {
+                min_x = std::min(min_x, room.rect[0]);
+                min_z = std::min(min_z, room.rect[1]);
+                max_x = std::max(max_x, room.rect[2]);
+                max_z = std::max(max_z, room.rect[3]);
+            }
+            if (max_x - min_x > 24.0f || max_z - min_z > 24.0f) {
+                error = "map plan rooms may span at most 24 x 24 m when draft walls are present";
+                return false;
+            }
+        }
         for (const MapDraftWall& wall : out.draft_walls) {
             if (wall.pair.empty()) continue;
             const auto paired = std::find_if(out.draft_walls.begin(), out.draft_walls.end(),
                                              [&](const MapDraftWall& other) { return other.id == wall.pair; });
             if (paired == out.draft_walls.end() || paired->pair != wall.id ||
-                paired->drawn != wall.drawn || paired->kind != wall.kind) {
+                paired->drawn != wall.drawn || paired->kind != wall.kind ||
+                paired->set != wall.set) {
                 error = "draft wall " + wall.id + " has a missing, non-mutual or mismatched pair";
                 return false;
             }
@@ -1571,6 +1601,118 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             }
         }
     }
+    // Repeat the cooker's draft-slot safety checks against the runtime payload.
+    // These checks protect hand-authored or externally modified cooked maps too.
+    if (!out.draft_walls.empty()) {
+        const auto overlaps = [](const float a_min[3], const float a_max[3],
+                                 const float b_min[3], const float b_max[3]) {
+            for (int axis = 0; axis < 3; ++axis) {
+                if (!(a_min[axis] < b_max[axis] && a_max[axis] > b_min[axis])) return false;
+            }
+            return true;
+        };
+        for (const MapDraftWall& wall : out.draft_walls) {
+            const bool thin_x = std::fabs((wall.box_max[0] - wall.box_min[0]) - 0.5f) <= 1e-4f;
+            std::vector<std::string> adjacent_rooms;
+            for (const MapPlanRoom& room : out.plan_rooms) {
+                const bool along = thin_x
+                    ? (std::min(wall.box_max[2], room.rect[3]) >
+                       std::max(wall.box_min[2], room.rect[1]) + 1e-4f)
+                    : (std::min(wall.box_max[0], room.rect[2]) >
+                       std::max(wall.box_min[0], room.rect[0]) + 1e-4f);
+                const bool touches = thin_x
+                    ? (std::fabs(room.rect[2] - wall.box_min[0]) <= 1e-4f ||
+                       std::fabs(room.rect[0] - wall.box_max[0]) <= 1e-4f)
+                    : (std::fabs(room.rect[3] - wall.box_min[2]) <= 1e-4f ||
+                       std::fabs(room.rect[1] - wall.box_max[2]) <= 1e-4f);
+                if (along && touches) adjacent_rooms.push_back(room.id);
+            }
+            std::vector<std::string> declared_rooms = wall.rooms;
+            std::sort(adjacent_rooms.begin(), adjacent_rooms.end());
+            std::sort(declared_rooms.begin(), declared_rooms.end());
+            if (adjacent_rooms.empty() || adjacent_rooms.size() > 2u ||
+                adjacent_rooms != declared_rooms) {
+                error = "draft wall " + wall.id + " has invalid adjacent plan rooms";
+                return false;
+            }
+            for (const MapCollider& collider : out.colliders) {
+                if (overlaps(wall.box_min, wall.box_max, collider.min, collider.max)) {
+                    error = "draft wall " + wall.id + " overlaps collider " + collider.id;
+                    return false;
+                }
+            }
+            for (const MapDoor& door : out.doors) {
+                float sweep_min[3], sweep_max[3];
+                for (int axis = 0; axis < 3; ++axis) {
+                    sweep_min[axis] = std::min(door.closed_pos[axis], door.open_pos[axis]) +
+                                      door.box_min[axis];
+                    sweep_max[axis] = std::max(door.closed_pos[axis], door.open_pos[axis]) +
+                                      door.box_max[axis];
+                }
+                if (overlaps(wall.box_min, wall.box_max, sweep_min, sweep_max)) {
+                    error = "draft wall " + wall.id + " overlaps door sweep " + door.id;
+                    return false;
+                }
+            }
+            for (const MapPickup& pickup : out.pickups) {
+                float pickup_min[3], pickup_max[3];
+                for (int axis = 0; axis < 3; ++axis) {
+                    pickup_min[axis] = pickup.pos[axis] + pickup.bounds_min[axis];
+                    pickup_max[axis] = pickup.pos[axis] + pickup.bounds_max[axis];
+                }
+                if (overlaps(wall.box_min, wall.box_max, pickup_min, pickup_max)) {
+                    error = "draft wall " + wall.id + " overlaps pickup " + pickup.id;
+                    return false;
+                }
+            }
+            for (const MapHidingSpot& spot : out.hiding_spots) {
+                for (const float* position : {spot.pos, spot.hide_pos}) {
+                    float spot_min[3], spot_max[3];
+                    for (int axis = 0; axis < 3; ++axis) {
+                        spot_min[axis] = position[axis] + spot.bounds_min[axis];
+                        spot_max[axis] = position[axis] + spot.bounds_max[axis];
+                    }
+                    if (overlaps(wall.box_min, wall.box_max, spot_min, spot_max)) {
+                        error = "draft wall " + wall.id + " overlaps hiding spot " + spot.id;
+                        return false;
+                    }
+                }
+            }
+            for (const MapExit& exit : out.exits) {
+                if (overlaps(wall.box_min, wall.box_max, exit.min, exit.max)) {
+                    error = "draft wall " + wall.id + " overlaps exit " + exit.id;
+                    return false;
+                }
+            }
+            float player_min[3] = {out.spawn_pos[0] - 0.3f, out.spawn_pos[1],
+                                   out.spawn_pos[2] - 0.3f};
+            float player_max[3] = {out.spawn_pos[0] + 0.3f, out.spawn_pos[1] + 1.75f,
+                                   out.spawn_pos[2] + 0.3f};
+            if (overlaps(wall.box_min, wall.box_max, player_min, player_max)) {
+                error = "draft wall " + wall.id + " overlaps player spawn";
+                return false;
+            }
+            for (const MapEnemy& enemy : out.enemies) {
+                float enemy_min[3] = {enemy.spawn_pos[0] - 0.3f, enemy.spawn_pos[1],
+                                      enemy.spawn_pos[2] - 0.3f};
+                float enemy_max[3] = {enemy.spawn_pos[0] + 0.3f, enemy.spawn_pos[1] + 1.75f,
+                                      enemy.spawn_pos[2] + 0.3f};
+                if (overlaps(wall.box_min, wall.box_max, enemy_min, enemy_max)) {
+                    error = "draft wall " + wall.id + " overlaps enemy spawn " + enemy.id;
+                    return false;
+                }
+                for (const MapEnemyPoint& patrol : enemy.patrol) {
+                    const float patrol_min[3] = {patrol.pos[0] - 0.3f, 0.0f, patrol.pos[1] - 0.3f};
+                    const float patrol_max[3] = {patrol.pos[0] + 0.3f, 1.75f, patrol.pos[1] + 0.3f};
+                    if (overlaps(wall.box_min, wall.box_max, patrol_min, patrol_max)) {
+                        error = "draft wall " + wall.id + " overlaps enemy patrol " + enemy.id;
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
     if (!check_progression(out, error)) return false;
     return true;
 }

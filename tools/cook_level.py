@@ -1027,6 +1027,10 @@ def main():
             fail(f"{context}.pair cannot refer to itself")
         if set_line and (kind != "pencil" or not drawn):
             fail(f"{context}.set is only valid on an initially drawn pencil wall")
+        if kind in ("ink", "record") and not requires_flag:
+            fail(f"{context}.requires_flag is required for ink walls and record strokes")
+        if drawn_flag and drawn_flag == erased_flag:
+            fail(f"{context}.drawn_flag and erased_flag must be different")
         ix0, iz0, ix1, iz1 = draft_wall_grid_spec(raw.get("rect"), f"{context}.rect")
         cells = [(ix, iz) for ix in range(ix0, ix1) for iz in range(iz0, iz1)]
         adjacent_rooms = set()
@@ -1070,7 +1074,8 @@ def main():
     for draft in draft_specs:
         if draft["pair"]:
             pair = next((other for other in draft_specs if other["id"] == draft["pair"]), None)
-            if pair is None or pair["pair"] != draft["id"] or pair["kind"] != draft["kind"] or pair["drawn"] != draft["drawn"]:
+            if (pair is None or pair["pair"] != draft["id"] or pair["kind"] != draft["kind"] or
+                    pair["drawn"] != draft["drawn"] or pair["set"] != draft["set"]):
                 fail(f"draft wall {draft['id']} has a missing, non-mutual or mismatched pair")
     initial_lines = 0
     counted = set()

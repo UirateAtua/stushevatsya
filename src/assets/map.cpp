@@ -446,8 +446,10 @@ bool parse_draft_wall(const JsonValue& value, std::size_t index, MapDraftWall& o
         }
     }
     const JsonValue* rooms = value.member("rooms");
-    if (rooms == nullptr || !rooms->is_array() || rooms->items.empty() || rooms->items.size() > 2u) {
-        error = context + ".rooms must contain one or two adjacent plan-room ids";
+    const std::size_t minimum_rooms = out.kind == "record" ? 0u : 1u;
+    if (rooms == nullptr || !rooms->is_array() ||
+        rooms->items.size() < minimum_rooms || rooms->items.size() > 2u) {
+        error = context + ".rooms must contain zero to two ids for record strokes, or one to two ids for wall slots";
         return false;
     }
     for (const JsonValue& room : rooms->items) {
@@ -1612,23 +1614,26 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             const bool thin_x = std::fabs((wall.box_max[0] - wall.box_min[0]) - 0.5f) <= 1e-4f;
             std::vector<std::string> adjacent_rooms;
             for (const MapPlanRoom& room : out.plan_rooms) {
-                const bool along = thin_x
-                    ? (std::min(wall.box_max[2], room.rect[3]) >
-                       std::max(wall.box_min[2], room.rect[1]) + 1e-4f)
-                    : (std::min(wall.box_max[0], room.rect[2]) >
-                       std::max(wall.box_min[0], room.rect[0]) + 1e-4f);
-                const bool touches = thin_x
-                    ? (std::fabs(room.rect[2] - wall.box_min[0]) <= 1e-4f ||
-                       std::fabs(room.rect[0] - wall.box_max[0]) <= 1e-4f)
-                    : (std::fabs(room.rect[3] - wall.box_min[2]) <= 1e-4f ||
-                       std::fabs(room.rect[1] - wall.box_max[2]) <= 1e-4f);
-                if (along && touches) adjacent_rooms.push_back(room.id);
+                const bool overlap_z = std::min(wall.box_max[2], room.rect[3]) >
+                                       std::max(wall.box_min[2], room.rect[1]) + 1e-4f;
+                const bool overlap_x = std::min(wall.box_max[0], room.rect[2]) >
+                                       std::max(wall.box_min[0], room.rect[0]) + 1e-4f;
+                const bool touches_x = overlap_z &&
+                    (std::fabs(room.rect[2] - wall.box_min[0]) <= 1e-4f ||
+                     std::fabs(room.rect[0] - wall.box_max[0]) <= 1e-4f);
+                const bool touches_z = overlap_x &&
+                    (std::fabs(room.rect[3] - wall.box_min[2]) <= 1e-4f ||
+                     std::fabs(room.rect[1] - wall.box_max[2]) <= 1e-4f);
+                if ((wall.kind == "record" && (touches_x || touches_z)) ||
+                    (wall.kind != "record" && (thin_x ? touches_x : touches_z))) {
+                    adjacent_rooms.push_back(room.id);
+                }
             }
             std::vector<std::string> declared_rooms = wall.rooms;
             std::sort(adjacent_rooms.begin(), adjacent_rooms.end());
             std::sort(declared_rooms.begin(), declared_rooms.end());
-            if (adjacent_rooms.empty() || adjacent_rooms.size() > 2u ||
-                adjacent_rooms != declared_rooms) {
+            if ((wall.kind != "record" && adjacent_rooms.empty()) ||
+                adjacent_rooms.size() > 2u || adjacent_rooms != declared_rooms) {
                 error = "draft wall " + wall.id + " has invalid adjacent plan rooms";
                 return false;
             }

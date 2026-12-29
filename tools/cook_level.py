@@ -1057,8 +1057,8 @@ def main():
                     neighbor = room_cells.get((ix + dx, iz + dz))
                     if neighbor is not None:
                         adjacent_rooms.add(neighbor["id"])
-            if not 1 <= len(adjacent_rooms) <= 2:
-                fail(f"record stroke {wall_id} must touch one or two plan rooms")
+            if len(adjacent_rooms) > 2:
+                fail(f"record stroke {wall_id} may touch at most two plan rooms")
         material = ""
         if kind != "record":
             material = need_str(raw.get("material"), f"{context}.material")

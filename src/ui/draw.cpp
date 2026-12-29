@@ -569,6 +569,179 @@ void ui_draw_note(const RuntimeMap& map, const NoteInfo& info, int width, int he
     draw_centered(font, text(map, "note_close"), w * 0.5f, std::round(h * 0.90f), kBodyText, kDimText, 1.0f);
 }
 
+void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int height) {
+    if (!info.visible || width <= 0 || height <= 0) return;
+
+    DrawRectangle(0, 0, width, height, Color{3, 7, 7, 238});
+    const Font font = GetFontDefault();
+    draw_centered(font, text(map, "plan_title"), width * 0.5f, height * 0.045f,
+                  std::max(18.0f, height * 0.035f), kAccent, 1.0f);
+
+    char tally[96];
+    std::snprintf(tally, sizeof(tally), "%s: %02d", text(map, "plan_lines_left"),
+                  std::max(0, info.lines_in_hand));
+    draw_centered(font, tally, width * 0.5f, height * 0.105f, std::max(13.0f, height * 0.023f),
+                  kText, 1.0f);
+
+    float min_x = 0.0f, min_z = 0.0f, max_x = 8.0f, max_z = 8.0f;
+    bool have_bounds = false;
+    const auto include = [&](float x0, float z0, float x1, float z1) {
+        if (!have_bounds) {
+            min_x = x0; min_z = z0; max_x = x1; max_z = z1;
+            have_bounds = true;
+        } else {
+            min_x = std::min(min_x, x0); min_z = std::min(min_z, z0);
+            max_x = std::max(max_x, x1); max_z = std::max(max_z, z1);
+        }
+    };
+    for (const MapPlanRoom& room : map.plan_rooms) {
+        include(room.rect[0], room.rect[1], room.rect[2], room.rect[3]);
+    }
+    for (const MapDraftWall& wall : map.draft_walls) {
+        include(wall.box_min[0], wall.box_min[2], wall.box_max[0], wall.box_max[2]);
+    }
+    if (!have_bounds) include(0.0f, 0.0f, 8.0f, 8.0f);
+    min_x -= 0.5f; min_z -= 0.5f; max_x += 0.5f; max_z += 0.5f;
+
+    const float map_left = width * 0.10f;
+    const float map_top = height * 0.19f;
+    const float map_width = width * 0.80f;
+    const float map_height = height * 0.57f;
+    const float span_x = std::max(0.5f, max_x - min_x);
+    const float span_z = std::max(0.5f, max_z - min_z);
+    const float scale = std::min(map_width / span_x, map_height / span_z);
+    const float origin_x = map_left + (map_width - span_x * scale) * 0.5f;
+    const float origin_y = map_top + (map_height - span_z * scale) * 0.5f;
+    const auto project = [&](float x, float z) {
+        return Vector2{origin_x + (x - min_x) * scale, origin_y + (max_z - z) * scale};
+    };
+    const auto draw_world_rect = [&](float x0, float z0, float x1, float z1,
+                                     Color fill, Color outline, int outline_width = 1) {
+        const Vector2 a = project(x0, z1);
+        const Vector2 b = project(x1, z0);
+        const int px = static_cast<int>(std::lround(a.x));
+        const int py = static_cast<int>(std::lround(a.y));
+        const int pw = std::max(1, static_cast<int>(std::lround(b.x - a.x)));
+        const int ph = std::max(1, static_cast<int>(std::lround(b.y - a.y)));
+        DrawRectangle(px, py, pw, ph, fill);
+        if (outline_width <= 1) DrawRectangleLines(px, py, pw, ph, outline);
+        else DrawRectangleLinesEx(Rectangle{static_cast<float>(px), static_cast<float>(py),
+                                            static_cast<float>(pw), static_cast<float>(ph)},
+                                  static_cast<float>(outline_width), outline);
+    };
+
+    DrawRectangle(static_cast<int>(map_left - 12.0f), static_cast<int>(map_top - 12.0f),
+                  static_cast<int>(map_width + 24.0f), static_cast<int>(map_height + 24.0f),
+                  Color{222, 218, 190, 255});
+    DrawRectangleLines(static_cast<int>(map_left - 12.0f), static_cast<int>(map_top - 12.0f),
+                       static_cast<int>(map_width + 24.0f), static_cast<int>(map_height + 24.0f),
+                       Color{107, 104, 87, 255});
+
+    const float grid_step = scale * 0.5f;
+    if (grid_step >= 5.0f) {
+        for (float x = std::ceil(min_x * 2.0f) * 0.5f; x <= max_x; x += 0.5f) {
+            const Vector2 a = project(x, min_z);
+            const Vector2 b = project(x, max_z);
+            DrawLineEx(a, b, 1.0f, Color{155, 153, 130, 45});
+        }
+        for (float z = std::ceil(min_z * 2.0f) * 0.5f; z <= max_z; z += 0.5f) {
+            const Vector2 a = project(min_x, z);
+            const Vector2 b = project(max_x, z);
+            DrawLineEx(a, b, 1.0f, Color{155, 153, 130, 45});
+        }
+    }
+
+    for (std::size_t i = 0; i < map.plan_rooms.size(); ++i) {
+        const MapPlanRoom& room = map.plan_rooms[i];
+        const bool visited = i < 32u && (info.visited_rooms & (uint32_t{1} << i)) != 0u;
+        draw_world_rect(room.rect[0], room.rect[1], room.rect[2], room.rect[3],
+                        visited ? Color{187, 201, 168, 105} : Color{130, 144, 126, 48},
+                        visited ? Color{81, 117, 78, 255} : Color{133, 139, 120, 210}, visited ? 2 : 1);
+        const Vector2 center = project((room.rect[0] + room.rect[2]) * 0.5f,
+                                       (room.rect[1] + room.rect[3]) * 0.5f);
+        draw_centered(font, room.id.c_str(), center.x, center.y - 5.0f,
+                      std::clamp(scale * 0.22f, 9.0f, 16.0f),
+                      visited ? Color{42, 70, 42, 255} : Color{83, 87, 76, 255}, 1.0f);
+    }
+
+    // Existing architecture is a thin pencil outline on the paper map.
+    for (const MapCollider& collider : map.colliders) {
+        if (collider.kind != "wall") continue;
+        draw_world_rect(collider.min[0], collider.min[2], collider.max[0], collider.max[2],
+                        Color{58, 61, 55, 180}, Color{58, 61, 55, 210});
+    }
+    // Doors are shown at their closed plan position; this is a schematic, not a live 3D view.
+    for (const MapDoor& door : map.doors) {
+        draw_world_rect(door.closed_pos[0] + door.box_min[0], door.closed_pos[2] + door.box_min[2],
+                        door.closed_pos[0] + door.box_max[0], door.closed_pos[2] + door.box_max[2],
+                        Color{167, 130, 77, 220}, Color{94, 66, 39, 255}, 2);
+    }
+
+    for (std::size_t i = 0; i < map.draft_walls.size(); ++i) {
+        const MapDraftWall& wall = map.draft_walls[i];
+        const bool selected = static_cast<int>(i) == info.cursor;
+        const Color edge = selected ? Color{27, 111, 130, 255} : Color{66, 73, 61, 230};
+        if (wall.drawn) {
+            draw_world_rect(wall.box_min[0], wall.box_min[2], wall.box_max[0], wall.box_max[2],
+                            wall.kind == "ink" ? Color{35, 40, 35, 255} : Color{63, 67, 55, 255},
+                            edge, selected ? 3 : 2);
+        } else {
+            draw_world_rect(wall.box_min[0], wall.box_min[2], wall.box_max[0], wall.box_max[2],
+                            Color{185, 184, 155, 80}, edge, selected ? 3 : 1);
+            const float dx = wall.box_max[0] - wall.box_min[0];
+            const float dz = wall.box_max[2] - wall.box_min[2];
+            const bool vertical = dx <= dz;
+            const float span = vertical ? dz : dx;
+            const int segments = std::clamp(static_cast<int>(span / 0.18f), 2, 32);
+            for (int segment = 0; segment < segments; ++segment) {
+                if ((segment & 1) != 0) continue;
+                const float t0 = static_cast<float>(segment) / static_cast<float>(segments);
+                const float t1 = static_cast<float>(segment + 1) / static_cast<float>(segments);
+                Vector2 a{}, b{};
+                if (vertical) {
+                    const float x = (wall.box_min[0] + wall.box_max[0]) * 0.5f;
+                    const float z0 = wall.box_max[2] - dz * t0;
+                    const float z1 = wall.box_max[2] - dz * t1;
+                    a = project(x, z0); b = project(x, z1);
+                } else {
+                    const float z = (wall.box_min[2] + wall.box_max[2]) * 0.5f;
+                    const float x0 = wall.box_min[0] + dx * t0;
+                    const float x1 = wall.box_min[0] + dx * t1;
+                    a = project(x0, z); b = project(x1, z);
+                }
+                DrawLineEx(a, b, selected ? 3.0f : 2.0f, Color{64, 69, 57, 220});
+            }
+        }
+        if (selected) {
+            draw_world_rect(wall.box_min[0] - 0.06f, wall.box_min[2] - 0.06f,
+                            wall.box_max[0] + 0.06f, wall.box_max[2] + 0.06f,
+                            Color{0, 0, 0, 0}, Color{24, 105, 127, 255}, 3);
+        }
+    }
+
+    // Player marker points in the direction the first-person camera faces.
+    const Vector2 player = project(info.player_pos.x, info.player_pos.z);
+    const float angle = info.player_yaw * 0.017453292519943295f;
+    const float forward_x = std::sin(angle);
+    const float forward_y = -std::cos(angle);
+    const float size = std::clamp(scale * 0.20f, 6.0f, 13.0f);
+    const Vector2 tip{player.x + forward_x * size, player.y + forward_y * size};
+    const Vector2 rear{player.x - forward_x * size * 0.65f, player.y - forward_y * size * 0.65f};
+    const Vector2 left{rear.x - forward_y * size * 0.58f, rear.y + forward_x * size * 0.58f};
+    const Vector2 right{rear.x + forward_y * size * 0.58f, rear.y - forward_x * size * 0.58f};
+    DrawTriangle(tip, left, right, Color{21, 112, 145, 255});
+    DrawTriangleLines(tip, left, right, Color{9, 54, 72, 255});
+
+    const float bottom_y = std::min(height - 58.0f, map_top + map_height + 25.0f);
+    const char* result = info.result_key != nullptr ? text(map, info.result_key) : nullptr;
+    if (result != nullptr) {
+        draw_centered(font, result, width * 0.5f, bottom_y, std::max(12.0f, height * 0.020f),
+                      kAccent, 1.0f);
+    }
+    draw_centered(font, text(map, "plan_controls"), width * 0.5f, height * 0.91f,
+                  std::max(10.0f, height * 0.016f), kText, 1.0f);
+}
+
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height) {
     if (!info.visible || width <= 0 || height <= 0) return;
     const Font font = GetFontDefault();

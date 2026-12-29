@@ -706,6 +706,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         debug.animation_time = (static_cast<float>(game.tick_count) + alpha) / 60.0f;
         debug.enemy_lunge = game.failed;
         debug.world = &game.world;
+        debug.interpolation_alpha = alpha;
         debug.player_pos = sb::game_player_render_position(game, alpha);
         debug.player_half_extent = config.player.half_extent;
         debug.player_height = config.player.height;
@@ -785,7 +786,15 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::UiFrame ui;
         ui.menu = &menu;
         ui.settings = &user_settings;
-        ui.hud.visible = view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed;
+        ui.hud.visible = view == nullptr && menu.page == sb::MenuPage::Closed &&
+                         !game.failed && !game.plan.open;
+        ui.plan.visible = game.plan.open || (view != nullptr && view->ui == sb::ViewUi::Plan);
+        ui.plan.cursor = game.plan.cursor;
+        ui.plan.lines_in_hand = game.plan.lines_in_hand;
+        ui.plan.visited_rooms = game.plan.visited_rooms;
+        ui.plan.result_key = sb::plan_result_key(game.plan.last_result);
+        ui.plan.player_pos = view != nullptr ? camera.pos : game.player.pos;
+        ui.plan.player_yaw = view != nullptr ? view->yaw : game.player.yaw_degrees;
         if (ui.hud.visible) {
             for (const sb::MapPickup& pickup : game.map.pickups) {
                 if (sb::game_has_item(game, pickup.id)) {

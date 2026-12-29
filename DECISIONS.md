@@ -696,3 +696,10 @@ mesh-prop bounds. A visual prop intersecting a door path now fails the cook and 
 both IDs, rather than silently overlapping a moving leaf. The Relay render views include
 `storage_door_approach`, aimed directly at the entrance from the hall, and CI requires
 and checks that capture on its Linux render job.
+
+## 2026-12-29 story and design (M15)
+
+The owner approved `docs/DESIGN.md` (Surveyor) with `docs/TECHNICAL_DESIGN.md`. This
+replaces the placeholder premise in `docs/SPEC.md` section 1. It also differs from that
+section's scope: at least 2 hours over seven floors, not 60-90 minutes in 8-15 spaces.
+`SPEC.md` is left unedited.

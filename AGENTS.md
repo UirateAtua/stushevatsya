@@ -17,12 +17,11 @@ tapered tubes and bounded polygon meshes; generated textures are the material ca
 version 4 and migrate versions 1–3. The relay and annex are replaceable test fixtures,
 not established story canon.
 
-## Story and design are undecided
-Never invent plot, names, lore, dialogue, documents, puzzle solutions, factions,
-characters, an ending or a final setting. Do not author new player-facing text,
-level identifiers, patrol routes or puzzle order in C++ or tests. Only the shipped
-fixture and its smoke route are existing exceptions. Placeholder labels describe
-objects (for example, KEY), not story. Avoid setting-specific art, words and logos.
+## Story and design
+The owner approved `docs/DESIGN.md` on 2026-12-29; `docs/TECHNICAL_DESIGN.md` says how to
+build it. Use its names, lines, puzzle order and endings. Do not add to or change the story
+without approval; where it gives no text or layout, use a plain placeholder that describes
+the object (for example, KEY) and ask. The relay and annex stay test fixtures, not canon.
 
 ## Architecture and implementation rules
 - Keep `src/core`, `src/world`, `src/game` and `src/assets/{json,cmesh,map}.*`

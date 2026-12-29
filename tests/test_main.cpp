@@ -1204,12 +1204,12 @@ void test_plan_smudge_and_pencil_audio() {
     if (!loaded_other.map.enemies.empty()) {
         loaded_other.map.enemies.front().patrol = loaded_other.map.enemy.patrol;
     }
-    loaded_other.world.drafts[0].drawn = true;
-    loaded_other.world.drafts[0].progress = 1.0f;
-    loaded_other.world.drafts[0].prev_progress = 1.0f;
-    sb::world_rebuild_nav(loaded_other.world);
     loaded_other.player.pos = sb::Vec3{3.3f, 0.0f, 2.0f};
     loaded_other.player.prev_pos = loaded_other.player.pos;
+    sb::plan_mark_player_room(loaded_other);
+    loaded_other.plan.open = true;
+    CHECK(sb::plan_toggle_wall(loaded_other, 0, config) == sb::PlanResult::Drawn);
+    loaded_other.plan.open = false;
     CHECK(sb::game_set_checkpoint(loaded_other, error));
 
     sb::SoundEvent pending_retry_sound;

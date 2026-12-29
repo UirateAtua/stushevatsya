@@ -516,6 +516,73 @@ def make_air_vent():
     return normalize(samples, 0.34)
 
 
+def make_pencil_draw():
+    """Dry graphite strokes: bright grain with several short pressure changes."""
+    duration = 0.46
+    count = int(RATE * duration)
+    rng = random.Random(7424)
+    low = 0.0
+    slower = 0.0
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.24 * (noise - low)
+        slower += 0.035 * (noise - slower)
+        stroke = 0.34 + 0.66 * (0.5 + 0.5 * math.sin(TAU * 7.5 * t + 0.7))
+        grit = 0.78 * (noise - low) + 0.22 * (low - slower)
+        squeak = 0.12 * math.sin(TAU * (920.0 + 180.0 * math.sin(TAU * 3.0 * t)) * t)
+        envelope = math.sin(math.pi * min(1.0, t / duration)) ** 0.45
+        samples.append(envelope * stroke * (grit + squeak))
+    return normalize(samples, 0.48)
+
+
+def make_pencil_erase():
+    """Broad, dry paper abrasion with two deliberate back-and-forth rubs."""
+    duration = 0.58
+    count = int(RATE * duration)
+    rng = random.Random(7425)
+    low = 0.0
+    mid = 0.0
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.12 * (noise - low)
+        mid += 0.34 * (noise - mid)
+        rubbing = max(0.0, math.sin(TAU * 3.7 * t + 0.3)) ** 1.4
+        pressure = 0.24 + 0.76 * rubbing
+        rasp = 0.62 * (noise - mid) + 0.38 * (mid - low)
+        paper = 0.13 * math.sin(TAU * 510.0 * t + 0.8 * math.sin(TAU * 2.0 * t))
+        envelope = math.sin(math.pi * min(1.0, t / duration)) ** 0.5
+        samples.append(envelope * pressure * (rasp + paper))
+    return normalize(samples, 0.46)
+
+
+def make_wall_grind():
+    """A short concrete shift: low mechanical strain, grit and a settling thud."""
+    duration = 1.05
+    count = int(RATE * duration)
+    rng = random.Random(7426)
+    low = 0.0
+    mid = 0.0
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.045 * (noise - low)
+        mid += 0.16 * (noise - mid)
+        ramp = min(1.0, t / 0.12)
+        release = min(1.0, (duration - t) / 0.20)
+        envelope = max(0.0, ramp * release)
+        strain = (0.42 * math.sin(TAU * (49.0 * t + 5.0 * t * t)) +
+                  0.22 * math.sin(TAU * (97.0 * t + 2.5 * t * t)))
+        grit = 0.50 * (mid - low) + 0.18 * low + 0.12 * noise
+        settle = 0.18 * math.sin(TAU * 68.0 * t) * math.exp(-max(0.0, t - 0.76) * 16.0)
+        samples.append(envelope * (strain + grit) + settle)
+    return normalize(samples, 0.52)
+
+
 # Generator names mirror catalog basenames (`make_<basename>`). The shared
 # catalog decides which of these functions are emitted as runtime WAV assets.
 GENERATORS = {

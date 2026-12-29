@@ -494,7 +494,7 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, std::string& error) {
         !read_number(root, "sight_memory_timer", enemy.sight_memory_timer, error) ||
         !read_number(root, "noise_memory_timer", enemy.noise_memory_timer, error) ||
         !read_number(root, "noise_confidence", enemy.noise_confidence, error) ||
-        !read_integer(root, "last_noise_kind", 0, static_cast<int>(NoiseKind::Impact), last_noise_kind, error) ||
+        !read_integer(root, "last_noise_kind", 0, static_cast<int>(NoiseKind::Pencil), last_noise_kind, error) ||
         !read_vec3(root, "last_noise_pos", enemy.last_noise_pos, error) ||
         !read_bool(root, "has_last_noise", enemy.has_last_noise, error) ||
         !read_number(root, "quiet_timer", enemy.quiet_timer, error) ||
@@ -713,7 +713,9 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         (!game_has_flashlight(game) && (game.player.flashlight || game.player.battery > 0.0001f)) ||
         game.step_distance < 0.0f || game.step_distance > 100.0f ||
         game.tick_count < 0 || game.reload_count < 0 || game.fail_count < 0 ||
-        game.noise_cursor > game.noise_log.written || game.enemy.active != game.map.has_enemy ||
+        game.noise_cursor > game.noise_log.written || game.plan.unreachable_ticks < 0 ||
+        game.plan.unreachable_ticks > static_cast<int>(std::ceil(game.map.smudge_seconds * 60.0f)) ||
+        game.enemy.active != game.map.has_enemy ||
         game.additional_enemies.size() != (game.map.enemies.empty() ? 0u : game.map.enemies.size() - 1u) ||
         game.active_scare < -1 || game.active_scare >= static_cast<int>(game.map.scares.size()) ||
         game.scare_elapsed_ticks < 0 ||
@@ -920,7 +922,8 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     }
     out += "],\n";
     out += "  \"plan\": {\"lines_in_hand\":" + std::to_string(game.plan.lines_in_hand) +
-           ",\"visited_rooms\":" + std::to_string(game.plan.visited_rooms) + ",\"order\":[";
+           ",\"visited_rooms\":" + std::to_string(game.plan.visited_rooms) +
+           ",\"unreachable_ticks\":" + std::to_string(game.plan.unreachable_ticks) + ",\"order\":[";
     for (std::size_t i = 0; i < game.plan.order.size(); ++i) {
         if (i != 0u) out += ",";
         out += std::to_string(game.plan.order[i]);
@@ -1003,7 +1006,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (i != 0u) out += ",";
         const NoiseEvent& event = game.noise_log.events[i];
         const int kind = static_cast<int>(event.kind);
-        if (kind < 0 || kind > static_cast<int>(NoiseKind::Impact) || !std::isfinite(event.pos.x) || !std::isfinite(event.pos.y) ||
+        if (kind < 0 || kind > static_cast<int>(NoiseKind::Pencil) || !std::isfinite(event.pos.x) || !std::isfinite(event.pos.y) ||
             !std::isfinite(event.pos.z) || !std::isfinite(event.radius) || event.radius < 0.0f ||
             event.radius > 1000.0f) {
             return fail(error, "noise log contains an invalid event");
@@ -1258,7 +1261,11 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     if (plan == nullptr || !plan->is_object()) return fail(error, "plan state must be an object");
     int64_t lines_in_hand = 0;
     int64_t visited_rooms = 0;
-    if (!read_integer(*plan, "lines_in_hand", 0,
+    int64_t unreachable_ticks = 0;
+    if (!read_integer(*plan, "unreachable_ticks", 0,
+                      std::max<int64_t>(30, static_cast<int64_t>(std::ceil(map.smudge_seconds * 60.0f))),
+                      unreachable_ticks, error) ||
+        !read_integer(*plan, "lines_in_hand", 0,
                       map.line_stock + static_cast<int64_t>(map.draft_walls.size()),
                       lines_in_hand, error) ||
         !read_integer(*plan, "visited_rooms", 0, std::numeric_limits<uint32_t>::max(),
@@ -1297,6 +1304,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     }
     restored.plan.lines_in_hand = static_cast<int>(lines_in_hand);
     restored.plan.visited_rooms = static_cast<uint32_t>(visited_rooms);
+    restored.plan.unreachable_ticks = static_cast<int>(unreachable_ticks);
     restored.plan.open = false;
     restored.plan.cursor = -1;
     restored.plan.last_result = PlanResult::None;
@@ -1613,7 +1621,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         int64_t tick = 0;
         Vec3 pos{};
         float radius = 0.0f;
-        if (!item.is_object() || !read_integer(item, "kind", 0, static_cast<int>(NoiseKind::Impact), kind, error) ||
+        if (!item.is_object() || !read_integer(item, "kind", 0, static_cast<int>(NoiseKind::Pencil), kind, error) ||
             !read_vec3(item, "pos", pos, error) || !read_number(item, "radius", radius, error) ||
             !read_integer(item, "tick", 0, std::numeric_limits<uint32_t>::max(), tick, error)) return false;
         if (radius < 0.0f || radius > 1000.0f) return fail(error, "saved noise radius is outside safe limits");

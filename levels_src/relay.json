@@ -2450,7 +2450,7 @@
         4.85
       ],
       "yaw_degrees": 180,
-      "collide": true
+      "collide": false
     },
     {
       "id": "storage_maintenance_figure",
@@ -2462,7 +2462,7 @@
         15.2
       ],
       "yaw_degrees": 270,
-      "collide": true
+      "collide": false
     },
     {
       "id": "intake_medical_bed",

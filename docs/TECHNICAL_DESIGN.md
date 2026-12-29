@@ -209,9 +209,10 @@ struct GameCheckpoint {
 
 Taken at the end of `game_enter_level`, at `game_start`, and when a trigger with
 `checkpoint` fires. `game_retry` initialises the map as now, then applies the checkpoint
-with the same validated restore that `game_enter_level` uses (factor it into one
-function). Enemies start from spawn, so a checkpoint can never trap the player in a death
-loop.
+with the same validated active-floor restore helper used by `game_enter_level`.
+The implementation stores that checkpoint as a standalone versioned save snapshot with
+`checkpoint: null`; loading validates the map signature and rejects nested snapshots.
+Enemies start from spawn, so a checkpoint can never trap the player in a death loop.
 
 ## 9. Saves (M19, `kSaveGameVersion` 12 -> 13)
 

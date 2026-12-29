@@ -3483,12 +3483,12 @@ void test_cooked_map_save_load_round_trip() {
         };
         for (const char* id : {"mesh_prop_treatment_floor_fan", "mesh_prop_treatment_medical_screen",
                                "mesh_prop_storage_rolling_cart", "mesh_prop_storage_generator",
-                               "mesh_prop_intake_medical_bed", "mesh_prop_intake_crash_cart",
-                               "mesh_prop_treatment_patient_figure", "mesh_prop_storage_maintenance_figure"}) {
+                               "mesh_prop_intake_medical_bed", "mesh_prop_intake_crash_cart"}) {
             CHECK(has_collider(id));
         }
         for (const char* id : {"mesh_prop_storage_toolbox", "mesh_prop_storage_bucket",
-                               "mesh_prop_treatment_mannequin", "mesh_prop_storage_cable_coil"}) {
+                               "mesh_prop_treatment_mannequin", "mesh_prop_storage_cable_coil",
+                               "mesh_prop_treatment_patient_figure", "mesh_prop_storage_maintenance_figure"}) {
             CHECK(!has_collider(id));
         }
     }

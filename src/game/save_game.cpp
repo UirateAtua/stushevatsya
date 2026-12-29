@@ -828,10 +828,13 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         }
         const JsonValue* checkpoint_version = checkpoint_root.member("version");
         const JsonValue* checkpoint_map = checkpoint_root.member("map_name");
+        const JsonValue* checkpoint_signature = checkpoint_root.member("map_signature");
         const JsonValue* nested_checkpoint = checkpoint_root.member("checkpoint");
         if (checkpoint_version == nullptr || !checkpoint_version->is_number() ||
             checkpoint_version->number != static_cast<double>(kSaveGameVersion) ||
             checkpoint_map == nullptr || !checkpoint_map->is_string() || checkpoint_map->text != game.map.name ||
+            checkpoint_signature == nullptr || !checkpoint_signature->is_number() ||
+            checkpoint_signature->number != static_cast<double>(map_signature(game.map)) ||
             nested_checkpoint == nullptr || !nested_checkpoint->is_null()) {
             return fail(error, "checkpoint snapshot does not match the current map or save version");
         }

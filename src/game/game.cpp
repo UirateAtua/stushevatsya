@@ -70,7 +70,7 @@ float wrap_yaw(float yaw) {
 }
 
 void set_message(GameState& game, GameMessage message, int ticks) {
-    if (game.message == GameMessage::StoryLine && game.message_ticks > 0) return;
+    if ((game.message == GameMessage::StoryLine && game.message_ticks > 0) || !game.story_queue.empty()) return;
     game.message = message;
     game.message_ticks = ticks;
 }
@@ -280,6 +280,7 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.inventory.clear();
     game.message = GameMessage::None;
     game.message_ticks = 0;
+    game.story_queue.clear();
     game.fail_count = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
@@ -1072,7 +1073,13 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         if (game.message_ticks > 0) --game.message_ticks;
         if (game.message_ticks == 0) {
             if (!game.story_queue.empty()) {
-                add_campaign_flag(game, game.story_queue.front().sets_flag_after);
+                const QueuedStoryLine& finished = game.story_queue.front();
+                if (finished.cue_on_finish != SoundCue::Count) {
+                    SoundEvent cue;
+                    cue.cue = finished.cue_on_finish;
+                    sound_push(game.sounds, cue);
+                }
+                add_campaign_flag(game, finished.sets_flag_after);
                 game.story_queue.erase(game.story_queue.begin());
             }
             game.message = GameMessage::None;
@@ -1084,6 +1091,12 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     if (game.message == GameMessage::None && !game.story_queue.empty()) {
         game.message = GameMessage::StoryLine;
         game.message_ticks = game.story_queue.front().duration_ticks;
+        const SoundCue cue_id = game.story_queue.front().cue_on_start;
+        if (cue_id != SoundCue::Count) {
+            SoundEvent cue;
+            cue.cue = cue_id;
+            sound_push(game.sounds, cue);
+        }
     }
     player.prev_pos = player.pos;
     player.prev_bob_phase = player.bob_phase;
@@ -1392,7 +1405,13 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 line.text_key = trigger.lines[line_index];
                 line.duration_ticks = duration;
                 if (line_index + 1u == trigger.lines.size()) line.sets_flag_after = trigger.sets_flag;
-                game.story_queue.push_back(std::move(line));
+                if (line_index == 0u) {
+                    line.cue_on_start = SoundCue::RadioClick;
+                    line.cue_on_finish = SoundCue::LineBusy;
+                } else if (line_index == 1u) {
+                    line.cue_on_start = SoundCue::RadioClick;
+                }
+                if (game.story_queue.size() < 64u) game.story_queue.push_back(std::move(line));
             }
         } else {
             add_campaign_flag(game, trigger.sets_flag);

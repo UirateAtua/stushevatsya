@@ -134,6 +134,7 @@ enum class InteractionKind {
     DoorLocked,
     HidingSpot,   // a nook the player can enter with E
     LeaveHiding,  // already hidden; E steps back out
+    Answer,       // answer an authored ringing phone
 };
 
 struct InteractionTarget {
@@ -156,6 +157,15 @@ enum class GameMessage {
     DoorSealed,
     Trigger,
     PlanSmudged,
+    StoryLine,
+};
+
+struct QueuedStoryLine {
+    std::string text_key;
+    int duration_ticks = 180;
+    std::string sets_flag_after;
+    SoundCue cue_on_start = SoundCue::Count;
+    SoundCue cue_on_finish = SoundCue::Count;
 };
 
 struct GameState {
@@ -206,6 +216,7 @@ struct GameState {
     int message_item = -1;               // pickup index named by the current message
     GameMessage message = GameMessage::None;
     int message_ticks = 0;
+    std::vector<QueuedStoryLine> story_queue;
     SoundEventQueue sounds;
     float step_distance = 0.0f;
     NoiseLog noise_log;

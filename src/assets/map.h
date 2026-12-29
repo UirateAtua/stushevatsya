@@ -38,6 +38,29 @@ struct MapDoor {
     float tint[3] = {1.0f, 1.0f, 1.0f};
 };
 
+struct MapPlanRoom {
+    std::string id;
+    float rect[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // x0, z0, x1, z1
+};
+
+// A wall slot authored on the paper plan. Pencil and ink slots have a
+// movable wall mesh/collider; record strokes are visual plan marks only.
+struct MapDraftWall {
+    std::string id;
+    std::string kind = "pencil";  // pencil, ink or record
+    std::string pair;
+    std::string requires_flag;
+    std::string drawn_flag;
+    std::string erased_flag;
+    std::vector<std::string> rooms;  // adjacent plan-room ids, derived by the cooker
+    std::vector<MapPart> parts;       // empty for non-colliding record strokes
+    float box_min[3] = {0.0f, 0.0f, 0.0f};
+    float box_max[3] = {0.0f, 0.0f, 0.0f};
+    float tint[3] = {1.0f, 1.0f, 1.0f};
+    bool drawn = false;
+    bool set = false;  // permanent, free line left by Halloran
+};
+
 struct MapPickup {
     std::string id;       // also the inventory item id
     std::string label;    // display label for the inventory and interaction prompt
@@ -172,6 +195,10 @@ struct RuntimeMap {
     std::vector<MapChunk> chunks;
     std::vector<MapCollider> colliders;
     std::vector<MapDoor> doors;
+    int line_stock = 0;
+    float smudge_seconds = 20.0f;
+    std::vector<MapPlanRoom> plan_rooms;
+    std::vector<MapDraftWall> draft_walls;
     std::vector<MapPickup> pickups;
     std::vector<MapHidingSpot> hiding_spots;
     std::vector<MapLight> lights;

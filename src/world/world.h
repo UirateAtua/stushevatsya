@@ -28,10 +28,22 @@ struct DoorState {
     float prev_progress = 0.0f;
 };
 
+struct DraftWallState {
+    int collider_id = -1;
+    Aabb box;
+    float progress = 0.0f;       // 0 sunk .. 1 raised
+    float prev_progress = 0.0f;
+    bool drawn = false;
+    bool collides = true;        // record strokes are visual only
+    bool set = false;
+};
+
 struct World {
     int static_collider_count = 0;
     std::vector<ColliderBox> static_boxes;
     std::vector<DoorState> doors;
+    std::vector<DraftWallState> drafts;
+    std::vector<NavObstacle> static_obstacles;
     NavGrid nav;
 };
 
@@ -42,9 +54,12 @@ struct RayHit {
     Vec3 normal{};
     int collider_id = -1;
     int door_index = -1;
+    int draft_index = -1;
 };
 
 bool world_init(const RuntimeMap& map, World& out, std::string& error);
+bool world_draft_solid(const DraftWallState& draft);
+void world_rebuild_nav(World& world);
 
 // Smallest horizontal (X or Z) thickness of any static or door collider.
 float world_min_collider_thickness(const World& world);

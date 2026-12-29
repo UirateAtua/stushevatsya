@@ -315,6 +315,133 @@ bool parse_door(const JsonValue& value, std::size_t index, MapDoor& out, std::st
     return true;
 }
 
+bool parse_plan_room(const JsonValue& value, std::size_t index, MapPlanRoom& out,
+                      std::string& error) {
+    const std::string context = "plan_rooms[" + std::to_string(index) + "]";
+    if (!value.is_object() || !get_string(value, "id", true, "", out.id, context, error)) {
+        if (error.empty()) error = context + " must be an object";
+        return false;
+    }
+    if (!safe_level_identifier(out.id)) {
+        error = context + ".id must be a safe identifier";
+        return false;
+    }
+    const JsonValue* rect = value.member("rect");
+    if (rect == nullptr || !rect->is_array() || rect->items.size() != 4u) {
+        error = context + ".rect must be [x0, z0, x1, z1]";
+        return false;
+    }
+    for (std::size_t i = 0; i < 4u; ++i) {
+        if (!read_float(rect->items[i], (context + ".rect[" + std::to_string(i) + "]").c_str(),
+                        out.rect[i], error)) return false;
+    }
+    if (!(out.rect[0] < out.rect[2] && out.rect[1] < out.rect[3]) ||
+        out.rect[2] - out.rect[0] > 24.0f || out.rect[3] - out.rect[1] > 24.0f) {
+        error = context + ".rect must have positive dimensions no larger than 24 m";
+        return false;
+    }
+    return true;
+}
+
+bool parse_draft_wall(const JsonValue& value, std::size_t index, MapDraftWall& out,
+                      std::string& error) {
+    const std::string context = "draft_walls[" + std::to_string(index) + "]";
+    if (!value.is_object()) {
+        error = context + " must be an object";
+        return false;
+    }
+    if (!get_string(value, "id", true, "", out.id, context, error) ||
+        !get_string(value, "kind", true, "", out.kind, context, error) ||
+        !get_string(value, "pair", false, "", out.pair, context, error) ||
+        !get_string(value, "requires_flag", false, "", out.requires_flag, context, error) ||
+        !get_string(value, "drawn_flag", false, "", out.drawn_flag, context, error) ||
+        !get_string(value, "erased_flag", false, "", out.erased_flag, context, error) ||
+        !get_bool(value, "drawn", true, false, out.drawn, context, error) ||
+        !get_bool(value, "set", false, false, out.set, context, error)) return false;
+    if (!safe_level_identifier(out.id)) {
+        error = context + ".id must be a safe identifier";
+        return false;
+    }
+    if (out.kind != "pencil" && out.kind != "ink" && out.kind != "record") {
+        error = context + ".kind must be pencil, ink or record";
+        return false;
+    }
+    for (const std::string* flag : {&out.pair, &out.requires_flag, &out.drawn_flag, &out.erased_flag}) {
+        if (!flag->empty() && !safe_level_identifier(*flag)) {
+            error = context + " contains an invalid pair or flag identifier";
+            return false;
+        }
+    }
+    if (out.pair == out.id) {
+        error = context + ".pair cannot refer to itself";
+        return false;
+    }
+    if (out.set && (out.kind != "pencil" || !out.drawn)) {
+        error = context + ".set is only valid on an initially drawn pencil wall";
+        return false;
+    }
+    if (out.kind == "record") {
+        const JsonValue* parts = value.member("parts");
+        if (parts != nullptr && (!parts->is_array() || !parts->items.empty())) {
+            error = context + ".record strokes must not have mesh parts";
+            return false;
+        }
+    } else if (!parse_parts(value, context, out.parts, error)) {
+        return false;
+    }
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    if (!get_vec3(value, "box_min", true, zero, out.box_min, context, error) ||
+        !get_vec3(value, "box_max", true, zero, out.box_max, context, error) ||
+        !check_bounds(out.box_min, out.box_max, context, error)) return false;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (out.box_min[axis] >= out.box_max[axis]) {
+            error = context + " bounds must have positive size";
+            return false;
+        }
+    }
+    const float dx = out.box_max[0] - out.box_min[0];
+    const float dz = out.box_max[2] - out.box_min[2];
+    if (std::fabs(dx - 0.5f) > 1e-4f && std::fabs(dz - 0.5f) > 1e-4f) {
+        error = context + " must be exactly 0.5 m thick on X or Z";
+        return false;
+    }
+    if (std::fabs(out.box_min[1]) > 1e-4f || out.box_max[1] <= 0.5f || out.box_max[1] > 8.0f) {
+        error = context + " vertical bounds must start at floor level and have height in (0.5, 8]";
+        return false;
+    }
+    const JsonValue* tint = value.member("tint");
+    if (tint == nullptr || !tint->is_array() || tint->items.size() != 3u) {
+        error = context + ".tint must be an array of 3 numbers";
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (!read_float(tint->items[static_cast<std::size_t>(i)],
+                        (context + ".tint[" + std::to_string(i) + "]").c_str(),
+                        out.tint[i], error)) return false;
+        if (out.tint[i] < 0.0f || out.tint[i] > 8.0f) {
+            error = context + ".tint components must be in 0..8";
+            return false;
+        }
+    }
+    const JsonValue* rooms = value.member("rooms");
+    if (rooms == nullptr || !rooms->is_array() || rooms->items.empty() || rooms->items.size() > 2u) {
+        error = context + ".rooms must contain one or two adjacent plan-room ids";
+        return false;
+    }
+    for (const JsonValue& room : rooms->items) {
+        if (!room.is_string() || !safe_level_identifier(room.text)) {
+            error = context + ".rooms entries must be safe room identifiers";
+            return false;
+        }
+        if (std::find(out.rooms.begin(), out.rooms.end(), room.text) != out.rooms.end()) {
+            error = context + ".rooms contains a duplicate room id";
+            return false;
+        }
+        out.rooms.push_back(room.text);
+    }
+    return true;
+}
+
 bool parse_pickup(const JsonValue& value, std::size_t index, MapPickup& out, std::string& error) {
     const std::string context = "pickups[" + std::to_string(index) + "]";
     if (!value.is_object()) {
@@ -673,6 +800,9 @@ bool check_progression(const RuntimeMap& map, std::string& error) {
     };
     for (const MapDoor& door : map.doors) {
         if (!need(door.required_flag, "door " + door.id)) return false;
+    }
+    for (const MapDraftWall& wall : map.draft_walls) {
+        if (!need(wall.requires_flag, "draft wall " + wall.id)) return false;
     }
     for (const MapTrigger& trigger : map.triggers) {
         if (!need(trigger.requires_flag, "trigger " + trigger.id)) return false;
@@ -1048,6 +1178,89 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     if (!parse_array(root, "lights", out.lights, "map", parse_light, error)) return false;
     if (!parse_array(root, "views", out.views, "map", parse_view, error)) return false;
 
+    double line_stock = 0.0;
+    double smudge_seconds = 20.0;
+    if (!get_number(root, "line_stock", false, 0.0, line_stock, "map", error) ||
+        !get_number(root, "smudge_seconds", false, 20.0, smudge_seconds, "map", error)) return false;
+    if (line_stock < 0.0 || line_stock > 32.0 || std::floor(line_stock) != line_stock ||
+        smudge_seconds < 1.0 || smudge_seconds > 120.0) {
+        error = "map line_stock must be an integer in 0..32 and smudge_seconds must be in 1..120";
+        return false;
+    }
+    out.line_stock = static_cast<int>(line_stock);
+    out.smudge_seconds = static_cast<float>(smudge_seconds);
+
+    const JsonValue* plan_rooms = root.member("plan_rooms");
+    if (plan_rooms != nullptr) {
+        if (!plan_rooms->is_array() || plan_rooms->items.size() > 32u) {
+            error = "map.plan_rooms must be an array with at most 32 entries";
+            return false;
+        }
+        for (std::size_t i = 0; i < plan_rooms->items.size(); ++i) {
+            MapPlanRoom room;
+            if (!parse_plan_room(plan_rooms->items[i], i, room, error)) return false;
+            for (const MapPlanRoom& previous : out.plan_rooms) {
+                if (previous.id == room.id) {
+                    error = "duplicate plan room id: " + room.id;
+                    return false;
+                }
+            }
+            out.plan_rooms.push_back(std::move(room));
+        }
+    }
+
+    const JsonValue* draft_walls = root.member("draft_walls");
+    if (draft_walls != nullptr) {
+        if (!draft_walls->is_array() || draft_walls->items.size() > 32u) {
+            error = "map.draft_walls must be an array with at most 32 entries";
+            return false;
+        }
+        int initial_lines = 0;
+        for (std::size_t i = 0; i < draft_walls->items.size(); ++i) {
+            MapDraftWall wall;
+            if (!parse_draft_wall(draft_walls->items[i], i, wall, error)) return false;
+            for (const MapDraftWall& previous : out.draft_walls) {
+                if (previous.id == wall.id) {
+                    error = "duplicate draft wall id: " + wall.id;
+                    return false;
+                }
+            }
+            for (const std::string& room_id : wall.rooms) {
+                const bool found = std::any_of(out.plan_rooms.begin(), out.plan_rooms.end(),
+                                               [&](const MapPlanRoom& room) { return room.id == room_id; });
+                if (!found) {
+                    error = "draft wall " + wall.id + " refers to missing plan room " + room_id;
+                    return false;
+                }
+            }
+            if (wall.drawn && wall.kind == "pencil" && !wall.set) {
+                const bool paired_already_counted = !wall.pair.empty() &&
+                    std::any_of(out.draft_walls.begin(), out.draft_walls.end(),
+                                [&](const MapDraftWall& prior) { return prior.id == wall.pair; });
+                if (!paired_already_counted) ++initial_lines;
+            }
+            out.draft_walls.push_back(std::move(wall));
+        }
+        if (!out.draft_walls.empty() && out.plan_rooms.empty()) {
+            error = "map.plan_rooms is required when draft_walls are present";
+            return false;
+        }
+        for (const MapDraftWall& wall : out.draft_walls) {
+            if (wall.pair.empty()) continue;
+            const auto paired = std::find_if(out.draft_walls.begin(), out.draft_walls.end(),
+                                             [&](const MapDraftWall& other) { return other.id == wall.pair; });
+            if (paired == out.draft_walls.end() || paired->pair != wall.id ||
+                paired->drawn != wall.drawn || paired->kind != wall.kind) {
+                error = "draft wall " + wall.id + " has a missing, non-mutual or mismatched pair";
+                return false;
+            }
+        }
+        if (initial_lines > out.line_stock) {
+            error = "map.line_stock is below the number of initially drawn pencil lines";
+            return false;
+        }
+    }
+
     const JsonValue* footstep_zones = root.member("footstep_zones");
     out.footstep_zones.clear();
     if (footstep_zones != nullptr) {
@@ -1214,6 +1427,11 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     for (const MapPickup& pickup : out.pickups) {
         if (!check_duplicate(pickup.id, seen, "pickup", error)) return false;
         seen.push_back(pickup.id);
+    }
+    seen.clear();
+    for (const MapDraftWall& wall : out.draft_walls) {
+        if (!check_duplicate(wall.id, seen, "draft wall", error)) return false;
+        seen.push_back(wall.id);
     }
     seen.clear();
     for (std::size_t scare_index = 0; scare_index < out.scares.size(); ++scare_index) {

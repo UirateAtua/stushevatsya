@@ -60,6 +60,9 @@ void resolve_axis(const World& world, Vec3& pos, float half, float skin, float d
         const Aabb box = world_door_box(door, door.progress);
         resolve_one(box.min, box.max);
     }
+    for (const DraftWallState& draft : world.drafts) {
+        if (world_draft_solid(draft)) resolve_one(draft.box.min, draft.box.max);
+    }
     coord = candidate;
 }
 
@@ -85,17 +88,15 @@ bool world_init(const RuntimeMap& map, World& out, std::string& error) {
         out.static_boxes.push_back(box);
     }
     out.static_collider_count = static_cast<int>(out.static_boxes.size());
-    std::vector<NavObstacle> obstacles;
-    obstacles.reserve(out.static_boxes.size());
+    out.static_obstacles.reserve(out.static_boxes.size());
     for (const ColliderBox& box : out.static_boxes) {
         NavObstacle obstacle;
         obstacle.min_x = box.bounds.min[0];
         obstacle.min_z = box.bounds.min[2];
         obstacle.max_x = box.bounds.max[0];
         obstacle.max_z = box.bounds.max[2];
-        obstacles.push_back(obstacle);
+        out.static_obstacles.push_back(obstacle);
     }
-    nav_build(out.nav, obstacles, kNavAgentHalfExtent);
 
     for (std::size_t i = 0; i < map.doors.size(); ++i) {
         const MapDoor& source = map.doors[i];
@@ -120,7 +121,46 @@ bool world_init(const RuntimeMap& map, World& out, std::string& error) {
         door.prev_progress = 0.0f;
         out.doors.push_back(door);
     }
+
+    out.drafts.reserve(map.draft_walls.size());
+    for (std::size_t i = 0; i < map.draft_walls.size(); ++i) {
+        const MapDraftWall& source = map.draft_walls[i];
+        DraftWallState draft;
+        draft.collider_id = out.static_collider_count + static_cast<int>(out.doors.size()) +
+                            static_cast<int>(i);
+        for (int axis = 0; axis < 3; ++axis) {
+            draft.box.min[axis] = source.box_min[axis];
+            draft.box.max[axis] = source.box_max[axis];
+        }
+        draft.drawn = source.drawn;
+        draft.set = source.set;
+        draft.collides = source.kind != "record";
+        draft.progress = draft.drawn ? 1.0f : 0.0f;
+        draft.prev_progress = draft.progress;
+        out.drafts.push_back(draft);
+    }
+    world_rebuild_nav(out);
     return true;
+}
+
+bool world_draft_solid(const DraftWallState& draft) {
+    return draft.collides && (draft.drawn || draft.progress > 0.0f);
+}
+
+void world_rebuild_nav(World& world) {
+    std::vector<NavObstacle> obstacles = world.static_obstacles;
+    obstacles.reserve(obstacles.size() + world.doors.size() + world.drafts.size());
+    for (const DoorState& door : world.doors) {
+        if (!door.locked) continue;
+        const Aabb box = world_door_box(door, door.progress);
+        obstacles.push_back(NavObstacle{box.min[0], box.min[2], box.max[0], box.max[2]});
+    }
+    for (const DraftWallState& draft : world.drafts) {
+        if (!world_draft_solid(draft)) continue;
+        obstacles.push_back(NavObstacle{draft.box.min[0], draft.box.min[2],
+                                        draft.box.max[0], draft.box.max[2]});
+    }
+    nav_build(world.nav, obstacles, kNavAgentHalfExtent);
 }
 
 float world_min_collider_thickness(const World& world) {
@@ -133,6 +173,9 @@ float world_min_collider_thickness(const World& world) {
     };
     for (const ColliderBox& box : world.static_boxes) consider(box.bounds);
     for (const DoorState& door : world.doors) consider(door.local_box);
+    for (const DraftWallState& draft : world.drafts) {
+        if (draft.collides) consider(draft.box);
+    }
     return std::isfinite(thinnest) ? thinnest : 0.0f;
 }
 
@@ -170,6 +213,9 @@ bool world_player_overlaps_with_margin(const World& world, Vec3 pos, float half_
     for (const DoorState& door : world.doors) {
         if (overlaps_xz_box(pos, half_extent, world_door_box(door, door.progress), margin)) return true;
     }
+    for (const DraftWallState& draft : world.drafts) {
+        if (world_draft_solid(draft) && overlaps_xz_box(pos, half_extent, draft.box, margin)) return true;
+    }
     return false;
 }
 
@@ -192,7 +238,7 @@ void world_raycast(const World& world, Vec3 origin, Vec3 direction, float max_di
     bool found = false;
     bool best_is_door = false;
 
-    auto consider = [&](const Aabb& box, int collider_id, int door_index) {
+    auto consider = [&](const Aabb& box, int collider_id, int door_index, int draft_index) {
         float t = 0.0f;
         Vec3 point{};
         Vec3 normal{};
@@ -210,20 +256,29 @@ void world_raycast(const World& world, Vec3 origin, Vec3 direction, float max_di
         out_hit.normal = normal;
         out_hit.collider_id = collider_id;
         out_hit.door_index = door_index;
+        out_hit.draft_index = draft_index;
     };
 
     for (const ColliderBox& box : world.static_boxes) {
-        consider(box.bounds, box.collider_id, -1);
+        consider(box.bounds, box.collider_id, -1, -1);
     }
     for (std::size_t i = 0; i < world.doors.size(); ++i) {
         const DoorState& door = world.doors[i];
-        consider(world_door_box(door, door.progress), door.collider_id, static_cast<int>(i));
+        consider(world_door_box(door, door.progress), door.collider_id, static_cast<int>(i), -1);
+    }
+    for (std::size_t i = 0; i < world.drafts.size(); ++i) {
+        const DraftWallState& draft = world.drafts[i];
+        if (world_draft_solid(draft)) consider(draft.box, draft.collider_id, -1, static_cast<int>(i));
     }
 }
 
 void world_unlock_door(World& world, int door_index) {
     if (door_index < 0 || static_cast<std::size_t>(door_index) >= world.doors.size()) return;
-    world.doors[static_cast<std::size_t>(door_index)].locked = false;
+    DoorState& door = world.doors[static_cast<std::size_t>(door_index)];
+    if (door.locked) {
+        door.locked = false;
+        world_rebuild_nav(world);
+    }
 }
 
 void world_set_door_target(World& world, int door_index, bool open) {
@@ -272,6 +327,9 @@ bool world_line_clear(const World& world, Vec3 from, Vec3 to) {
     for (const DoorState& door : world.doors) {
         if (segment_crosses_box(world_door_box(door, door.progress), from, to)) return false;
     }
+    for (const DraftWallState& draft : world.drafts) {
+        if (world_draft_solid(draft) && segment_crosses_box(draft.box, from, to)) return false;
+    }
     return true;
 }
 
@@ -282,6 +340,9 @@ float world_sound_transmission(const World& world, Vec3 from, Vec3 to) {
     }
     for (const DoorState& door : world.doors) {
         if (segment_crosses_box(world_door_box(door, door.progress), from, to)) ++crossed;
+    }
+    for (const DraftWallState& draft : world.drafts) {
+        if (world_draft_solid(draft) && segment_crosses_box(draft.box, from, to)) ++crossed;
     }
     if (crossed <= 0) return 1.0f;
     float transmission = 1.0f;

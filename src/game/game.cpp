@@ -1406,7 +1406,6 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 line.duration_ticks = duration;
                 if (line_index + 1u == trigger.lines.size()) line.sets_flag_after = trigger.sets_flag;
                 if (line_index == 0u) {
-                    line.cue_on_start = SoundCue::RadioClick;
                     line.cue_on_finish = SoundCue::LineBusy;
                 } else if (line_index == 1u) {
                     line.cue_on_start = SoundCue::RadioClick;

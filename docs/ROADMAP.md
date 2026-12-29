@@ -4,11 +4,11 @@
 needs a story to be decided. Change the order freely.
 
 ## Where the game is
-M17 is merged. The current main includes the M15–M17 Surveyor design, draft-wall
-map/collision/navigation foundation, and a playable paper-plan editor. M18 closes the
-first systemic tension loop: pencil edits make noise, locked doors stop enemy pathing,
-and a player who stays unreachable risks losing the newest pencil line. The final
-go/no-go still depends on a first-time-player session.
+M18 closes the first systemic tension loop: pencil edits make noise, locked doors stop
+enemy pathing, and a player who stays unreachable risks losing the newest pencil line.
+M19 adds validated death checkpoints, reliable audio after retry, and physical collision
+for the authored floor-standing props. The final subjective go/no-go still depends on a
+first-time-player session.
 
 ## Next big updates
 
@@ -58,10 +58,20 @@ and Annex fixtures. Stalker/crawler source meshes also gain more organic volumes
 tapered appendages. Static character source meshes remain set dressing; live enemy rigs
 remain procedural, and the first-person player remains invisible by design.
 
+### M19: checkpoints, retry audio and physical set dressing — implemented
+
+The active death checkpoint is captured at game start, after a level transition and when
+a marked trigger fires. Retry restores the validated floor/campaign snapshot, preserves
+inventory and plan edits, and respawns authored enemies at their spawn points. Save format
+moves from version 12 to 13. The live sound-event ring is retained across retry, while
+audio and caption cursors recover from queue resets and overruns. The Relay fixture drops
+four loose decor meshes and gives the remaining floor-standing props static AABB collision;
+the Annex bed and crash cart are also collidable.
+
 ## Surveyor (M15 onward): implementation in progress
 
-The game is now designed: see `DESIGN.md`. Milestones M15-M28, each with its pass test, are
-in section 14 of `TECHNICAL_DESIGN.md`. M18 is the go or no-go point.
+The game is now designed: see `DESIGN.md`. Milestones M15-M28, each with their pass test,
+are in section 14 of `TECHNICAL_DESIGN.md`. M18 remains the subjective go/no-go point.
 
 ## Housekeeping, between updates
 - Play on a real Windows PC and check frame rate, mouse feel and readability.

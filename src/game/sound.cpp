@@ -80,6 +80,11 @@ uint32_t sound_oldest_sequence(const SoundEventQueue& queue) {
     return queue.written - SoundEventQueue::kCapacity;
 }
 
+uint32_t sound_reconcile_cursor(const SoundEventQueue& queue, uint32_t cursor) {
+    if (cursor > queue.written) cursor = sound_oldest_sequence(queue);
+    return std::max(cursor, sound_oldest_sequence(queue));
+}
+
 SoundSpatial sound_spatialize(Vec3 listener_pos, float listener_yaw_degrees, const float source_pos[3],
                               float transmission) {
     SoundSpatial out;

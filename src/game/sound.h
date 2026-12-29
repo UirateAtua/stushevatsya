@@ -89,6 +89,8 @@ void sound_push(SoundEventQueue& queue, const SoundEvent& event);
 // sequence has not been written or was already overwritten.
 const SoundEvent* sound_event_at(const SoundEventQueue& queue, uint32_t sequence);
 uint32_t sound_oldest_sequence(const SoundEventQueue& queue);
+// Rewinds a consumer after a queue reset and skips events overwritten by the producer.
+uint32_t sound_reconcile_cursor(const SoundEventQueue& queue, uint32_t cursor);
 
 // Distance attenuation, stereo pan and occlusion muffle for a point sound
 // relative to the listener. Pan is -1 (left) .. +1 (right); `gain` is 0 beyond

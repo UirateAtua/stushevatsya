@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,19 @@ struct CampaignMapState {
     int plan_lines_in_hand = 0;
     uint32_t plan_visited_rooms = 0;
     int plan_unreachable_ticks = 0;
+};
+
+struct GameCheckpoint {
+    CampaignMapState floor;
+    std::vector<CampaignMapState> others;
+    std::vector<std::string> inventory, flags;
+    int batteries = 0, throwables = 0;
+    bool flashlight_owned = false;
+    float battery = 0.0f;
+    Vec3 pos{};
+    float yaw = 0.0f;
+    // Validated save snapshot used by the shared load path on retry.
+    std::string snapshot_json;
 };
 
 struct GameConfig {
@@ -161,6 +175,7 @@ struct GameState {
     bool flashlight_owned = false;  // persists even when this map has no flashlight pickup
     std::vector<std::string> campaign_flags;
     std::vector<CampaignMapState> level_states;  // snapshots of maps visited earlier
+    std::optional<GameCheckpoint> checkpoint;
     std::string requested_level;  // destination requested by a map exit
     std::vector<uint8_t> pickup_taken;
     std::vector<uint8_t> trigger_fired;
@@ -209,14 +224,16 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
 const CampaignMapState* find_campaign_state(const std::vector<CampaignMapState>& states,
                                             const std::string& map_name);
 CampaignMapState campaign_capture_map(const GameState& game);
+// Captures the current floor and campaign state as the active death checkpoint.
+bool game_set_checkpoint(GameState& game, std::string& error);
 
 // Rebuilds the world from `map`. Keeps the player position if it is still free
 // (otherwise uses spawn), preserves look, resets doors closed, pickups/inventory
 // and flashlight ownership, resets the enemy to spawn, and clears the noise log.
 bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& config, std::string& error);
 
-// Resets the current map to a fresh run after failure: spawn position and yaw,
-// closed doors, enemy spawn, cleared noise log and re-seeded gameplay RNG.
+// Restores the latest checkpoint after failure, retaining campaign progress and
+// restarting enemies from their authored spawn positions.
 bool game_retry(GameState& game, const GameConfig& config, std::string& error);
 
 // Mouse look is applied every rendered frame, not per simulation tick.

@@ -637,8 +637,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 active_caption.clear();
                 active_caption_direction.clear();
             }
-            const uint32_t pending = game.sounds.written - caption_cursor;
-            if (pending > sb::SoundEventQueue::kCapacity) caption_cursor = sb::sound_oldest_sequence(game.sounds);
+            caption_cursor = sb::sound_reconcile_cursor(game.sounds, caption_cursor);
             while (caption_cursor != game.sounds.written) {
                 const sb::SoundEvent* event = sb::sound_event_at(game.sounds, caption_cursor);
                 ++caption_cursor;

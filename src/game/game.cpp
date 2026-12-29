@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 
 #include "core/fixed_step.h"
+#include "game/save_game.h"
 
 namespace sb {
 namespace {
@@ -14,6 +16,36 @@ constexpr float kMaxPitch = 89.0f;
 constexpr float kStepLength = 0.8f;
 constexpr float kTwoPi = 6.28318530717958647692f;
 constexpr float kBobRadiansPerMetre = kTwoPi / kStepLength;
+
+bool find_nearest_standable_player_position(const World& world, Vec3 origin, float half_extent,
+                                                  Vec3& out_position) {
+    if (!world_player_overlaps(world, origin, half_extent)) {
+        out_position = origin;
+        return true;
+    }
+
+    const NavGrid& nav = world.nav;
+    float best_distance = std::numeric_limits<float>::infinity();
+    bool found = false;
+    for (int cz = 0; cz < nav.height; ++cz) {
+        for (int cx = 0; cx < nav.width; ++cx) {
+            if (!nav.walkable_cell(cx, cz)) continue;
+            Vec3 candidate = nav.cell_center(cx, cz);
+            candidate.y = origin.y;
+            if (world_player_overlaps(world, candidate, half_extent)) continue;
+
+            const float dx = candidate.x - origin.x;
+            const float dz = candidate.z - origin.z;
+            const float distance = dx * dx + dz * dz;
+            if (distance < best_distance) {
+                best_distance = distance;
+                out_position = candidate;
+                found = true;
+            }
+        }
+    }
+    return found;
+}
 
 bool check_movement_safety(const World& world, const GameConfig& config, std::string& error) {
     const float thinnest = world_min_collider_thickness(world);
@@ -261,6 +293,7 @@ bool game_start(GameState& game, const RuntimeMap& map, uint64_t seed, const Gam
     GameState fresh;
     fresh.map = map;
     if (!initialize_owned_map(fresh, seed, config, error)) return false;
+    if (!game_set_checkpoint(fresh, error)) return false;
     game = std::move(fresh);
     return true;
 }
@@ -305,6 +338,176 @@ CampaignMapState campaign_capture_map(const GameState& game) {
     return state;
 }
 
+
+bool game_set_checkpoint(GameState& game, std::string& error) {
+    error.clear();
+    if (game.failed || game.noclip || game.plan.open || !game.requested_level.empty()) {
+        error = "cannot capture a checkpoint in the current game state";
+        return false;
+    }
+
+    GameCheckpoint checkpoint;
+    checkpoint.floor = campaign_capture_map(game);
+    checkpoint.others = game.level_states;
+    checkpoint.inventory = game.inventory;
+    checkpoint.flags = available_campaign_flags(game);
+    checkpoint.batteries = game.batteries;
+    checkpoint.throwables = game.throwables;
+    checkpoint.flashlight_owned = game.flashlight_owned;
+    checkpoint.battery = game.player.battery;
+    checkpoint.pos = game.player.pos;
+    checkpoint.yaw = game.player.yaw_degrees;
+    if (!game_save_to_json(game, checkpoint.snapshot_json, error, false)) return false;
+    game.checkpoint = std::move(checkpoint);
+    return true;
+}
+
+namespace {
+bool restore_campaign_map_state(GameState& next, const CampaignMapState& saved, std::string& error) {
+        if (saved.door_ids.size() != next.map.doors.size() ||
+        saved.door_open_target.size() != next.map.doors.size() ||
+        saved.door_progress.size() != next.map.doors.size() ||
+        saved.pickup_ids.size() != next.map.pickups.size() ||
+        saved.pickup_kinds.size() != next.map.pickups.size() ||
+        saved.pickup_taken.size() != next.map.pickups.size() ||
+        saved.note_read.size() != next.map.pickups.size() ||
+        saved.trigger_ids.size() != next.map.triggers.size() ||
+        saved.trigger_fired.size() != next.map.triggers.size() ||
+        saved.scare_ids.size() != next.map.scares.size() ||
+        saved.scare_triggered.size() != next.map.scares.size() ||
+        saved.scare_pending.size() != next.map.scares.size() ||
+         saved.draft_wall_ids.size() != next.map.draft_walls.size() ||
+         saved.draft_wall_drawn.size() != next.map.draft_walls.size() ||
+         saved.draft_wall_set.size() != next.map.draft_walls.size() ||
+         saved.draft_wall_progress.size() != next.map.draft_walls.size() ||
+         saved.plan_lines_in_hand < 0 ||
+         saved.plan_lines_in_hand > next.map.line_stock + static_cast<int>(next.map.draft_walls.size()) ||
+         saved.plan_order.size() > next.map.draft_walls.size() ||
+         saved.plan_lines_in_hand + static_cast<int>(saved.plan_order.size()) != next.map.line_stock ||
+         saved.plan_unreachable_ticks < 0 ||
+         saved.plan_unreachable_ticks > static_cast<int>(std::ceil(next.map.smudge_seconds * 60.0f)) ||
+         (saved.plan_order.empty() && saved.plan_unreachable_ticks != 0)) {
+        error = "saved progress for active map has incompatible array sizes";
+        return false;
+    }
+    for (std::size_t i = 0; i < next.map.doors.size(); ++i) {
+        if (saved.door_ids[i] != next.map.doors[i].id ||
+            !std::isfinite(saved.door_progress[i]) || saved.door_progress[i] < 0.0f ||
+            saved.door_progress[i] > 1.0f || saved.door_open_target[i] > 1u) {
+            error = "saved progress for active map has incompatible door data";
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < next.map.pickups.size(); ++i) {
+        if (saved.pickup_ids[i] != next.map.pickups[i].id ||
+            saved.pickup_kinds[i] != next.map.pickups[i].kind ||
+            saved.pickup_taken[i] > 1u || saved.note_read[i] > 1u ||
+            (saved.note_read[i] != 0u && next.map.pickups[i].kind != "note")) {
+            error = "saved progress for active map has incompatible pickup data";
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < next.map.triggers.size(); ++i) {
+        if (saved.trigger_ids[i] != next.map.triggers[i].id || saved.trigger_fired[i] > 1u) {
+            error = "saved progress for active map has incompatible trigger data";
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < next.map.scares.size(); ++i) {
+        if (saved.scare_ids[i] != next.map.scares[i].id ||
+            saved.scare_triggered[i] > 1u || saved.scare_pending[i] > 1u ||
+            (saved.scare_triggered[i] != 0u && saved.scare_pending[i] != 0u)) {
+            error = "saved progress for active map has incompatible scare data";
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < next.map.draft_walls.size(); ++i) {
+        if (saved.draft_wall_ids[i] != next.map.draft_walls[i].id ||
+            saved.draft_wall_drawn[i] > 1u || saved.draft_wall_set[i] > 1u ||
+            !std::isfinite(saved.draft_wall_progress[i]) ||
+            saved.draft_wall_progress[i] < 0.0f || saved.draft_wall_progress[i] > 1.0f ||
+            (saved.draft_wall_set[i] != 0u &&
+             (!next.map.draft_walls[i].set || next.map.draft_walls[i].kind != "pencil" ||
+              saved.draft_wall_drawn[i] == 0u))) {
+            error = "saved progress for active map has incompatible draft-wall data";
+            return false;
+        }
+        MapDraftWall& authored = next.map.draft_walls[i];
+        DraftWallState& state = next.world.drafts[i];
+        authored.drawn = saved.draft_wall_drawn[i] != 0u;
+        authored.set = saved.draft_wall_set[i] != 0u;
+        state.drawn = authored.drawn;
+        state.set = authored.set;
+        state.progress = saved.draft_wall_progress[i];
+        state.prev_progress = state.progress;
+    }
+    std::vector<uint8_t> seen_order(next.map.draft_walls.size(), 0u);
+    for (uint8_t slot : saved.plan_order) {
+        if (static_cast<std::size_t>(slot) >= next.map.draft_walls.size() ||
+            seen_order[slot] != 0u ||
+            next.map.draft_walls[slot].kind != "pencil" ||
+            saved.draft_wall_drawn[slot] == 0u || saved.draft_wall_set[slot] != 0u) {
+            error = "saved plan order contains an invalid draft wall";
+            return false;
+        }
+        const std::string& pair_id = next.map.draft_walls[slot].pair;
+        if (!pair_id.empty()) {
+            for (uint8_t previous = 0; previous < seen_order.size(); ++previous) {
+                if (seen_order[previous] != 0u && next.map.draft_walls[previous].id == pair_id) {
+                    error = "saved plan order contains both halves of a paired line";
+                    return false;
+                }
+            }
+        }
+        seen_order[slot] = 1u;
+    }
+    const std::size_t room_count = next.map.plan_rooms.size();
+    const uint32_t valid_rooms = room_count >= 32u ? 0xffffffffu :
+        (room_count == 0u ? 0u : (uint32_t{1} << room_count) - 1u);
+    if ((saved.plan_visited_rooms & ~valid_rooms) != 0u) {
+        error = "saved plan visitation references a missing room";
+        return false;
+    }
+    next.plan.lines_in_hand = saved.plan_lines_in_hand;
+    next.plan.visited_rooms = saved.plan_visited_rooms;
+    next.plan.order = saved.plan_order;
+    next.plan.unreachable_ticks = saved.plan_unreachable_ticks;
+    next.plan.open = false;
+    next.plan.cursor = -1;
+    world_rebuild_nav(next.world);
+
+    next.pickup_taken = saved.pickup_taken;
+    next.note_read = saved.note_read;
+    next.trigger_fired = saved.trigger_fired;
+    next.scare_triggered = saved.scare_triggered;
+    next.scare_pending = saved.scare_pending;
+    for (std::size_t i = 0; i < next.world.doors.size(); ++i) {
+        DoorState& door = next.world.doors[i];
+        door.open_target = saved.door_open_target[i] != 0u;
+        door.progress = saved.door_progress[i];
+        door.prev_progress = door.progress;
+        const bool has_key = next.map.doors[i].required_item.empty() ||
+                             game_has_item(next, next.map.doors[i].required_item);
+        const bool has_flag = game_has_flag(next, next.map.doors[i].required_flag);
+        if (!has_key || !has_flag) {
+            if (door.open_target || door.progress > 0.0001f) {
+                error = "saved active-map door is open without its required campaign state";
+                return false;
+            }
+        } else {
+            world_unlock_door(next.world, static_cast<int>(i));
+        }
+    }
+    // The restored checkpoint is now the active map state, not a second
+    // copy in the campaign snapshot list. It will be snapshotted again
+    // when this floor is left.
+    next.level_states.erase(std::remove_if(next.level_states.begin(), next.level_states.end(),
+        [&](const CampaignMapState& state) { return state.map_name == next.map.name; }),
+        next.level_states.end());
+    return true;
+}
+}  // namespace
+
 bool game_enter_level(const GameState& current, const RuntimeMap& next_map, const GameConfig& config,
                       GameState& out, std::string& error) {
     error.clear();
@@ -341,148 +544,7 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
     else *old_state = std::move(departed);
 
     const CampaignMapState* saved = find_campaign_state(next.level_states, next.map.name);
-    if (saved != nullptr) {
-        if (saved->door_ids.size() != next.map.doors.size() ||
-            saved->door_open_target.size() != next.map.doors.size() ||
-            saved->door_progress.size() != next.map.doors.size() ||
-            saved->pickup_ids.size() != next.map.pickups.size() ||
-            saved->pickup_kinds.size() != next.map.pickups.size() ||
-            saved->pickup_taken.size() != next.map.pickups.size() ||
-            saved->note_read.size() != next.map.pickups.size() ||
-            saved->trigger_ids.size() != next.map.triggers.size() ||
-            saved->trigger_fired.size() != next.map.triggers.size() ||
-            saved->scare_ids.size() != next.map.scares.size() ||
-            saved->scare_triggered.size() != next.map.scares.size() ||
-            saved->scare_pending.size() != next.map.scares.size() ||
-             saved->draft_wall_ids.size() != next.map.draft_walls.size() ||
-             saved->draft_wall_drawn.size() != next.map.draft_walls.size() ||
-             saved->draft_wall_set.size() != next.map.draft_walls.size() ||
-             saved->draft_wall_progress.size() != next.map.draft_walls.size() ||
-             saved->plan_lines_in_hand < 0 ||
-             saved->plan_lines_in_hand > next.map.line_stock + static_cast<int>(next.map.draft_walls.size()) ||
-             saved->plan_order.size() > next.map.draft_walls.size() ||
-             saved->plan_lines_in_hand + static_cast<int>(saved->plan_order.size()) != next.map.line_stock ||
-             saved->plan_unreachable_ticks < 0 ||
-             saved->plan_unreachable_ticks > static_cast<int>(std::ceil(next.map.smudge_seconds * 60.0f)) ||
-             (saved->plan_order.empty() && saved->plan_unreachable_ticks != 0)) {
-            error = "saved progress for destination map has incompatible array sizes";
-            return false;
-        }
-        for (std::size_t i = 0; i < next.map.doors.size(); ++i) {
-            if (saved->door_ids[i] != next.map.doors[i].id ||
-                !std::isfinite(saved->door_progress[i]) || saved->door_progress[i] < 0.0f ||
-                saved->door_progress[i] > 1.0f || saved->door_open_target[i] > 1u) {
-                error = "saved progress for destination map has incompatible door data";
-                return false;
-            }
-        }
-        for (std::size_t i = 0; i < next.map.pickups.size(); ++i) {
-            if (saved->pickup_ids[i] != next.map.pickups[i].id ||
-                saved->pickup_kinds[i] != next.map.pickups[i].kind ||
-                saved->pickup_taken[i] > 1u || saved->note_read[i] > 1u ||
-                (saved->note_read[i] != 0u && next.map.pickups[i].kind != "note")) {
-                error = "saved progress for destination map has incompatible pickup data";
-                return false;
-            }
-        }
-        for (std::size_t i = 0; i < next.map.triggers.size(); ++i) {
-            if (saved->trigger_ids[i] != next.map.triggers[i].id || saved->trigger_fired[i] > 1u) {
-                error = "saved progress for destination map has incompatible trigger data";
-                return false;
-            }
-        }
-        for (std::size_t i = 0; i < next.map.scares.size(); ++i) {
-            if (saved->scare_ids[i] != next.map.scares[i].id ||
-                saved->scare_triggered[i] > 1u || saved->scare_pending[i] > 1u ||
-                (saved->scare_triggered[i] != 0u && saved->scare_pending[i] != 0u)) {
-                error = "saved progress for destination map has incompatible scare data";
-                return false;
-            }
-        }
-        for (std::size_t i = 0; i < next.map.draft_walls.size(); ++i) {
-            if (saved->draft_wall_ids[i] != next.map.draft_walls[i].id ||
-                saved->draft_wall_drawn[i] > 1u || saved->draft_wall_set[i] > 1u ||
-                !std::isfinite(saved->draft_wall_progress[i]) ||
-                saved->draft_wall_progress[i] < 0.0f || saved->draft_wall_progress[i] > 1.0f ||
-                (saved->draft_wall_set[i] != 0u &&
-                 (!next.map.draft_walls[i].set || next.map.draft_walls[i].kind != "pencil" ||
-                  saved->draft_wall_drawn[i] == 0u))) {
-                error = "saved progress for destination map has incompatible draft-wall data";
-                return false;
-            }
-            MapDraftWall& authored = next.map.draft_walls[i];
-            DraftWallState& state = next.world.drafts[i];
-            authored.drawn = saved->draft_wall_drawn[i] != 0u;
-            authored.set = saved->draft_wall_set[i] != 0u;
-            state.drawn = authored.drawn;
-            state.set = authored.set;
-            state.progress = saved->draft_wall_progress[i];
-            state.prev_progress = state.progress;
-        }
-        std::vector<uint8_t> seen_order(next.map.draft_walls.size(), 0u);
-        for (uint8_t slot : saved->plan_order) {
-            if (static_cast<std::size_t>(slot) >= next.map.draft_walls.size() ||
-                seen_order[slot] != 0u ||
-                next.map.draft_walls[slot].kind != "pencil" ||
-                saved->draft_wall_drawn[slot] == 0u || saved->draft_wall_set[slot] != 0u) {
-                error = "saved plan order contains an invalid draft wall";
-                return false;
-            }
-            const std::string& pair_id = next.map.draft_walls[slot].pair;
-            if (!pair_id.empty()) {
-                for (uint8_t previous = 0; previous < seen_order.size(); ++previous) {
-                    if (seen_order[previous] != 0u && next.map.draft_walls[previous].id == pair_id) {
-                        error = "saved plan order contains both halves of a paired line";
-                        return false;
-                    }
-                }
-            }
-            seen_order[slot] = 1u;
-        }
-        const std::size_t room_count = next.map.plan_rooms.size();
-        const uint32_t valid_rooms = room_count >= 32u ? 0xffffffffu :
-            (room_count == 0u ? 0u : (uint32_t{1} << room_count) - 1u);
-        if ((saved->plan_visited_rooms & ~valid_rooms) != 0u) {
-            error = "saved plan visitation references a missing room";
-            return false;
-        }
-        next.plan.lines_in_hand = saved->plan_lines_in_hand;
-        next.plan.visited_rooms = saved->plan_visited_rooms;
-        next.plan.order = saved->plan_order;
-        next.plan.unreachable_ticks = saved->plan_unreachable_ticks;
-        next.plan.open = false;
-        next.plan.cursor = -1;
-        world_rebuild_nav(next.world);
-
-        next.pickup_taken = saved->pickup_taken;
-        next.note_read = saved->note_read;
-        next.trigger_fired = saved->trigger_fired;
-        next.scare_triggered = saved->scare_triggered;
-        next.scare_pending = saved->scare_pending;
-        for (std::size_t i = 0; i < next.world.doors.size(); ++i) {
-            DoorState& door = next.world.doors[i];
-            door.open_target = saved->door_open_target[i] != 0u;
-            door.progress = saved->door_progress[i];
-            door.prev_progress = door.progress;
-            const bool has_key = next.map.doors[i].required_item.empty() ||
-                                 game_has_item(next, next.map.doors[i].required_item);
-            const bool has_flag = game_has_flag(next, next.map.doors[i].required_flag);
-            if (!has_key || !has_flag) {
-                if (door.open_target || door.progress > 0.0001f) {
-                    error = "saved destination door is open without its required campaign state";
-                    return false;
-                }
-            } else {
-                world_unlock_door(next.world, static_cast<int>(i));
-            }
-        }
-        // The restored checkpoint is now the active map state, not a second
-        // copy in the campaign snapshot list. It will be snapshotted again
-        // when this floor is left.
-        next.level_states.erase(std::remove_if(next.level_states.begin(), next.level_states.end(),
-            [&](const CampaignMapState& state) { return state.map_name == next.map.name; }),
-            next.level_states.end());
-    }
+    if (saved != nullptr && !restore_campaign_map_state(next, *saved, error)) return false;
 
     game_update_doors(next);
     next.door_target_before.resize(next.world.doors.size());
@@ -491,6 +553,15 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
         next.door_target_before[i] = next.world.doors[i].open_target ? 1u : 0u;
         next.door_progress_before[i] = next.world.doors[i].progress;
     }
+    Vec3 safe_spawn{};
+    if (!find_nearest_standable_player_position(next.world, next.player.pos,
+                                                 config.player.half_extent, safe_spawn)) {
+        error = "destination floor has no free position near its spawn";
+        return false;
+    }
+    next.player.pos = safe_spawn;
+    next.player.prev_pos = safe_spawn;
+    if (!game_set_checkpoint(next, error)) return false;
     out = std::move(next);
     return true;
 }
@@ -561,21 +632,73 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     ++game.reload_count;
+    game.checkpoint.reset();
+    if (!game_set_checkpoint(game, error)) return false;
     return true;
 }
 
 bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
-    const uint64_t seed = game.seed;
     const int failures = game.fail_count;
+    const std::optional<GameCheckpoint> checkpoint = game.checkpoint;
     GameState restarted;
-    // Transfer the owned map instead of deep-copying chunks, strings and colliders
-    // on every retry. On failure, return the map to the original failed state.
-    restarted.map = std::move(game.map);
-    if (!initialize_owned_map(restarted, seed, config, error)) {
-        game.map = std::move(restarted.map);
-        return false;
+    if (checkpoint.has_value() && !checkpoint->snapshot_json.empty()) {
+        // Runtime plan edits mutate MapDraftWall::drawn/set as well as World. Start
+        // the loader from clean authored definitions so enemy_init does not treat a
+        // saved player wall as an authored patrol obstruction; the save below restores
+        // the exact checkpoint wall state after initialization.
+        RuntimeMap load_map = game.map;
+        for (MapDraftWall& wall : load_map.draft_walls) {
+            wall.drawn = false;
+            wall.set = false;
+        }
+        if (!game_load_from_json(checkpoint->snapshot_json, load_map, config, restarted, error, true)) {
+            return false;
+        }
+        if (!restore_campaign_map_state(restarted, checkpoint->floor, error)) return false;
+        game_update_doors(restarted);
+        restarted.door_target_before.resize(restarted.world.doors.size());
+        restarted.door_progress_before.resize(restarted.world.doors.size());
+        for (std::size_t i = 0; i < restarted.world.doors.size(); ++i) {
+            restarted.door_target_before[i] = restarted.world.doors[i].open_target ? 1u : 0u;
+            restarted.door_progress_before[i] = restarted.world.doors[i].progress;
+        }
+        restarted.checkpoint = checkpoint;
+    } else {
+        restarted.map = game.map;
+        if (!initialize_owned_map(restarted, game.seed, config, error)) return false;
+        if (!game_set_checkpoint(restarted, error)) return false;
     }
+
+    // A checkpoint never preserves an enemy's position: retry always starts each
+    // authored enemy at its spawn. Do not rerun enemy_init's authored patrol-clearance
+    // checks here: a player-drawn plan wall can legitimately block a patrol node.
+    const auto reset_enemy = [&](const MapEnemy& data, const EnemyConfig& enemy_config,
+                                 EnemyState& out) {
+        enemy_reset_from_map(data, enemy_config, out);
+        for (const MapHidingSpot& spot : restarted.map.hiding_spots) {
+            out.hides.push_back(Vec3{spot.pos[0], 0.0f, spot.pos[2]});
+        }
+    };
+    if (restarted.map.has_enemy) {
+        const MapEnemy& primary_data = restarted.map.enemies.empty()
+            ? restarted.map.enemy : restarted.map.enemies.front();
+        reset_enemy(primary_data, config.enemy, restarted.enemy);
+    } else {
+        restarted.enemy = EnemyState{};
+    }
+    restarted.additional_enemies.clear();
+    for (std::size_t i = 1; i < restarted.map.enemies.size(); ++i) {
+        EnemyConfig enemy_config = config.enemy;
+        for (const auto& entry : restarted.map.enemies[i].tuning) {
+            enemy_set_tuning(enemy_config, entry.first, entry.second);
+        }
+        EnemyState additional;
+        reset_enemy(restarted.map.enemies[i], enemy_config, additional);
+        restarted.additional_enemies.push_back(std::move(additional));
+    }
+    restarted.sounds = game.sounds;
     restarted.fail_count = failures;
+    restarted.failed = false;
     game = std::move(restarted);
     return true;
 }
@@ -1188,6 +1311,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
 
+    bool checkpoint_requested = false;
     for (std::size_t i = 0; i < game.map.triggers.size() && i < game.trigger_fired.size(); ++i) {
         const MapTrigger& trigger = game.map.triggers[i];
         if (game.trigger_fired[i] != 0u || !contains_point(trigger.min, trigger.max, player.pos) ||
@@ -1196,6 +1320,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             continue;
         }
         game.trigger_fired[i] = 1u;
+        checkpoint_requested = checkpoint_requested || trigger.checkpoint;
         add_campaign_flag(game, trigger.sets_flag);
         if (!trigger.message_key.empty()) {
             game.message_trigger = static_cast<int>(i);
@@ -1407,6 +1532,11 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
     ++game.tick_count;
+    if (checkpoint_requested && !game.failed && !game.noclip && !game.plan.open &&
+        game.requested_level.empty()) {
+        std::string ignored;
+        game_set_checkpoint(game, ignored);
+    }
 }
 
 void game_set_noclip(GameState& game, bool enabled) {

@@ -209,11 +209,12 @@ struct GameCheckpoint {
 
 Taken at the end of `game_enter_level`, at `game_start`, and when a trigger with
 `checkpoint` fires. `game_retry` initialises the map as now, then applies the checkpoint
-with the same validated restore that `game_enter_level` uses (factor it into one
-function). Enemies start from spawn, so a checkpoint can never trap the player in a death
-loop.
+with the same validated active-floor restore helper used by `game_enter_level`.
+The implementation stores that checkpoint as a standalone versioned save snapshot with
+`checkpoint: null`; loading validates the map signature and rejects nested snapshots.
+Enemies start from spawn, so a checkpoint can never trap the player in a death loop.
 
-## 9. Saves (`kSaveGameVersion` 10 -> 11)
+## 9. Saves (M19, `kSaveGameVersion` 12 -> 13)
 
 - `CampaignMapState` gains wall ids, `drawn`, `progress`, the line order, lines in hand,
   visited rooms and answered phones.
@@ -225,8 +226,11 @@ loop.
   checks.
 - Replace the `game.enemy.active != game.map.has_enemy` check with one that allows an
   unwoken enemy.
-- The plan is saved closed. Version 10 saves are rejected, as the current loader rejects
-  any other version. Log it in `DECISIONS.md`.
+- The plan is saved closed. M19 stores a separately validated checkpoint snapshot in the
+  save; that snapshot must contain `checkpoint: null`, preventing recursive save nesting.
+  The existing versioned loader validates it against the active map before accepting it.
+  Version 12 saves are rejected, as the loader accepts only the current version. Log it
+  in `DECISIONS.md`.
 
 ## 10. Input and settings (version 4 -> 5)
 

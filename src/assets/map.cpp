@@ -757,6 +757,7 @@ bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, s
         !get_vec3(value, "min", true, zero, out.min, context, error) ||
         !get_vec3(value, "max", true, zero, out.max, context, error) ||
         !get_number(value, "noise_radius", false, 0.0, radius, context, error) ||
+        !get_bool(value, "checkpoint", false, false, out.checkpoint, context, error) ||
         !check_bounds(out.min, out.max, context, error)) {
         return false;
     }

@@ -86,24 +86,24 @@
       "source": "level_assets/blender/asset_library.sbmesh.json",
       "object": "SB_medical_bed",
       "origin": [
-        4.85,
+        4.45,
         0,
         4.85
       ],
       "yaw_degrees": 90,
-      "collide": false
+      "collide": true
     },
     {
       "id": "annex_crash_cart",
       "source": "level_assets/blender/asset_library.sbmesh.json",
       "object": "SB_crash_cart",
       "origin": [
-        1.75,
+        3,
         0,
-        2.1
+        5.95
       ],
       "yaw_degrees": 0,
-      "collide": false
+      "collide": true
     },
     {
       "id": "annex_oxygen_console",

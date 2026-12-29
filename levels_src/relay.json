@@ -251,7 +251,8 @@
         3,
         13
       ],
-      "message_key": "msg_test_area"
+      "message_key": "msg_test_area",
+      "checkpoint": true
     }
   ],
   "objectives": [
@@ -2260,30 +2261,6 @@
       "collide": false
     },
     {
-      "id": "storage_toolbox",
-      "source": "level_assets/blender/asset_library.sbmesh.json",
-      "object": "SB_toolbox",
-      "origin": [
-        5.65,
-        1,
-        14.25
-      ],
-      "yaw_degrees": 0,
-      "collide": false
-    },
-    {
-      "id": "storage_bucket",
-      "source": "level_assets/blender/asset_library.sbmesh.json",
-      "object": "SB_bucket",
-      "origin": [
-        4.1,
-        0,
-        12
-      ],
-      "yaw_degrees": 0,
-      "collide": false
-    },
-    {
       "id": "treatment_floor_fan",
       "source": "level_assets/blender/asset_library.sbmesh.json",
       "object": "SB_floor_fan",
@@ -2293,7 +2270,7 @@
         3
       ],
       "yaw_degrees": 0,
-      "collide": false
+      "collide": true
     },
     {
       "id": "treatment_medical_screen",
@@ -2305,19 +2282,7 @@
         2.4
       ],
       "yaw_degrees": 0,
-      "collide": false
-    },
-    {
-      "id": "treatment_mannequin",
-      "source": "level_assets/blender/asset_library.sbmesh.json",
-      "object": "SB_character_default",
-      "origin": [
-        16.35,
-        0,
-        4.65
-      ],
-      "yaw_degrees": 0,
-      "collide": false
+      "collide": true
     },
     {
       "id": "hall_fire_extinguisher",
@@ -2425,19 +2390,7 @@
         16.1
       ],
       "yaw_degrees": 90,
-      "collide": false
-    },
-    {
-      "id": "storage_cable_coil",
-      "source": "level_assets/blender/asset_library.sbmesh.json",
-      "object": "SB_cable_coil",
-      "origin": [
-        8.15,
-        0,
-        13.35
-      ],
-      "yaw_degrees": 0,
-      "collide": false
+      "collide": true
     },
     {
       "id": "storage_generator",
@@ -2449,7 +2402,7 @@
         18.25
       ],
       "yaw_degrees": 90,
-      "collide": false
+      "collide": true
     },
     {
       "id": "hall_ventilation_unit",
@@ -2521,19 +2474,19 @@
         2.1
       ],
       "yaw_degrees": 0,
-      "collide": false
+      "collide": true
     },
     {
       "id": "intake_crash_cart",
       "source": "level_assets/blender/asset_library.sbmesh.json",
       "object": "SB_crash_cart",
       "origin": [
-        9.1,
+        9.75,
         0,
         5.15
       ],
       "yaw_degrees": 90,
-      "collide": false
+      "collide": true
     },
     {
       "id": "intake_oxygen_console",

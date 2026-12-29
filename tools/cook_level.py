@@ -2123,6 +2123,10 @@ def main():
         if not is_num(radius) or not 0 <= radius <= 1000:
             fail(f"trigger {tid} noise_radius must be between 0 and 1000")
         entry["noise_radius"] = radius
+        checkpoint = raw.get("checkpoint", False)
+        if not isinstance(checkpoint, bool):
+            fail(f"trigger {tid} checkpoint must be true or false")
+        entry["checkpoint"] = checkpoint
         triggers_out.append(entry)
 
     objectives_out = []

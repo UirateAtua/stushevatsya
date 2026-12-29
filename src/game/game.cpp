@@ -1069,6 +1069,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             game.scare_elapsed_ticks = 0;
         }
     }
+    bool story_line_finished_this_tick = false;
     if (game.message == GameMessage::StoryLine) {
         if (game.message_ticks > 0) --game.message_ticks;
         if (game.message_ticks == 0) {
@@ -1083,12 +1084,13 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
                 game.story_queue.erase(game.story_queue.begin());
             }
             game.message = GameMessage::None;
+            story_line_finished_this_tick = true;
         }
     } else if (game.message_ticks > 0) {
         --game.message_ticks;
         if (game.message_ticks == 0) game.message = GameMessage::None;
     }
-    if (game.message == GameMessage::None && !game.story_queue.empty()) {
+    if (!story_line_finished_this_tick && game.message == GameMessage::None && !game.story_queue.empty()) {
         game.message = GameMessage::StoryLine;
         game.message_ticks = game.story_queue.front().duration_ticks;
         const SoundCue cue_id = game.story_queue.front().cue_on_start;

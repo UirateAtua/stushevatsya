@@ -768,6 +768,7 @@ const char* noise_kind_name(NoiseKind kind) {
         case NoiseKind::Scare: return "scare";
         case NoiseKind::Impact: return "impact";
         case NoiseKind::Pencil: return "pencil";
+        case NoiseKind::Phone: return "phone";
     }
     return "noise";
 }

@@ -260,6 +260,32 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_float(hash, zone.volume);
         hash_float(hash, zone.fade_distance);
     }
+    hash_byte(hash, 0xf1u);
+    hash_float(hash, static_cast<float>(map.line_stock));
+    hash_float(hash, map.smudge_seconds);
+    for (const MapPlanRoom& room : map.plan_rooms) {
+        hash_string(hash, room.id);
+        for (float coordinate : room.rect) hash_float(hash, coordinate);
+    }
+    hash_byte(hash, 0xf0u);
+    for (const MapDraftWall& wall : map.draft_walls) {
+        hash_string(hash, wall.id);
+        hash_string(hash, wall.kind);
+        hash_string(hash, wall.pair);
+        hash_string(hash, wall.requires_flag);
+        hash_string(hash, wall.drawn_flag);
+        hash_string(hash, wall.erased_flag);
+        hash_vec3(hash, wall.box_min);
+        hash_vec3(hash, wall.box_max);
+        hash_vec3(hash, wall.tint);
+        for (const std::string& room_id : wall.rooms) hash_string(hash, room_id);
+        hash_byte(hash, 0xefu);
+        for (const MapPart& part : wall.parts) {
+            hash_string(hash, part.texture);
+            hash_string(hash, part.mesh);
+        }
+        hash_byte(hash, 0xeeu);
+    }
     hash_byte(hash, 0xf4u);
     const std::size_t enemy_count = map.enemies.empty() ? (map.has_enemy ? 1u : 0u) : map.enemies.size();
     hash_byte(hash, static_cast<uint8_t>(enemy_count));
@@ -557,8 +583,13 @@ bool valid_campaign_state(const CampaignMapState& state) {
         state.trigger_ids.size() != state.trigger_fired.size() ||
         state.scare_ids.size() != state.scare_triggered.size() ||
         state.scare_ids.size() != state.scare_pending.size() ||
+        state.draft_wall_ids.size() != state.draft_wall_drawn.size() ||
+        state.draft_wall_ids.size() != state.draft_wall_set.size() ||
+        state.draft_wall_ids.size() != state.draft_wall_progress.size() ||
         state.door_ids.size() > 256u || state.pickup_ids.size() > 512u ||
-        state.trigger_ids.size() > 512u || state.scare_ids.size() > 256u) return false;
+        state.trigger_ids.size() > 512u || state.scare_ids.size() > 256u ||
+        state.draft_wall_ids.size() > 32u || state.plan_order.size() > 32u ||
+        state.plan_lines_in_hand < 0 || state.plan_lines_in_hand > 64) return false;
     const auto unique_safe = [](const std::vector<std::string>& values) {
         std::set<std::string> seen;
         for (const std::string& value : values) {
@@ -567,7 +598,8 @@ bool valid_campaign_state(const CampaignMapState& state) {
         return true;
     };
     if (!unique_safe(state.door_ids) || !unique_safe(state.pickup_ids) ||
-        !unique_safe(state.trigger_ids) || !unique_safe(state.scare_ids)) return false;
+        !unique_safe(state.trigger_ids) || !unique_safe(state.scare_ids) ||
+        !unique_safe(state.draft_wall_ids)) return false;
     for (std::size_t i = 0; i < state.door_ids.size(); ++i) {
         if (state.door_open_target[i] > 1u || !std::isfinite(state.door_progress[i]) ||
             state.door_progress[i] < 0.0f || state.door_progress[i] > 1.0f) return false;
@@ -584,6 +616,18 @@ bool valid_campaign_state(const CampaignMapState& state) {
         if (state.scare_triggered[i] > 1u || state.scare_pending[i] > 1u ||
             (state.scare_triggered[i] != 0u && state.scare_pending[i] != 0u)) return false;
     }
+    for (std::size_t i = 0; i < state.draft_wall_ids.size(); ++i) {
+        if (state.draft_wall_drawn[i] > 1u || state.draft_wall_set[i] > 1u ||
+            !std::isfinite(state.draft_wall_progress[i]) || state.draft_wall_progress[i] < 0.0f ||
+            state.draft_wall_progress[i] > 1.0f ||
+            (state.draft_wall_set[i] != 0u && state.draft_wall_drawn[i] == 0u)) return false;
+    }
+    std::set<uint8_t> seen_order;
+    for (uint8_t slot : state.plan_order) {
+        if (static_cast<std::size_t>(slot) >= state.draft_wall_ids.size() ||
+            !seen_order.insert(slot).second || state.draft_wall_drawn[slot] == 0u ||
+            state.draft_wall_set[slot] != 0u) return false;
+    }
     return true;
 }
 
@@ -593,15 +637,44 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     error.clear();
     if (game.failed) return fail(error, "cannot save after the player has been caught");
     if (game.noclip) return fail(error, "disable noclip before saving");
+    if (game.plan.open) return fail(error, "close the plan before saving");
     if (game.pickup_taken.size() != game.map.pickups.size() ||
         game.note_read.size() != game.map.pickups.size() ||
         game.trigger_fired.size() != game.map.triggers.size() ||
         game.scare_triggered.size() != game.map.scares.size() ||
         game.scare_pending.size() != game.map.scares.size() ||
-        game.world.doors.size() != game.map.doors.size()) {
+        game.world.doors.size() != game.map.doors.size() ||
+        game.world.drafts.size() != game.map.draft_walls.size()) {
         return fail(error, "game state does not match its map");
     }
     if (!game.requested_level.empty()) return fail(error, "cannot save while a level transition is pending");
+    if (game.plan.lines_in_hand < 0 ||
+        game.plan.lines_in_hand > game.map.line_stock + static_cast<int>(game.map.draft_walls.size()) ||
+        game.map.draft_walls.size() > 32u || game.map.plan_rooms.size() > 32u) {
+        return fail(error, "plan stock or map dimensions are outside safe limits");
+    }
+    const uint32_t valid_rooms = game.map.plan_rooms.size() >= 32u ? 0xffffffffu :
+        (game.map.plan_rooms.empty() ? 0u : (uint32_t{1} << game.map.plan_rooms.size()) - 1u);
+    if ((game.plan.visited_rooms & ~valid_rooms) != 0u) {
+        return fail(error, "plan visitation references a missing room");
+    }
+    std::set<uint8_t> plan_order;
+    for (uint8_t slot : game.plan.order) {
+        if (static_cast<std::size_t>(slot) >= game.map.draft_walls.size() ||
+            !plan_order.insert(slot).second ||
+            game.map.draft_walls[slot].kind != "pencil" ||
+            !game.world.drafts[slot].drawn || game.world.drafts[slot].set) {
+            return fail(error, "plan order references an invalid editable line");
+        }
+    }
+    for (std::size_t i = 0; i < game.map.draft_walls.size(); ++i) {
+        const DraftWallState& state = game.world.drafts[i];
+        if (!std::isfinite(state.progress) || state.progress < 0.0f || state.progress > 1.0f ||
+            state.drawn != game.map.draft_walls[i].drawn || state.set != game.map.draft_walls[i].set ||
+            (state.set && (!state.drawn || game.map.draft_walls[i].kind != "pencil"))) {
+            return fail(error, "draft-wall runtime state does not match the map");
+        }
+    }
     if (game.inventory.size() > 1024u || game.level_states.size() > 32u || game.campaign_flags.size() > 1024u) {
         return fail(error, "campaign contains too many saved levels or progress flags");
     }
@@ -766,6 +839,21 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
                    ",\"triggered\":" + std::string(state.scare_triggered[j] != 0u ? "true" : "false") +
                    ",\"pending\":" + std::string(state.scare_pending[j] != 0u ? "true" : "false") + "}";
         }
+        out += "],\"draft_walls\":[";
+        for (std::size_t j = 0; j < state.draft_wall_ids.size(); ++j) {
+            if (j != 0u) out += ",";
+            out += "{\"id\":" + json_string(state.draft_wall_ids[j]) +
+                   ",\"drawn\":" + std::string(state.draft_wall_drawn[j] != 0u ? "true" : "false") +
+                   ",\"set\":" + std::string(state.draft_wall_set[j] != 0u ? "true" : "false") +
+                   ",\"progress\":" + float_text(state.draft_wall_progress[j]) + "}";
+        }
+        out += "],\"plan_lines_in_hand\":" + std::to_string(state.plan_lines_in_hand) +
+               ",\"plan_visited_rooms\":" + std::to_string(state.plan_visited_rooms) +
+               ",\"plan_order\":[";
+        for (std::size_t j = 0; j < state.plan_order.size(); ++j) {
+            if (j != 0u) out += ",";
+            out += std::to_string(state.plan_order[j]);
+        }
         out += "]}";
     }
     out += "],\n";
@@ -808,6 +896,25 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         out += ",\"progress\":" + float_text(door.progress) + "}";
     }
     out += "],\n";
+
+    out += "  \"draft_walls\": [";
+    for (std::size_t i = 0; i < game.map.draft_walls.size(); ++i) {
+        if (i != 0u) out += ",";
+        const MapDraftWall& authored = game.map.draft_walls[i];
+        const DraftWallState& state = game.world.drafts[i];
+        out += "{\"id\":" + json_string(authored.id) +
+               ",\"drawn\":" + std::string(state.drawn ? "true" : "false") +
+               ",\"set\":" + std::string(state.set ? "true" : "false") +
+               ",\"progress\":" + float_text(state.progress) + "}";
+    }
+    out += "],\n";
+    out += "  \"plan\": {\"lines_in_hand\":" + std::to_string(game.plan.lines_in_hand) +
+           ",\"visited_rooms\":" + std::to_string(game.plan.visited_rooms) + ",\"order\":[";
+    for (std::size_t i = 0; i < game.plan.order.size(); ++i) {
+        if (i != 0u) out += ",";
+        out += std::to_string(game.plan.order[i]);
+    }
+    out += "]},\n";
 
     out += "  \"pickups\": [";
     for (std::size_t i = 0; i < game.map.pickups.size(); ++i) {

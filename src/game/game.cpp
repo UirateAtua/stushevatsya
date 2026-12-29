@@ -307,7 +307,8 @@ CampaignMapState campaign_capture_map(const GameState& game) {
 bool game_enter_level(const GameState& current, const RuntimeMap& next_map, const GameConfig& config,
                       GameState& out, std::string& error) {
     error.clear();
-    if (current.failed || current.noclip || current.hiding_spot >= 0 || current.reading_note >= 0) {
+    if (current.failed || current.noclip || current.hiding_spot >= 0 ||
+        current.reading_note >= 0 || current.plan.open) {
         error = "cannot change levels while the player is in a modal or failed state";
         return false;
     }
@@ -905,6 +906,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     // Reading a note and hiding are modal: they consume E and lock the body,
     // while doors, bottles and the enemy keep simulating around the player.
     PlayerInput tick_input = input;
+    plan_mark_player_room(game);
     if (game.plan.open) {
         if (input.plan || input.plan_close) {
             game.plan.open = false;
@@ -925,7 +927,6 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         game.plan.last_result = PlanResult::None;
         plan_move_cursor(game, 0, 0);
     }
-    plan_mark_player_room(game);
     if (game.plan.open) {
         tick_input.move_forward = 0.0f;
         tick_input.move_right = 0.0f;

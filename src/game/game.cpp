@@ -642,7 +642,16 @@ bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
     const std::optional<GameCheckpoint> checkpoint = game.checkpoint;
     GameState restarted;
     if (checkpoint.has_value() && !checkpoint->snapshot_json.empty()) {
-        if (!game_load_from_json(checkpoint->snapshot_json, game.map, config, restarted, error, true)) {
+        // Runtime plan edits mutate MapDraftWall::drawn/set as well as World. Start
+        // the loader from clean authored definitions so enemy_init does not treat a
+        // saved player wall as an authored patrol obstruction; the save below restores
+        // the exact checkpoint wall state after initialization.
+        RuntimeMap load_map = game.map;
+        for (MapDraftWall& wall : load_map.draft_walls) {
+            wall.drawn = false;
+            wall.set = false;
+        }
+        if (!game_load_from_json(checkpoint->snapshot_json, load_map, config, restarted, error, true)) {
             return false;
         }
         if (!restore_campaign_map_state(restarted, checkpoint->floor, error)) return false;

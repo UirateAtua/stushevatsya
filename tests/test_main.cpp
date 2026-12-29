@@ -1187,6 +1187,16 @@ void test_plan_smudge_and_pencil_audio() {
     CHECK(loaded_other.checkpoint.has_value());
     CHECK(loaded_other.checkpoint->others.size() == 1u);
 
+    // A configured enemy may be dormant at save time before it has awakened.
+    const bool enemy_was_active = loaded_other.enemy.active;
+    loaded_other.enemy.active = false;
+    std::string dormant_save;
+    CHECK(sb::game_save_to_json(loaded_other, dormant_save, error));
+    sb::GameState dormant_load;
+    CHECK(sb::game_load_from_json(dormant_save, other_map, config, dormant_load, error));
+    CHECK(!dormant_load.enemy.active);
+    loaded_other.enemy.active = enemy_was_active;
+
     // Checkpoint walls may cover an authored patrol point. Retry must still reset
     // the enemy at spawn instead of rejecting a valid player-created floor state.
     loaded_other.map.enemy.patrol[1].pos[0] = 2.25f;

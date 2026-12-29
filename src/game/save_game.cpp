@@ -718,7 +718,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         game.tick_count < 0 || game.reload_count < 0 || game.fail_count < 0 ||
         game.noise_cursor > game.noise_log.written || game.plan.unreachable_ticks < 0 ||
         game.plan.unreachable_ticks > static_cast<int>(std::ceil(game.map.smudge_seconds * 60.0f)) ||
-        game.enemy.active != game.map.has_enemy ||
+        (game.enemy.active && !game.map.has_enemy) ||
         game.additional_enemies.size() != (game.map.enemies.empty() ? 0u : game.map.enemies.size() - 1u) ||
         game.active_scare < -1 || game.active_scare >= static_cast<int>(game.map.scares.size()) ||
         game.scare_elapsed_ticks < 0 ||

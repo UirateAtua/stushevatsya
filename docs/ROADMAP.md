@@ -68,6 +68,20 @@ audio and caption cursors recover from queue resets and overruns. The Relay fixt
 four loose decor meshes and gives the remaining floor-standing props static AABB collision;
 the Annex bed and crash cart are also collidable.
 
+### M20: phones, story events, plan notes and enemy wake — implemented
+
+The first five minutes are playable in the new grey-box prologue. Answer the night-desk
+phone, hear the caller's line and disconnect, then the foreman's three approved radio
+lines in order. The plan reveals the city-plan note after the call. Erase the drawn
+reception partition, cross into the corridor and draw it back from the far side; the
+inked stair cap rises, a two-hit knock fires and the dormant stalker wakes. Phone, line,
+trigger-sound, plan-note and wake-flag fields are validated by the cooker and runtime.
+Story queues and their active timer round-trip in save version 15. A standard-library
+puzzle checker searches room movement and pencil-wall states and runs in CTest and CI.
+
+The grey-box prologue is the opening gameplay slice, not the finished floor art pass.
+The relay, annex and plan-test maps remain technical fixtures, not story canon.
+
 ## Surveyor (M15 onward): implementation in progress
 
 The game is now designed: see `DESIGN.md`. Milestones M15-M28, each with their pass test,

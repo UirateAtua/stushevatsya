@@ -638,7 +638,8 @@ bool parse_enemy(const JsonValue& value, MapEnemy& out, std::string& error, bool
         return false;
     }
     if (!get_string(value, "id", require_id, "enemy", out.id, "enemy", error) ||
-        !get_string(value, "archetype", false, "stalker", out.archetype, "enemy", error)) return false;
+        !get_string(value, "archetype", false, "stalker", out.archetype, "enemy", error) ||
+        !get_string(value, "wake_flag", false, "", out.wake_flag, "enemy", error)) return false;
     if (out.archetype != "stalker" && out.archetype != "crawler" && out.archetype != "heavy") {
         error = "enemy.archetype must be stalker, crawler or heavy";
         return false;
@@ -749,36 +750,65 @@ bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, s
     }
     const float zero[3] = {0.0f, 0.0f, 0.0f};
     double radius = 0.0;
+    double line_seconds = 3.0;
     if (!get_string(value, "id", true, "", out.id, context, error) ||
         !get_string(value, "requires_item", false, "", out.requires_item, context, error) ||
         !get_string(value, "requires_flag", false, "", out.requires_flag, context, error) ||
         !get_string(value, "sets_flag", false, "", out.sets_flag, context, error) ||
         !get_string(value, "message_key", false, "", out.message_key, context, error) ||
+        !get_string(value, "sound", false, "", out.sound, context, error) ||
         !get_vec3(value, "min", true, zero, out.min, context, error) ||
         !get_vec3(value, "max", true, zero, out.max, context, error) ||
         !get_number(value, "noise_radius", false, 0.0, radius, context, error) ||
+        !get_number(value, "line_seconds", false, 3.0, line_seconds, context, error) ||
         !get_bool(value, "checkpoint", false, false, out.checkpoint, context, error) ||
         !check_bounds(out.min, out.max, context, error)) {
         return false;
     }
-    if (out.id.empty() || radius < 0.0 || radius > 1000.0) {
-        error = context + " has an empty id or an out-of-range noise_radius";
+    const bool valid_sound = out.sound.empty() || out.sound == "phone_ring" ||
+                             out.sound == "radio_click" || out.sound == "line_busy" || out.sound == "knock";
+    if (out.id.empty() || radius < 0.0 || radius > 1000.0 || line_seconds < 0.5 ||
+        line_seconds > 12.0 || !valid_sound) {
+        error = context + " has an empty id, invalid sound/noise_radius or line_seconds outside 0.5..12";
         return false;
     }
     out.noise_radius = static_cast<float>(radius);
+    out.line_seconds = static_cast<float>(line_seconds);
+    const JsonValue* lines = value.member("lines");
+    out.lines.clear();
+    if (lines != nullptr) {
+        if (!lines->is_array() || lines->items.size() > 16u) {
+            error = context + ".lines must be an array with at most 16 entries";
+            return false;
+        }
+        for (const JsonValue& line : lines->items) {
+            if (!line.is_string() || line.text.empty()) {
+                error = context + ".lines entries must be non-empty string keys";
+                return false;
+            }
+            out.lines.push_back(line.text);
+        }
+    }
     return true;
 }
 
-// Resolve flag prerequisites from pickup seeds and repeatedly satisfiable
-// triggers. Self-locked triggers and trigger-only cycles have no seed and are
-// rejected instead of leaving an objective or door permanently locked.
+// Resolve flag prerequisites from pickups, editable pencil walls and answerable
+// phones, then repeatedly satisfy triggers and phone ring gates. Keep this in sync
+// with tools/cook_level.py so cooked maps cannot pass one validator and fail the other.
 bool check_progression(const RuntimeMap& map, std::string& error) {
     std::vector<std::string> reachable_flags;
     const auto contains_flag = [&](const std::string& flag) {
         return std::find(reachable_flags.begin(), reachable_flags.end(), flag) != reachable_flags.end();
     };
-    for (const MapPickup& pickup : map.pickups) {
-        if (!pickup.sets_flag.empty() && !contains_flag(pickup.sets_flag)) reachable_flags.push_back(pickup.sets_flag);
+    const auto add_flag = [&](const std::string& flag) {
+        if (!flag.empty() && !contains_flag(flag)) reachable_flags.push_back(flag);
+    };
+    for (const MapPickup& pickup : map.pickups) add_flag(pickup.sets_flag);
+    for (const MapDraftWall& wall : map.draft_walls) {
+        if (wall.kind == "pencil" && !wall.set) {
+            add_flag(wall.drawn_flag);
+            add_flag(wall.erased_flag);
+        }
     }
 
     for (std::size_t i = 0; i < map.triggers.size(); ++i) {
@@ -808,6 +838,14 @@ bool check_progression(const RuntimeMap& map, std::string& error) {
     bool changed = false;
     do {
         changed = false;
+        for (const MapPhone& phone : map.phones) {
+            if (phone.ring_flag.empty() || contains_flag(phone.ring_flag)) {
+                if (!phone.answer_flag.empty() && !contains_flag(phone.answer_flag)) {
+                    reachable_flags.push_back(phone.answer_flag);
+                    changed = true;
+                }
+            }
+        }
         for (const MapTrigger& trigger : map.triggers) {
             if (trigger.requires_flag.empty() || contains_flag(trigger.requires_flag)) {
                 if (!trigger.sets_flag.empty() && !contains_flag(trigger.sets_flag)) {
@@ -828,6 +866,12 @@ bool check_progression(const RuntimeMap& map, std::string& error) {
     }
     for (const MapDraftWall& wall : map.draft_walls) {
         if (!need(wall.requires_flag, "draft wall " + wall.id)) return false;
+    }
+    for (const MapPhone& phone : map.phones) {
+        if (!need(phone.ring_flag, "phone " + phone.id)) return false;
+    }
+    for (const MapPlanNote& note : map.plan_notes) {
+        if (!need(note.flag, "plan note " + note.text_key)) return false;
     }
     for (const MapTrigger& trigger : map.triggers) {
         if (!need(trigger.requires_flag, "trigger " + trigger.id)) return false;
@@ -1154,6 +1198,61 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
             out.triggers.push_back(std::move(trigger));
         }
     }
+    const JsonValue* phones = root.member("phones");
+    out.phones.clear();
+    if (phones != nullptr) {
+        if (!phones->is_array() || phones->items.size() > 32u) {
+            error = "map.phones must be an array with at most 32 entries";
+            return false;
+        }
+        for (std::size_t i = 0; i < phones->items.size(); ++i) {
+            const JsonValue& value = phones->items[i];
+            MapPhone phone;
+            const std::string context = "phones[" + std::to_string(i) + "]";
+            const float phone_zero[3] = {0.0f, 0.0f, 0.0f};
+            if (!value.is_object() ||
+                !get_string(value, "id", true, "", phone.id, context, error) ||
+                !get_string(value, "ring_flag", false, "", phone.ring_flag, context, error) ||
+                !get_string(value, "answer_flag", true, "", phone.answer_flag, context, error) ||
+                !get_vec3(value, "pos", true, phone_zero, phone.pos, context, error) ||
+                !get_bool(value, "lure", false, false, phone.lure, context, error)) {
+                if (error.empty()) error = context + " must be an object";
+                return false;
+            }
+            if (!safe_level_identifier(phone.id) || !safe_level_identifier(phone.answer_flag) ||
+                (!phone.ring_flag.empty() && !safe_level_identifier(phone.ring_flag))) {
+                error = context + " contains an unsafe identifier";
+                return false;
+            }
+            out.phones.push_back(std::move(phone));
+        }
+    }
+
+    const JsonValue* plan_notes = root.member("plan_notes");
+    out.plan_notes.clear();
+    if (plan_notes != nullptr) {
+        if (!plan_notes->is_array() || plan_notes->items.size() > 32u) {
+            error = "map.plan_notes must be an array with at most 32 entries";
+            return false;
+        }
+        for (std::size_t i = 0; i < plan_notes->items.size(); ++i) {
+            const JsonValue& value = plan_notes->items[i];
+            MapPlanNote note;
+            const std::string context = "plan_notes[" + std::to_string(i) + "]";
+            if (!value.is_object() ||
+                !get_string(value, "flag", true, "", note.flag, context, error) ||
+                !get_string(value, "text_key", true, "", note.text_key, context, error)) {
+                if (error.empty()) error = context + " must be an object";
+                return false;
+            }
+            if (!safe_level_identifier(note.flag) || note.text_key.empty()) {
+                error = context + " contains an invalid flag or text key";
+                return false;
+            }
+            out.plan_notes.push_back(std::move(note));
+        }
+    }
+
     const JsonValue* objectives = root.member("objectives");
     out.objectives.clear();
     if (objectives != nullptr) {
@@ -1424,8 +1523,9 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
                 error = context + ".id must be a safe identifier";
                 return false;
             }
-            if (zone.loop != "pipe_hum" && zone.loop != "water_drip" && zone.loop != "air_vent") {
-                error = context + ".loop must be pipe_hum, water_drip or air_vent";
+            if (zone.loop != "pipe_hum" && zone.loop != "water_drip" && zone.loop != "air_vent" &&
+                zone.loop != "line_hiss" && zone.loop != "concrete_pump") {
+                error = context + ".loop must be pipe_hum, water_drip, air_vent, line_hiss or concrete_pump";
                 return false;
             }
             for (const auto& prior : out.ambient_zones) {
@@ -1475,6 +1575,20 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
         }
     }
 
+    for (const MapTrigger& trigger : out.triggers) {
+        for (const std::string& line : trigger.lines) {
+            if (out.strings.find(line) == out.strings.end()) {
+                error = "trigger " + trigger.id + " uses a missing story string: " + line;
+                return false;
+            }
+        }
+    }
+    for (const MapPlanNote& note : out.plan_notes) {
+        if (out.strings.find(note.text_key) == out.strings.end()) {
+            error = "plan note references a missing string: " + note.text_key;
+            return false;
+        }
+    }
     std::vector<std::string> seen;
     for (const MapChunk& chunk : out.chunks) {
         if (!check_duplicate(chunk.id, seen, "chunk", error)) return false;
@@ -1489,6 +1603,11 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
     for (const MapDoor& door : out.doors) {
         if (!check_duplicate(door.id, seen, "door", error)) return false;
         seen.push_back(door.id);
+    }
+    seen.clear();
+    for (const MapPhone& phone : out.phones) {
+        if (!check_duplicate(phone.id, seen, "phone", error)) return false;
+        seen.push_back(phone.id);
     }
     seen.clear();
     for (const MapPickup& pickup : out.pickups) {

@@ -177,5 +177,11 @@
   "caption_right": "RIGHT",
   "caption_ahead": "AHEAD",
   "caption_behind": "BEHIND",
-  "caption_nearby": "NEARBY"
+  "caption_nearby": "NEARBY",
+  "hud_answer": "[E] ANSWER",
+  "caption_phone_ring": "TELEPHONE RINGING",
+  "plan_notes_title": "PENCIL NOTES",
+  "caption_radio_click": "RADIO CLICKS",
+  "caption_line_busy": "TELEPHONE LINE BUSY",
+  "caption_knock": "TWO KNOCKS"
 }

@@ -70,6 +70,7 @@ float wrap_yaw(float yaw) {
 }
 
 void set_message(GameState& game, GameMessage message, int ticks) {
+    if ((game.message == GameMessage::StoryLine && game.message_ticks > 0) || !game.story_queue.empty()) return;
     game.message = message;
     game.message_ticks = ticks;
 }
@@ -227,7 +228,7 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.seed = seed;
     if (!world_init(game.map, game.world, error)) return false;
     if (!check_movement_safety(game.world, config, error)) return false;
-    if (!enemy_init(game.map, game.world, config.enemy, game.enemy, error)) return false;
+    if (game.map.has_enemy && !enemy_init(game.map, game.world, config.enemy, game.enemy, error)) return false;
     game.additional_enemies.clear();
     for (std::size_t i = 1; i < game.map.enemies.size(); ++i) {
         EnemyConfig enemy_config = config.enemy;
@@ -279,10 +280,12 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.inventory.clear();
     game.message = GameMessage::None;
     game.message_ticks = 0;
+    game.story_queue.clear();
     game.fail_count = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     plan_initialize(game.plan, game.map);
+    game_sync_enemy_wake(game, config);
     return true;
 }
 
@@ -546,6 +549,7 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
     const CampaignMapState* saved = find_campaign_state(next.level_states, next.map.name);
     if (saved != nullptr && !restore_campaign_map_state(next, *saved, error)) return false;
 
+    game_sync_enemy_wake(next, config);
     game_update_doors(next);
     next.door_target_before.resize(next.world.doors.size());
     next.door_progress_before.resize(next.world.doors.size());
@@ -629,9 +633,11 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.trigger_fired.assign(game.map.triggers.size(), 0u);
     game.message = GameMessage::None;
     game.message_ticks = 0;
+    game.story_queue.clear();
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     ++game.reload_count;
+    game_sync_enemy_wake(game, config);
     game.checkpoint.reset();
     if (!game_set_checkpoint(game, error)) return false;
     return true;
@@ -696,6 +702,7 @@ bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
         reset_enemy(restarted.map.enemies[i], enemy_config, additional);
         restarted.additional_enemies.push_back(std::move(additional));
     }
+    game_sync_enemy_wake(restarted, config);
     restarted.sounds = game.sounds;
     restarted.fail_count = failures;
     restarted.failed = false;
@@ -864,6 +871,31 @@ void leave_hiding_spot(GameState& game, const GameConfig& config) {
     emit_hide_noise(game, config, player.pos);
 }
 
+
+void game_sync_enemy_wake(GameState& game, const GameConfig& config) {
+    const auto sync = [&](EnemyState& state, const MapEnemy& definition) {
+        if (definition.wake_flag.empty() || !game_has_flag(game, definition.wake_flag)) {
+            if (!definition.wake_flag.empty()) state.active = false;
+            return;
+        }
+        if (state.active) return;
+        EnemyConfig enemy_config = config.enemy;
+        for (const auto& entry : definition.tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
+        enemy_reset_from_map(definition, enemy_config, state);
+        state.hides.clear();
+        for (const MapHidingSpot& spot : game.map.hiding_spots) {
+            state.hides.push_back(Vec3{spot.pos[0], 0.0f, spot.pos[2]});
+        }
+    };
+    if (game.map.has_enemy) {
+        const MapEnemy& primary = game.map.enemies.empty() ? game.map.enemy : game.map.enemies.front();
+        sync(game.enemy, primary);
+    }
+    for (std::size_t i = 0; i < game.additional_enemies.size() && i + 1u < game.map.enemies.size(); ++i) {
+        sync(game.additional_enemies[i], game.map.enemies[i + 1u]);
+    }
+}
+
 bool game_has_flag(const GameState& game, const std::string& flag) {
     if (flag.empty()) return true;
     if (std::find(game.campaign_flags.begin(), game.campaign_flags.end(), flag) != game.campaign_flags.end()) {
@@ -875,7 +907,10 @@ bool game_has_flag(const GameState& game, const std::string& flag) {
         if (used && game.map.pickups[i].sets_flag == flag) return true;
     }
     for (std::size_t i = 0; i < game.map.triggers.size() && i < game.trigger_fired.size(); ++i) {
-        if (game.trigger_fired[i] != 0u && game.map.triggers[i].sets_flag == flag) return true;
+        // A story sequence produces its flag only after the final queued line;
+        // firing the trigger must not skip the dialogue or wake its enemy early.
+        if (game.trigger_fired[i] != 0u && game.map.triggers[i].lines.empty() &&
+            game.map.triggers[i].sets_flag == flag) return true;
     }
     return false;
 }
@@ -920,6 +955,7 @@ const char* game_message_key(GameMessage message) {
         case GameMessage::DoorSealed: return "hud_sealed";
         case GameMessage::Trigger: break;  // the text comes from the trigger itself
         case GameMessage::PlanSmudged: return "hud_plan_smudged";
+        case GameMessage::StoryLine: break;  // text is the front queued story key
         case GameMessage::None: break;
     }
     return nullptr;
@@ -964,7 +1000,7 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
         }
     }
 
-    // Hiding nooks compete with pickups and doors for the same crosshair.
+    // Hiding nooks and ringing phones compete with pickups and doors for the same crosshair.
     for (std::size_t i = 0; i < game.map.hiding_spots.size(); ++i) {
         const MapHidingSpot& spot = game.map.hiding_spots[i];
         Aabb bounds;
@@ -984,8 +1020,25 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
         }
     }
 
+    for (std::size_t i = 0; i < game.map.phones.size(); ++i) {
+        const MapPhone& phone = game.map.phones[i];
+        if (!game_has_flag(game, phone.ring_flag) || game_has_flag(game, phone.answer_flag)) continue;
+        Aabb bounds;
+        bounds.min[0] = phone.pos[0] - 0.32f; bounds.max[0] = phone.pos[0] + 0.32f;
+        bounds.min[1] = phone.pos[1] - 0.34f; bounds.max[1] = phone.pos[1] + 0.34f;
+        bounds.min[2] = phone.pos[2] - 0.32f; bounds.max[2] = phone.pos[2] + 0.32f;
+        float distance = 0.0f; Vec3 point{}; Vec3 normal{};
+        if (ray_aabb(bounds, eye, basis.forward, config.interact_reach, distance, point, normal) &&
+            distance < nearest - 1e-4f) {
+            nearest = distance;
+            target.kind = InteractionKind::Answer;
+            target.index = static_cast<int>(i);
+            target.distance = distance;
+        }
+    }
+
     if (target.kind == InteractionKind::Pickup || target.kind == InteractionKind::Use ||
-        target.kind == InteractionKind::HidingSpot ||
+        target.kind == InteractionKind::HidingSpot || target.kind == InteractionKind::Answer ||
         !world_hit.hit || world_hit.door_index < 0) {
         return target;
     }
@@ -1022,9 +1075,36 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             game.scare_elapsed_ticks = 0;
         }
     }
-    if (game.message_ticks > 0) {
+    bool story_line_finished_this_tick = false;
+    if (game.message == GameMessage::StoryLine) {
+        if (game.message_ticks > 0) --game.message_ticks;
+        if (game.message_ticks == 0) {
+            if (!game.story_queue.empty()) {
+                const QueuedStoryLine& finished = game.story_queue.front();
+                if (finished.cue_on_finish != SoundCue::Count) {
+                    SoundEvent cue;
+                    cue.cue = finished.cue_on_finish;
+                    sound_push(game.sounds, cue);
+                }
+                add_campaign_flag(game, finished.sets_flag_after);
+                game.story_queue.erase(game.story_queue.begin());
+            }
+            game.message = GameMessage::None;
+            story_line_finished_this_tick = true;
+        }
+    } else if (game.message_ticks > 0) {
         --game.message_ticks;
         if (game.message_ticks == 0) game.message = GameMessage::None;
+    }
+    if (!story_line_finished_this_tick && game.message == GameMessage::None && !game.story_queue.empty()) {
+        game.message = GameMessage::StoryLine;
+        game.message_ticks = game.story_queue.front().duration_ticks;
+        const SoundCue cue_id = game.story_queue.front().cue_on_start;
+        if (cue_id != SoundCue::Count) {
+            SoundEvent cue;
+            cue.cue = cue_id;
+            sound_push(game.sounds, cue);
+        }
     }
     player.prev_pos = player.pos;
     player.prev_bob_phase = player.bob_phase;
@@ -1243,6 +1323,11 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             game.pickup_taken[static_cast<std::size_t>(target.index)] = 1u;
             add_campaign_flag(game, game.map.pickups[static_cast<std::size_t>(target.index)].sets_flag);
             push_ui_click(game);
+        } else if (target.kind == InteractionKind::Answer && target.index >= 0 &&
+                   static_cast<std::size_t>(target.index) < game.map.phones.size()) {
+            const MapPhone& phone = game.map.phones[static_cast<std::size_t>(target.index)];
+            add_campaign_flag(game, phone.answer_flag);
+            push_ui_click(game);
         } else if (target.kind == InteractionKind::Pickup && target.index >= 0 &&
                    static_cast<std::size_t>(target.index) < game.map.pickups.size()) {
             const std::size_t pickup_index = static_cast<std::size_t>(target.index);
@@ -1321,10 +1406,39 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
         game.trigger_fired[i] = 1u;
         checkpoint_requested = checkpoint_requested || trigger.checkpoint;
-        add_campaign_flag(game, trigger.sets_flag);
-        if (!trigger.message_key.empty()) {
+        if (!trigger.lines.empty()) {
+            const int duration = std::clamp(static_cast<int>(std::lround(trigger.line_seconds * 60.0f)), 30, 720);
+            for (std::size_t line_index = 0; line_index < trigger.lines.size(); ++line_index) {
+                QueuedStoryLine line;
+                line.text_key = trigger.lines[line_index];
+                line.duration_ticks = duration;
+                if (line_index + 1u == trigger.lines.size()) line.sets_flag_after = trigger.sets_flag;
+                if (line_index == 0u) {
+                    line.cue_on_finish = SoundCue::LineBusy;
+                } else if (line_index == 1u) {
+                    line.cue_on_start = SoundCue::RadioClick;
+                }
+                if (game.story_queue.size() < 64u) game.story_queue.push_back(std::move(line));
+            }
+        } else {
+            add_campaign_flag(game, trigger.sets_flag);
+        }
+        if (trigger.lines.empty() && !trigger.message_key.empty()) {
             game.message_trigger = static_cast<int>(i);
             set_message(game, GameMessage::Trigger, 240);
+        }
+        if (!trigger.sound.empty()) {
+            SoundCue cue_id = SoundCue::Count;
+            if (sound_cue_from_name(trigger.sound, cue_id)) {
+                SoundEvent event;
+                event.cue = cue_id;
+                event.spatial = true;
+                event.volume = 0.82f;
+                event.pos[0] = 0.5f * (trigger.min[0] + trigger.max[0]);
+                event.pos[1] = 0.5f * (trigger.min[1] + trigger.max[1]);
+                event.pos[2] = 0.5f * (trigger.min[2] + trigger.max[2]);
+                sound_push(game.sounds, event);
+            }
         }
         if (trigger.noise_radius > 0.0f) {
             NoiseEvent noise;
@@ -1335,6 +1449,26 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
             noise_log_push(game.noise_log, noise);
         }
     }
+    for (std::size_t i = 0; i < game.map.phones.size(); ++i) {
+        const MapPhone& phone = game.map.phones[i];
+        if (!game_has_flag(game, phone.ring_flag) || game_has_flag(game, phone.answer_flag)) continue;
+        if (game.tick_count % 180 != static_cast<int>((i * 37u) % 180u)) continue;
+        SoundEvent ring;
+        ring.cue = SoundCue::PhoneRing;
+        ring.spatial = true;
+        ring.pos[0] = phone.pos[0]; ring.pos[1] = phone.pos[1]; ring.pos[2] = phone.pos[2];
+        ring.volume = 0.78f;
+        sound_push(game.sounds, ring);
+        if (phone.lure) {
+            NoiseEvent noise;
+            noise.kind = NoiseKind::Phone;
+            noise.pos = Vec3{phone.pos[0], phone.pos[1], phone.pos[2]};
+            noise.radius = 14.0f;
+            noise.tick = static_cast<uint32_t>(game.tick_count);
+            noise_log_push(game.noise_log, noise);
+        }
+    }
+    game_sync_enemy_wake(game, config);
     game_update_doors(game);
 
     // Environmental beats are authored as small trigger volumes in the source

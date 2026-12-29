@@ -134,6 +134,7 @@ enum class InteractionKind {
     DoorLocked,
     HidingSpot,   // a nook the player can enter with E
     LeaveHiding,  // already hidden; E steps back out
+    Answer,       // answer an authored ringing phone
 };
 
 struct InteractionTarget {
@@ -156,6 +157,15 @@ enum class GameMessage {
     DoorSealed,
     Trigger,
     PlanSmudged,
+    StoryLine,
+};
+
+struct QueuedStoryLine {
+    std::string text_key;
+    int duration_ticks = 180;
+    std::string sets_flag_after;
+    SoundCue cue_on_start = SoundCue::Count;
+    SoundCue cue_on_finish = SoundCue::Count;
 };
 
 struct GameState {
@@ -206,6 +216,7 @@ struct GameState {
     int message_item = -1;               // pickup index named by the current message
     GameMessage message = GameMessage::None;
     int message_ticks = 0;
+    std::vector<QueuedStoryLine> story_queue;
     SoundEventQueue sounds;
     float step_distance = 0.0f;
     NoiseLog noise_log;
@@ -226,6 +237,8 @@ const CampaignMapState* find_campaign_state(const std::vector<CampaignMapState>&
 CampaignMapState campaign_capture_map(const GameState& game);
 // Captures the current floor and campaign state as the active death checkpoint.
 bool game_set_checkpoint(GameState& game, std::string& error);
+// Activates enemies whose authored wake flag is now present in campaign progress.
+void game_sync_enemy_wake(GameState& game, const GameConfig& config);
 
 // Rebuilds the world from `map`. Keeps the player position if it is still free
 // (otherwise uses spawn), preserves look, resets doors closed, pickups/inventory

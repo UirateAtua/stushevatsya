@@ -38,6 +38,9 @@ jobs:
         run: |
           python tools/check_assets.py --assets assets --map assets/maps/relay/map.json --require-view lit_doorway --require-view lit_doorway_off --require-view mixed_light --require-view joints --require-view intake --require-view treatment --require-view storage --require-view storage_door_approach --require-view hall --require-view menu --require-view overlay --require-view failed --require-view enemy --require-view note
           python tools/check_assets.py --assets assets --map assets/maps/plan_test/map.json --require-view plan --require-view world
+          python tools/check_assets.py --assets assets --map assets/maps/prologue/map.json --require-view phone --require-view plan --require-view world --require-view corridor
+          python tools/check_puzzles.py --project-root .
+          python tools/check_puzzles.py --self-test
           python tools/check_assets.py --assets assets
           python tools/check_assets.py --self-test
           python tools/check_views.py --self-test
@@ -48,6 +51,7 @@ jobs:
         run: |
           python tools/check_smoke.py --binary build\windows-x64\bin\Release\signal_below.exe --map assets\maps\relay\map.json --ticks 900
           python tools/check_smoke.py --binary build\windows-x64\bin\Release\signal_below.exe --map assets\maps\plan_test\map.json --ticks 120
+          python tools/check_smoke.py --binary build/windows-x64/bin/Release/signal_below.exe --map assets/maps/prologue/map.json --ticks 900
       - name: Check the game starts (no rendering, runner has no GPU)
         run: build\windows-x64\bin\Release\signal_below.exe --help
       - name: Package
@@ -95,12 +99,16 @@ jobs:
             --require-view menu --require-view overlay --require-view failed \
             --require-view enemy --require-view note
           python3 tools/check_assets.py --assets assets --map assets/maps/plan_test/map.json --require-view plan --require-view world
+          python3 tools/check_assets.py --assets assets --map assets/maps/prologue/map.json --require-view phone --require-view plan --require-view world --require-view corridor
+          python3 tools/check_puzzles.py --project-root .
+          python3 tools/check_puzzles.py --self-test
           python3 tools/check_assets.py --assets assets
           python3 tools/cook_level.py --self-test
       - name: Headless smoke test
         run: |
           python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below --map assets/maps/relay/map.json --ticks 900
           python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below --map assets/maps/plan_test/map.json --ticks 120
+          python3 tools/check_smoke.py --binary build/linux-debug/bin/signal_below --map assets/maps/prologue/map.json --ticks 900
       - name: Render check
         shell: bash
         env:
@@ -122,11 +130,23 @@ jobs:
             --map assets/maps/plan_test/map.json --view plan --noaudio \
             --screenshot out/plan.png --screenshot-frame 5 --exit-after 15 \
             --stats > out/stats_plan.json 2> out/render_plan.log
+          xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \
+            --map assets/maps/prologue/map.json --view phone --noaudio \
+            --screenshot out/prologue_phone.png --screenshot-frame 5 --exit-after 15 \
+            --stats > out/stats_prologue_phone.json 2> out/render_prologue_phone.log
+          xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \
+            --map assets/maps/prologue/map.json --view plan --noaudio \
+            --screenshot out/prologue_plan.png --screenshot-frame 5 --exit-after 15 \
+            --stats > out/stats_prologue_plan.json 2> out/render_prologue_plan.log
+          xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \
+            --map assets/maps/prologue/map.json --view corridor --noaudio \
+            --screenshot out/prologue_corridor.png --screenshot-frame 5 --exit-after 15 \
+            --stats > out/stats_prologue_corridor.json 2> out/render_prologue_corridor.log
           images=""
           for view in $views; do images="$images out/$view.png"; done
-          images="$images out/plan.png"
+          images="$images out/plan.png out/prologue_phone.png out/prologue_plan.png out/prologue_corridor.png"
           python3 tools/check_views.py $images \
-            --ui-image out/failed.png --ui-image out/plan.png \
+            --ui-image out/failed.png --ui-image out/plan.png --ui-image out/prologue_plan.png \
             --pair out/lit_doorway.png out/lit_doorway_off.png
           # The checker must be able to fail.
           if python3 tools/check_views.py --pair out/lit_doorway.png out/lit_doorway.png; then

@@ -141,6 +141,7 @@ struct MapEnemy {
     float spawn_yaw_degrees = 0.0f;
     std::vector<MapEnemyPoint> patrol;
     std::map<std::string, float> tuning;  // optional enemy config overrides
+    std::string wake_flag;  // empty means the enemy starts active
 };
 
 struct MapScare {
@@ -167,8 +168,24 @@ struct MapTrigger {
     std::string requires_flag;
     std::string sets_flag;
     std::string message_key;
+    std::string sound;
     float noise_radius = 0.0f;
     bool checkpoint = false;
+    std::vector<std::string> lines;  // queued story string keys, shown in order
+    float line_seconds = 3.0f;
+};
+
+struct MapPhone {
+    std::string id;
+    float pos[3] = {0.0f, 0.0f, 0.0f};
+    std::string ring_flag;
+    std::string answer_flag;
+    bool lure = false;
+};
+
+struct MapPlanNote {
+    std::string flag;
+    std::string text_key;
 };
 
 // Shown in order: the current objective is the first whose flag is not set.
@@ -207,6 +224,8 @@ struct RuntimeMap {
     std::vector<MapAmbientZone> ambient_zones;
     std::vector<MapView> views;
     std::vector<MapTrigger> triggers;
+    std::vector<MapPhone> phones;
+    std::vector<MapPlanNote> plan_notes;
     std::vector<MapObjective> objectives;
     std::vector<MapExit> exits;
     std::vector<MapScare> scares;

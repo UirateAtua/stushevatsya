@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "name": "prologue",
+  "title": "SIGNAL BELOW - NIGHT DESK",
+  "grid": 0.5,
+  "ceiling_height": 2.5,
+  "chunk_size": 4,
+  "ambient": [
+    0.035,
+    0.042,
+    0.04
+  ],
+  "spawn": {
+    "pos": [
+      1.8,
+      0,
+      2.5
+    ],
+    "yaw_degrees": 90
+  },
+  "fog": {
+    "color": [
+      0.02,
+      0.03,
+      0.028
+    ],
+    "start": 2.4,
+    "end": 15
+  },
+  "rooms": [
+    {
+      "id": "reception",
+      "rect": [
+        0.5,
+        0.5,
+        3,
+        4.5
+      ],
+      "floor": "stained_concrete",
+      "wall": "dirty_tile",
+      "ceiling": "ceiling_panel"
+    },
+    {
+      "id": "corridor",
+      "rect": [
+        3.5,
+        0.5,
+        6,
+        4.5
+      ],
+      "floor": "painted_metal",
+      "wall": "dirty_tile",
+      "ceiling": "ceiling_panel"
+    },
+    {
+      "id": "service_stair",
+      "rect": [
+        6.5,
+        0.5,
+        9,
+        4.5
+      ],
+      "floor": "stained_concrete",
+      "wall": "painted_metal",
+      "ceiling": "ceiling_panel"
+    }
+  ],
+  "openings": [],
+  "draft_walls": [
+    {
+      "id": "reception_partition",
+      "kind": "pencil",
+      "rect": [
+        3,
+        0.5,
+        3.5,
+        4.5
+      ],
+      "material": "dirty_tile",
+      "drawn": true,
+      "set": false,
+      "drawn_flag": "corridor_redrawn",
+      "erased_flag": "corridor_opened"
+    },
+    {
+      "id": "stair_capped_ink",
+      "kind": "ink",
+      "rect": [
+        6,
+        0.5,
+        6.5,
+        4.5
+      ],
+      "material": "painted_metal",
+      "drawn": false,
+      "set": false,
+      "requires_flag": "corridor_redrawn"
+    }
+  ],
+  "line_stock": 1,
+  "smudge_seconds": 30,
+  "doors": [],
+  "triggers": [
+    {
+      "id": "night_desk_call",
+      "min": [
+        0.5,
+        0,
+        0.5
+      ],
+      "max": [
+        3,
+        2.5,
+        4.5
+      ],
+      "requires_flag": "phone_answered",
+      "lines": [
+        "caller_line",
+        "foreman_line_1",
+        "foreman_line_2",
+        "foreman_line_3"
+      ],
+      "line_seconds": 4,
+      "sets_flag": "foreman_finished"
+    },
+    {
+      "id": "stair_cap_knock",
+      "min": [
+        3.5,
+        0,
+        0.5
+      ],
+      "max": [
+        6,
+        2.5,
+        4.5
+      ],
+      "requires_flag": "corridor_redrawn",
+      "sets_flag": "cap_knocked",
+      "sound": "knock",
+      "noise_radius": 9,
+      "checkpoint": true
+    }
+  ],
+  "phones": [
+    {
+      "id": "night_desk",
+      "pos": [
+        2.65,
+        1.3,
+        2.5
+      ],
+      "ring_flag": "",
+      "answer_flag": "phone_answered",
+      "lure": false
+    }
+  ],
+  "plan_notes": [
+    {
+      "flag": "phone_answered",
+      "text_key": "city_plan_note"
+    }
+  ],
+  "puzzle_start_room": "reception",
+  "puzzle_goal_rooms": [
+    "corridor"
+  ],
+  "enemy": {
+    "archetype": "stalker",
+    "spawn": {
+      "pos": [
+        5.35,
+        0,
+        4
+      ],
+      "yaw_degrees": 180
+    },
+    "patrol": [
+      {
+        "pos": [
+          4.15,
+          4
+        ],
+        "wait": 0.6
+      },
+      {
+        "pos": [
+          5.4,
+          4
+        ],
+        "wait": 0.8
+      },
+      {
+        "pos": [
+          5.4,
+          3.3
+        ],
+        "wait": 0.5
+      }
+    ],
+    "wake_flag": "corridor_redrawn"
+  },
+  "mesh_props": [
+    {
+      "id": "night_desk_wall_phone",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_wall_intercom",
+      "origin": [
+        2.82,
+        0.45,
+        2.5
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    },
+    {
+      "id": "night_desk_radio",
+      "source": "level_assets/blender/asset_library.sbmesh.json",
+      "object": "SB_portable_radio",
+      "origin": [
+        1,
+        0.04,
+        3.8
+      ],
+      "yaw_degrees": 90,
+      "collide": false
+    }
+  ],
+  "props": [],
+  "ambient_zones": [
+    {
+      "id": "phone_line_hiss",
+      "loop": "line_hiss",
+      "min": [
+        2.1,
+        0,
+        2
+      ],
+      "max": [
+        3,
+        2.2,
+        3
+      ],
+      "volume": 0.2,
+      "fade_distance": 1.5
+    },
+    {
+      "id": "stair_concrete_pump",
+      "loop": "concrete_pump",
+      "min": [
+        6.5,
+        0,
+        0.5
+      ],
+      "max": [
+        9,
+        2.5,
+        4.5
+      ],
+      "volume": 0.3,
+      "fade_distance": 2.5
+    }
+  ],
+  "lights": [
+    {
+      "id": "reception_dead_light",
+      "pos": [
+        1.7,
+        2.15,
+        2.4
+      ],
+      "color": [
+        0.38,
+        0.5,
+        0.38
+      ],
+      "radius": 5.5,
+      "intensity": 0.85
+    },
+    {
+      "id": "corridor_pool",
+      "pos": [
+        4.7,
+        2.15,
+        2.4
+      ],
+      "color": [
+        0.58,
+        0.68,
+        0.82
+      ],
+      "radius": 7,
+      "intensity": 2.5
+    },
+    {
+      "id": "stair_wash",
+      "pos": [
+        7.7,
+        2.15,
+        2.4
+      ],
+      "color": [
+        0.38,
+        0.5,
+        0.42
+      ],
+      "radius": 6.5,
+      "intensity": 1.5
+    },
+    {
+      "id": "corridor_service_bulb",
+      "pos": [
+        5.55,
+        2.35,
+        2.4
+      ],
+      "color": [
+        0.52,
+        0.62,
+        0.72
+      ],
+      "radius": 4.5,
+      "intensity": 1.05
+    }
+  ],
+  "views": [
+    {
+      "name": "phone",
+      "pos": [
+        1.9,
+        1.55,
+        3.3
+      ],
+      "yaw": 90,
+      "pitch": -8,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "plan",
+      "pos": [
+        1.8,
+        1.6,
+        2.5
+      ],
+      "yaw": 90,
+      "pitch": -4,
+      "flashlight": false,
+      "ui": "plan"
+    },
+    {
+      "name": "world",
+      "pos": [
+        1.8,
+        1.6,
+        2.5
+      ],
+      "yaw": 90,
+      "pitch": -4,
+      "flashlight": false,
+      "ui": "none"
+    },
+    {
+      "name": "corridor",
+      "pos": [
+        4.7,
+        1.6,
+        2.5
+      ],
+      "yaw": 90,
+      "pitch": -4,
+      "flashlight": false,
+      "ui": "none"
+    }
+  ],
+  "strings": {
+    "caller_line": "Night desk. Where are you calling from?",
+    "foreman_line_1": "Halloran? Who were you talking to? Those lines were pulled years ago.",
+    "foreman_line_2": "Every room on your plan gets walked before we pour. What isn't on it gets filled.",
+    "foreman_line_3": "Pumps start at five. Your mum cranked that bulkhead by hand. You can manage a survey.",
+    "city_plan_note": "CITY PLAN: ENTRANCE STAIR - CAPPED. ONE PENCIL LINE REMAINS."
+  }
+}

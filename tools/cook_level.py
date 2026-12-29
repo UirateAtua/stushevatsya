@@ -21,6 +21,7 @@ import tempfile
 import uuid
 
 from sound_catalog import default_scare_sound, scare_sound_names
+TRIGGER_SOUND_CUES = {"phone_ring", "radio_click", "line_busy", "knock"}
 
 GRID = 0.5
 EPS = 1e-7
@@ -39,7 +40,7 @@ FOOTSTEP_NOISE = {
     "metal": {"walk_radius": 9.0, "sprint_radius": 15.0, "crouch_radius": 3.5},
     "wood": {"walk_radius": 4.5, "sprint_radius": 8.0, "crouch_radius": 1.5},
 }
-AMBIENT_LOOPS = {"pipe_hum", "water_drip", "air_vent"}
+AMBIENT_LOOPS = {"pipe_hum", "water_drip", "air_vent", "line_hiss", "concrete_pump"}
 
 
 PICKUP_SHAPES = {
@@ -623,12 +624,28 @@ def replace_directory_transactionally(staged_dir, target_dir):
             pass
 
 
-def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls=()):
-    """Compute flags reachable from pickup seeds through satisfiable triggers."""
+def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls=(), phones=(), plan_notes=()):
+    """Compute flags reachable from pickups, answerable phones and satisfiable triggers."""
     reachable = {pickup["sets_flag"] for pickup in pickups if pickup.get("sets_flag")}
+    # The player can set or clear every editable, non-permanent pencil line.
+    # Both authored edge flags are therefore attainable through the plan UI.
+    for wall in draft_walls:
+        if wall.get("kind", "pencil") == "pencil" and not wall.get("set", False):
+            if wall.get("drawn_flag"):
+                reachable.add(wall["drawn_flag"])
+            if wall.get("erased_flag"):
+                reachable.add(wall["erased_flag"])
     changed = True
     while changed:
         changed = False
+        for phone in phones:
+            required = phone.get("ring_flag", "")
+            produced = phone.get("answer_flag", "")
+            if required and required not in reachable:
+                continue
+            if produced and produced not in reachable:
+                reachable.add(produced)
+                changed = True
         for trigger in triggers:
             required = trigger.get("requires_flag", "")
             produced = trigger.get("sets_flag", "")
@@ -646,10 +663,14 @@ def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls
         need_flag(door.get("required_flag", ""), f"door {door['id']}")
     for trigger in triggers:
         need_flag(trigger.get("requires_flag", ""), f"trigger {trigger['id']}")
+    for phone in phones:
+        need_flag(phone.get("ring_flag", ""), f"phone {phone['id']}")
     for objective in objectives:
         need_flag(objective["done_flag"], f"objective {objective['text_key']}")
     for wall in draft_walls:
         need_flag(wall.get("requires_flag", ""), f"draft wall {wall['id']}")
+    for note in plan_notes:
+        need_flag(note.get("flag", ""), f"plan note {note['text_key']}")
     return reachable
 
 
@@ -2127,6 +2148,23 @@ def main():
         if not isinstance(checkpoint, bool):
             fail(f"trigger {tid} checkpoint must be true or false")
         entry["checkpoint"] = checkpoint
+        trigger_sound = raw.get("sound", "")
+        if trigger_sound:
+            if not isinstance(trigger_sound, str) or trigger_sound not in TRIGGER_SOUND_CUES:
+                fail(f"trigger {tid} sound must be one of {', '.join(sorted(TRIGGER_SOUND_CUES))}")
+            entry["sound"] = trigger_sound
+        lines = raw.get("lines", [])
+        if not isinstance(lines, list) or len(lines) > 16:
+            fail(f"trigger {tid} lines must be an array with at most 16 entries")
+        for line in lines:
+            if not isinstance(line, str) or not line or line not in strings_out:
+                fail(f"trigger {tid} has an invalid or missing story string: {line!r}")
+        line_seconds = raw.get("line_seconds", 3.0)
+        if not is_num(line_seconds) or not 0.5 <= line_seconds <= 12.0:
+            fail(f"trigger {tid} line_seconds must be between 0.5 and 12")
+        if lines:
+            entry["lines"] = lines
+            entry["line_seconds"] = round_out(line_seconds)
         triggers_out.append(entry)
 
     objectives_out = []
@@ -2135,7 +2173,57 @@ def main():
             fail(f"objectives[{index}].text_key must name a string")
         flag = need_identifier(raw.get("done_flag"), f"objectives[{index}].done_flag")
         objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
-    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs)
+    raw_plan_notes = level.get("plan_notes", [])
+    if not isinstance(raw_plan_notes, list) or len(raw_plan_notes) > 32:
+        fail("plan_notes must be an array with at most 32 entries")
+    plan_notes_out = []
+    plan_note_flags = set()
+    for index, raw in enumerate(raw_plan_notes):
+        if not isinstance(raw, dict):
+            fail(f"plan_notes[{index}] must be an object")
+        flag = need_identifier(raw.get("flag"), f"plan_notes[{index}].flag")
+        text_key = raw.get("text_key")
+        if not isinstance(text_key, str) or text_key not in strings_out:
+            fail(f"plan_notes[{index}].text_key must name a string")
+        if flag in plan_note_flags:
+            fail(f"duplicate plan note flag: {flag}")
+        plan_note_flags.add(flag)
+        plan_notes_out.append({"flag": flag, "text_key": text_key})
+
+    raw_phones = level.get("phones", [])
+    if not isinstance(raw_phones, list) or len(raw_phones) > 32:
+        fail("phones must be an array with at most 32 entries")
+    phones_out = []
+    phone_ids = set()
+    answer_flags = set()
+    for index, raw in enumerate(raw_phones):
+        if not isinstance(raw, dict):
+            fail(f"phones[{index}] must be an object")
+        phone_id = need_identifier(raw.get("id"), f"phones[{index}].id")
+        answer_flag = need_identifier(raw.get("answer_flag"), f"phones[{index}].answer_flag")
+        ring_flag = raw.get("ring_flag", "")
+        if ring_flag:
+            ring_flag = need_identifier(ring_flag, f"phones[{index}].ring_flag")
+        lure = raw.get("lure", False)
+        if not isinstance(lure, bool):
+            fail(f"phones[{index}].lure must be true or false")
+        if phone_id in phone_ids or answer_flag in answer_flags:
+            fail(f"duplicate phone id or answer flag: {phone_id}")
+        phone_ids.add(phone_id)
+        answer_flags.add(answer_flag)
+        phone_pos = need_vec3(raw.get("pos"), f"phones[{index}].pos")
+        if phone_pos[1] < 0.0 or phone_pos[1] > ceiling_height + 1.0:
+            fail(f"phones[{index}].pos.y must be between floor and ceiling + 1 m")
+        room_rects = [room.get("rect") for room in level.get("rooms", [])
+                      if isinstance(room, dict) and isinstance(room.get("rect"), list) and len(room["rect"]) == 4]
+        if room_rects and not any(rect[0] - 0.25 <= phone_pos[0] <= rect[2] + 0.25 and
+                                  rect[1] - 0.25 <= phone_pos[2] <= rect[3] + 0.25
+                                  for rect in room_rects):
+            fail(f"phones[{index}].pos must be inside an authored room")
+        phones_out.append({"id": phone_id, "pos": [round_out(v) for v in phone_pos],
+                           "ring_flag": ring_flag, "answer_flag": answer_flag, "lure": lure})
+
+    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs, phones_out, plan_notes_out)
 
     def cook_enemy(raw_enemy, prefix, enemy_id):
         if not isinstance(raw_enemy, dict):
@@ -2164,6 +2252,9 @@ def main():
             if not is_num(wait) or wait < 0.0:
                 fail(f"{prefix}.patrol[{index}].wait must be a non-negative number")
             patrol_out.append({"pos": [round_out(v) for v in pos], "wait": round_out(wait)})
+        wake_flag = raw_enemy.get("wake_flag", "")
+        if wake_flag:
+            wake_flag = need_identifier(wake_flag, f"{prefix}.wake_flag")
         tuning = raw_enemy.get("tuning", {})
         if not isinstance(tuning, dict) or not all(is_num(v) and 0 < v <= 1000 for v in tuning.values()):
             fail(f"{prefix}.tuning must be an object of positive numbers up to 1000")
@@ -2176,6 +2267,8 @@ def main():
         }
         if tuning:
             result["tuning"] = {key: round_out(value) for key, value in sorted(tuning.items())}
+        if wake_flag:
+            result["wake_flag"] = wake_flag
         return result
 
     enemy_out = None
@@ -2322,6 +2415,8 @@ def main():
         "views": views_out,
         "strings": strings_out,
         "triggers": triggers_out,
+        "phones": phones_out,
+        "plan_notes": plan_notes_out,
         "objectives": objectives_out,
         "exits": exits_out,
         **({"enemy": enemy_out} if enemy_out is not None else {}),

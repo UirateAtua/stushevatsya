@@ -2,6 +2,16 @@
 
 Small implementation choices and why. Locked design rules live in `docs/SPEC.md`.
 
+- 2026-12-29: M20 adds a save-version-15 story queue and active dialogue timer.
+  Each queued line stores its text key, duration, post-line flag and presentation cues.
+  Text keys and flags are validated against the active map before a save can be loaded.
+- 2026-12-29: The Surveyor opening is an authored grey-box prologue: answer the night-desk
+  phone, hear the caller disconnect and the foreman's three radio lines, read the plan
+  note, erase and redraw the reception pencil partition, then hear the ink stair-cap
+  knock and wake the dormant stalker. The approved story text is kept in DESIGN.md.
+- 2026-12-29: Trigger sounds use the existing event queue and remain presentation-only.
+  A standard-library puzzle solver checks room connectivity across pencil-wall states;
+  it is part of CTest and the Windows/Linux acceptance workflows.
 - 2026-12-25: The spec is kept in `docs/SPEC.md` and `AGENTS.md` stays a short summary,
   so agents don't load the whole design twice.
 - 2026-12-25: raylib 6.2 is vendored from tag `6.2`, commit

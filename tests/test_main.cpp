@@ -1888,6 +1888,95 @@ void test_flags_switches_triggers_and_nook_checks() {
     CHECK(!caught_in_nook(1.0f, 1));
 }
 
+
+void test_phone_story_queue_and_enemy_wake() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    sb::GameConfig config;
+    const sb::CameraBasis basis = sb::camera_basis(map.spawn_yaw_degrees, 0.0f);
+    sb::MapPhone phone;
+    phone.id = "night_desk";
+    phone.pos[0] = map.spawn_pos[0] + basis.forward.x;
+    phone.pos[1] = 1.30f;
+    phone.pos[2] = map.spawn_pos[2] + basis.forward.z;
+    phone.answer_flag = "phone_answered";
+    map.phones.push_back(phone);
+    map.strings["caller_line"] = "Night desk. Where are you calling from?";
+    map.strings["foreman_line_1"] = "Halloran? Who were you talking to? Those lines were pulled years ago.";
+    map.strings["foreman_line_2"] = "Every room on your plan gets walked before we pour. What isn't on it gets filled.";
+    map.strings["foreman_line_3"] = "Pumps start at five. Your mum cranked that bulkhead by hand. You can manage a survey.";
+    map.strings["plan_note"] = "CITY PLAN: ENTRANCE STAIR - CAPPED. ONE PENCIL LINE REMAINS.";
+    sb::MapPlanNote note; note.flag = "phone_answered"; note.text_key = "plan_note";
+    map.plan_notes.push_back(note);
+    sb::MapTrigger call;
+    call.id = "night_desk_call";
+    call.min[0] = -1.0f; call.min[1] = 0.0f; call.min[2] = -1.0f;
+    call.max[0] = 5.0f; call.max[1] = 2.5f; call.max[2] = 5.0f;
+    call.requires_flag = "phone_answered"; call.sets_flag = "foreman_finished";
+    call.lines = {"caller_line", "foreman_line_1", "foreman_line_2", "foreman_line_3"};
+    call.line_seconds = 0.5f; call.sound = "knock"; call.noise_radius = 7.0f;
+    map.triggers.push_back(call);
+    sb::MapEnemy enemy;
+    enemy.id = "survey_stalker"; enemy.archetype = "stalker";
+    enemy.spawn_pos[0] = 3.45f; enemy.spawn_pos[1] = 0.0f; enemy.spawn_pos[2] = 4.0f;
+    enemy.wake_flag = "foreman_finished";
+    sb::MapEnemyPoint a; a.pos[0] = 3.4f; a.pos[1] = 4.0f; a.wait = 0.2f;
+    sb::MapEnemyPoint b; b.pos[0] = 3.5f; b.pos[1] = 1.0f; b.wait = 0.2f;
+    enemy.patrol = {a,b};
+    map.has_enemy = true; map.enemy = enemy; map.enemies.push_back(enemy);
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 991u, config, error));
+    CHECK(!game.enemy.active);
+    sb::PlayerInput idle;
+    sb::game_tick(game, idle, config);
+    bool rang = false;
+    for (uint32_t s=sb::sound_oldest_sequence(game.sounds); s<game.sounds.written; ++s) {
+        const sb::SoundEvent* e=sb::sound_event_at(game.sounds,s);
+        if (e && e->cue==sb::SoundCue::PhoneRing) rang=true;
+    }
+    CHECK(rang);
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::PhoneRing))=="caption_phone_ring");
+    CHECK(sb::game_interaction_target(game,config).kind==sb::InteractionKind::Answer);
+    sb::PlayerInput answer; answer.interact=true; sb::game_tick(game,answer,config);
+    CHECK(sb::game_has_flag(game,"phone_answered"));
+    CHECK(game.story_queue.size()==4u);
+    CHECK(game.story_queue.front().cue_on_finish==sb::SoundCue::LineBusy);
+    CHECK(!sb::game_has_flag(game,"foreman_finished"));
+    CHECK(game.map.plan_notes.size()==1u);
+    bool knocked=false;
+    for(uint32_t s=sb::sound_oldest_sequence(game.sounds);s<game.sounds.written;++s){
+        const sb::SoundEvent* e=sb::sound_event_at(game.sounds,s);
+        if(e&&e->cue==sb::SoundCue::Knock)knocked=true;
+    }
+    CHECK(knocked);
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::Knock))=="caption_knock");
+    sb::game_tick(game,idle,config);
+    CHECK(game.message==sb::GameMessage::StoryLine && game.message_ticks==30);
+    CHECK(game.story_queue.front().cue_on_start==sb::SoundCue::Count);
+    CHECK(game.story_queue[1].cue_on_start==sb::SoundCue::RadioClick);
+    std::string json;
+    CHECK(sb::game_save_to_json(game,json,error));
+    CHECK(json.find("\"story_queue\"")!=std::string::npos);
+    CHECK(json.find("\"story_message_ticks\": 30")!=std::string::npos);
+    sb::GameState restored;
+    const bool loaded = sb::game_load_from_json(json,map,config,restored,error);
+    if (!loaded) std::fprintf(stderr, "phone/story save-load failed: %s\\n", error.c_str());
+    CHECK(loaded);
+    CHECK(restored.story_queue.size()==4u);
+    CHECK(restored.message==sb::GameMessage::StoryLine && restored.message_ticks==30);
+    if (!restored.story_queue.empty()) CHECK(restored.story_queue.front().text_key=="caller_line");
+    CHECK(!restored.enemy.active);
+    for(int tick=0;tick<180&&!sb::game_has_flag(restored,"foreman_finished");++tick){
+        sb::game_tick(restored,idle,config);
+    }
+    CHECK(restored.story_queue.empty());
+    CHECK(sb::game_has_flag(restored,"foreman_finished"));
+    CHECK(restored.enemy.active);
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::RadioClick))=="caption_radio_click");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::LineBusy))=="caption_line_busy");
+}
+
 void test_inventory_menu_and_settings_pages() {
     sb::Settings settings = sb::settings_defaults();
     sb::MenuState menu;
@@ -2549,7 +2638,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 13") != std::string::npos);
+    CHECK(json.find("\"version\": 15") != std::string::npos);
     CHECK(json.find("\"additional_enemies\": [") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
@@ -2626,9 +2715,11 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 13");
+    const std::size_t version_pos = bad_version.find("\"version\": 15");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 13").size(), "\"version\": 14");
+    if (version_pos != std::string::npos) {
+        bad_version.replace(version_pos, std::string("\"version\": 15").size(), "\"version\": 16");
+    }
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -4145,6 +4236,7 @@ int main() {
     test_items_battery_and_throwing();
     test_thrown_object_flight();
     test_flags_switches_triggers_and_nook_checks();
+    test_phone_story_queue_and_enemy_wake();
     test_inventory_menu_and_settings_pages();
     test_game_scare_director();
     test_game_sequenced_scares();

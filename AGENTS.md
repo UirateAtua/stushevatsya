@@ -3,16 +3,15 @@
 Read `docs/SPEC.md` in full before changing code. It is the design contract; it wins
 if this summary and the spec disagree.
 
-## Current implementation (M19)
+## Current implementation (M20)
 Fixed-tick movement, multi-map campaign state, multiple enemies, accessibility, hiding,
-notes, triggers and the editable paper plan are implemented. Pencil edits emit spatial
-noise and authored procedural audio; locked doors and draft walls feed navigation, and
-unreachable players trigger deterministic oldest-line smudging. Death checkpoints retain
-per-floor and campaign progress, while retry restarts enemies at their authored spawns and
-keeps the sound event sequence intact. Saves are version 13; settings are version 5. The
-PSX source library contains 70 generic models. The relay, annex and plan-test maps remain
-fixtures, not story canon. M18's subjective go/no-go still requires a first-time-player
-session on a real PC.
+notes, editable paper plans, pencil noise/smudging and death checkpoints are implemented.
+M20 adds answerable ringing phones, ordered story dialogue, plan notes, authored enemy
+wake flags and trigger sound cues. The default launch is the first-five-minutes Surveyor
+grey-box prologue; relay, annex and plan-test remain technical fixtures. Story queues and
+their active timer round-trip in save version 15; settings remain version 5 and the PSX
+source library contains 70 generic models. M18's subjective go/no-go still requires a
+first-time-player session on a real PC.
 
 ## Story and design
 The owner approved `docs/DESIGN.md` on 2026-12-29; `docs/TECHNICAL_DESIGN.md` says how to

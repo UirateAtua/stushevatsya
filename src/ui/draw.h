@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "assets/map.h"
 #include "core/math.h"
@@ -54,6 +56,7 @@ struct PlanInfo {
     const char* result_key = nullptr;
     Vec3 player_pos{};
     float player_yaw = 0.0f;
+    std::vector<std::string> notes;
 };
 
 struct OverlayInfo {

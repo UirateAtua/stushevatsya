@@ -1502,8 +1502,9 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
                 error = context + ".id must be a safe identifier";
                 return false;
             }
-            if (zone.loop != "pipe_hum" && zone.loop != "water_drip" && zone.loop != "air_vent") {
-                error = context + ".loop must be pipe_hum, water_drip or air_vent";
+            if (zone.loop != "pipe_hum" && zone.loop != "water_drip" && zone.loop != "air_vent" &&
+                zone.loop != "line_hiss" && zone.loop != "concrete_pump") {
+                error = context + ".loop must be pipe_hum, water_drip, air_vent, line_hiss or concrete_pump";
                 return false;
             }
             for (const auto& prior : out.ambient_zones) {

@@ -633,9 +633,11 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     game.trigger_fired.assign(game.map.triggers.size(), 0u);
     game.message = GameMessage::None;
     game.message_ticks = 0;
+    game.story_queue.clear();
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
     ++game.reload_count;
+    game_sync_enemy_wake(game, config);
     game.checkpoint.reset();
     if (!game_set_checkpoint(game, error)) return false;
     return true;
@@ -700,6 +702,7 @@ bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
         reset_enemy(restarted.map.enemies[i], enemy_config, additional);
         restarted.additional_enemies.push_back(std::move(additional));
     }
+    game_sync_enemy_wake(restarted, config);
     restarted.sounds = game.sounds;
     restarted.fail_count = failures;
     restarted.failed = false;

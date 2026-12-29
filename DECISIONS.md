@@ -703,3 +703,17 @@ The owner approved `docs/DESIGN.md` (Surveyor) with `docs/TECHNICAL_DESIGN.md`. 
 replaces the placeholder premise in `docs/SPEC.md` section 1. It also differs from that
 section's scope: at least 2 hours over seven floors, not 60-90 minutes in 8-15 spaces.
 `SPEC.md` is left unedited.
+
+## 2026-12-29 M16 draft-wall foundation
+
+Draft-wall slots are authored on the existing 0.5 m room grid and cooked into separate
+absolute-position `.cmesh` wall parts. The cooker removes each physical slot from the
+static wall shell, validates its paired slot/line stock/room adjacency and rejects
+intersections with colliders, props, door sweeps, pickups, hiding spots, exits, spawn and
+patrol volumes. The runtime parser repeats the structural and overlap checks so modified
+cooked maps cannot bypass the cooker. `record` strokes remain plan-only and mesh-free.
+
+The runtime world owns the draft AABBs and rebuilds its navigation grid from static
+obstacles, locked doors and currently solid draft walls. A draft remains solid while it
+is drawn or still sinking; callers rebuild navigation when its solidity changes. F6 is
+a read-only debug overlay for inspecting slot bounds; player editing and plan UI are M17.

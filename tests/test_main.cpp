@@ -365,7 +365,7 @@ void test_map_validation() {
         authored_draft_walls.insert(draft_anchor_pos, R"JSON(
   "line_stock": 2,
   "smudge_seconds": 20,
-  "plan_rooms": [{"id": "r", "rect": [0, 0, 6, 6]}],
+  "plan_rooms": [{"id": "r", "rect": [0, 0, 2, 6]}],
   "draft_walls": [{
     "id": "w1", "kind": "pencil", "drawn": true, "set": false,
     "parts": [{"texture": "textures/a.png", "mesh": "maps/w1.cmesh"}],
@@ -398,8 +398,10 @@ void test_map_validation() {
                                  R"JSON("line_stock": 0)JSON"));
         CHECK(rejects_draft_edit(R"JSON("kind": "pencil")JSON",
                                  R"JSON("kind": "invalid")JSON"));
-        CHECK(rejects_draft_edit(R"JSON("plan_rooms": [{"id": "r", "rect": [0, 0, 6, 6]}])JSON",
-                                 R"JSON("plan_rooms": [{"id": "r", "rect": [0.1, 0, 6, 6]}])JSON"));
+        CHECK(rejects_draft_edit(R"JSON("plan_rooms": [{"id": "r", "rect": [0, 0, 2, 6]}])JSON",
+                                 R"JSON("plan_rooms": [{"id": "r", "rect": [0.1, 0, 2, 6]}])JSON"));
+        CHECK(rejects_draft_edit(R"JSON("kind": "pencil")JSON",
+                                 R"JSON("kind": "ink")JSON"));
         CHECK(rejects_draft_edit(R"JSON("kind": "pencil", "drawn": true, "set": false)JSON",
                                  R"JSON("kind": "pencil", "drawn": true, "set": false, "pair": "missing")JSON"));
     }
@@ -1704,6 +1706,9 @@ void test_world_raycast_and_movement() {
     CHECK(draft_world.drafts.size() == 1u);
     CHECK(sb::world_draft_solid(draft_world.drafts[0]));
     CHECK(sb::world_player_overlaps(draft_world, sb::Vec3{2.2f, 0.0f, 2.0f}, 0.3f));
+    sb::Vec3 blocked_move{1.0f, 0.0f, 2.0f};
+    sb::world_move_player(draft_world, blocked_move, 0.3f, 0.001f, sb::Vec3{2.0f, 0.0f, 0.0f});
+    CHECK(blocked_move.x < 1.71f && blocked_move.x > 1.68f);
     CHECK(!sb::world_line_clear(draft_world, sb::Vec3{1.0f, 1.0f, 2.0f},
                                 sb::Vec3{3.5f, 1.0f, 2.0f}));
     CHECK(sb::world_sound_transmission(draft_world, sb::Vec3{1.0f, 1.0f, 2.0f},

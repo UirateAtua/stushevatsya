@@ -139,7 +139,7 @@ settings versions 1–3 migrate with default new controls/captions (and version 
 Debug keys: `F1` toggles the overlay (FPS, frame ms, tick, draw calls, visible
 triangles, loaded meshes/textures, player position, map, noclip, post settings including
 CRT amount);
-`F2` toggles static/door/player collider boxes; `F3` toggles noclip (`Space`/`Ctrl` or
+`F2` toggles static/door/player collider boxes; `F6` outlines authored draft-wall slots; `F3` toggles noclip (`Space`/`Ctrl` or
 `C` for vertical movement); `F4` cycles post presets (default, clean snap, affine warp,
 raw); `F5` reloads the cooked map, GPU assets and audio, keeping the player position if
 it is still free (else spawn). When caught, the simulation freezes on a fail screen;

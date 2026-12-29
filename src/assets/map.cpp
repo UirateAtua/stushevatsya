@@ -792,16 +792,23 @@ bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, s
     return true;
 }
 
-// Resolve flag prerequisites from pickup seeds and repeatedly satisfiable
-// triggers. Self-locked triggers and trigger-only cycles have no seed and are
-// rejected instead of leaving an objective or door permanently locked.
+// Resolve flag prerequisites from pickups, editable pencil walls and answerable
+// phones, then repeatedly satisfy triggers and phone ring gates. Keep this in sync
+// with tools/cook_level.py so cooked maps cannot pass one validator and fail the other.
 bool check_progression(const RuntimeMap& map, std::string& error) {
     std::vector<std::string> reachable_flags;
     const auto contains_flag = [&](const std::string& flag) {
         return std::find(reachable_flags.begin(), reachable_flags.end(), flag) != reachable_flags.end();
     };
-    for (const MapPickup& pickup : map.pickups) {
-        if (!pickup.sets_flag.empty() && !contains_flag(pickup.sets_flag)) reachable_flags.push_back(pickup.sets_flag);
+    const auto add_flag = [&](const std::string& flag) {
+        if (!flag.empty() && !contains_flag(flag)) reachable_flags.push_back(flag);
+    };
+    for (const MapPickup& pickup : map.pickups) add_flag(pickup.sets_flag);
+    for (const MapDraftWall& wall : map.draft_walls) {
+        if (wall.kind == "pencil" && !wall.set) {
+            add_flag(wall.drawn_flag);
+            add_flag(wall.erased_flag);
+        }
     }
 
     for (std::size_t i = 0; i < map.triggers.size(); ++i) {
@@ -831,6 +838,14 @@ bool check_progression(const RuntimeMap& map, std::string& error) {
     bool changed = false;
     do {
         changed = false;
+        for (const MapPhone& phone : map.phones) {
+            if (phone.ring_flag.empty() || contains_flag(phone.ring_flag)) {
+                if (!phone.answer_flag.empty() && !contains_flag(phone.answer_flag)) {
+                    reachable_flags.push_back(phone.answer_flag);
+                    changed = true;
+                }
+            }
+        }
         for (const MapTrigger& trigger : map.triggers) {
             if (trigger.requires_flag.empty() || contains_flag(trigger.requires_flag)) {
                 if (!trigger.sets_flag.empty() && !contains_flag(trigger.sets_flag)) {
@@ -851,6 +866,12 @@ bool check_progression(const RuntimeMap& map, std::string& error) {
     }
     for (const MapDraftWall& wall : map.draft_walls) {
         if (!need(wall.requires_flag, "draft wall " + wall.id)) return false;
+    }
+    for (const MapPhone& phone : map.phones) {
+        if (!need(phone.ring_flag, "phone " + phone.id)) return false;
+    }
+    for (const MapPlanNote& note : map.plan_notes) {
+        if (!need(note.flag, "plan note " + note.text_key)) return false;
     }
     for (const MapTrigger& trigger : map.triggers) {
         if (!need(trigger.requires_flag, "trigger " + trigger.id)) return false;

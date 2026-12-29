@@ -1220,7 +1220,10 @@ void test_plan_smudge_and_pencil_audio() {
     loaded_other.enemy.prev_pos = loaded_other.enemy.pos;
     loaded_other.failed = true;
     loaded_other.fail_count = 1;
-    CHECK(sb::game_retry(loaded_other, config, error));
+    if (!sb::game_retry(loaded_other, config, error)) {
+        std::fprintf(stderr, "checkpoint retry error: %s\\n", error.c_str());
+        CHECK(false);
+    }
     CHECK(!loaded_other.failed && loaded_other.fail_count == 1);
     CHECK(loaded_other.level_states.size() == 1u);
     CHECK(loaded_other.level_states[0].map_name == map.name);

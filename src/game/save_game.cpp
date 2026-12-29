@@ -589,7 +589,9 @@ bool valid_campaign_state(const CampaignMapState& state) {
         state.door_ids.size() > 256u || state.pickup_ids.size() > 512u ||
         state.trigger_ids.size() > 512u || state.scare_ids.size() > 256u ||
         state.draft_wall_ids.size() > 32u || state.plan_order.size() > 32u ||
-        state.plan_lines_in_hand < 0 || state.plan_lines_in_hand > 64) return false;
+        state.plan_lines_in_hand < 0 || state.plan_lines_in_hand > 64 ||
+        state.plan_unreachable_ticks < 0 || state.plan_unreachable_ticks > 7200 ||
+        (state.plan_order.empty() && state.plan_unreachable_ticks != 0)) return false;
     const auto unique_safe = [](const std::vector<std::string>& values) {
         std::set<std::string> seen;
         for (const std::string& value : values) {
@@ -862,6 +864,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         }
         out += "],\"plan_lines_in_hand\":" + std::to_string(state.plan_lines_in_hand) +
                ",\"plan_visited_rooms\":" + std::to_string(state.plan_visited_rooms) +
+               ",\"plan_unreachable_ticks\":" + std::to_string(state.plan_unreachable_ticks) +
                ",\"plan_order\":[";
         for (std::size_t j = 0; j < state.plan_order.size(); ++j) {
             if (j != 0u) out += ",";
@@ -1096,9 +1099,11 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         const JsonValue* state_draft_walls = member(item, "draft_walls", error);
         int64_t plan_lines_in_hand = 0;
         int64_t plan_visited_rooms = 0;
+        int64_t plan_unreachable_ticks = 0;
         if (!read_integer(item, "plan_lines_in_hand", 0, 64, plan_lines_in_hand, error) ||
             !read_integer(item, "plan_visited_rooms", 0, std::numeric_limits<uint32_t>::max(),
-                          plan_visited_rooms, error)) return false;
+                          plan_visited_rooms, error) ||
+            !read_integer(item, "plan_unreachable_ticks", 0, 7200, plan_unreachable_ticks, error)) return false;
         const JsonValue* state_plan_order = member(item, "plan_order", error);
         if (state_doors == nullptr || !state_doors->is_array() || state_doors->items.size() > 256u ||
             state_pickups == nullptr || !state_pickups->is_array() || state_pickups->items.size() > 512u ||
@@ -1176,6 +1181,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         }
         state.plan_lines_in_hand = static_cast<int>(plan_lines_in_hand);
         state.plan_visited_rooms = static_cast<uint32_t>(plan_visited_rooms);
+        state.plan_unreachable_ticks = static_cast<int>(plan_unreachable_ticks);
         for (const JsonValue& entry : state_plan_order->items) {
             if (!entry.is_number() || !std::isfinite(entry.number) ||
                 std::floor(entry.number) != entry.number || entry.number < 0.0 || entry.number > 31.0) {

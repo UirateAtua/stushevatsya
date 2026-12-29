@@ -78,6 +78,7 @@ struct CampaignMapState {
     std::vector<uint8_t> plan_order;
     int plan_lines_in_hand = 0;
     uint32_t plan_visited_rooms = 0;
+    int plan_unreachable_ticks = 0;
 };
 
 struct GameConfig {

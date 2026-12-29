@@ -1174,6 +1174,21 @@ void test_plan_smudge_and_pencil_audio() {
     game.plan.open = false;
     for (int i = 0; i < 30; ++i) sb::game_tick(game, sb::PlayerInput{}, config);
     CHECK(game.plan.unreachable_ticks == 30);
+
+    // Time on a floor remains paused, rather than reset, while visiting another floor.
+    sb::RuntimeMap other_map = map;
+    other_map.name = "plan_other";
+    sb::GameState other_level;
+    CHECK(sb::game_enter_level(game, other_map, config, other_level, error));
+    std::string campaign_save;
+    CHECK(sb::game_save_to_json(other_level, campaign_save, error));
+    sb::GameState loaded_other;
+    CHECK(sb::game_load_from_json(campaign_save, other_map, config, loaded_other, error));
+    sb::GameState returned;
+    CHECK(sb::game_enter_level(loaded_other, map, config, returned, error));
+    CHECK(returned.plan.unreachable_ticks == 30);
+    CHECK(returned.plan.order.size() == 1u && returned.map.draft_walls[0].drawn);
+
     std::string save;
     CHECK(sb::game_save_to_json(game, save, error));
     sb::GameState loaded;

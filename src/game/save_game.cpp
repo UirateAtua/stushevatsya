@@ -193,6 +193,7 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_vec3(hash, trigger.min);
         hash_vec3(hash, trigger.max);
         hash_float(hash, trigger.noise_radius);
+        hash_byte(hash, trigger.checkpoint ? 1u : 0u);
     }
     hash_byte(hash, 0xf8u);
     for (const MapObjective& objective : map.objectives) {
@@ -635,7 +636,7 @@ bool valid_campaign_state(const CampaignMapState& state) {
 
 }  // namespace
 
-bool game_save_to_json(const GameState& game, std::string& output, std::string& error) {
+bool game_save_to_json(const GameState& game, std::string& output, std::string& error, bool include_checkpoint) {
     error.clear();
     if (game.failed) return fail(error, "cannot save after the player has been caught");
     if (game.noclip) return fail(error, "disable noclip before saving");
@@ -816,6 +817,29 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     out += "{\n  \"version\": " + std::to_string(kSaveGameVersion) + ",\n";
     out += "  \"map_name\": " + json_string(game.map.name) + ",\n";
     out += "  \"map_signature\": " + std::to_string(map_signature(game.map)) + ",\n";
+    out += "  \"checkpoint\": ";
+    if (include_checkpoint && game.checkpoint.has_value()) {
+        const std::string& snapshot = game.checkpoint->snapshot_json;
+        JsonValue checkpoint_root;
+        std::string checkpoint_error;
+        if (snapshot.empty() || snapshot.size() > kMaxSaveBytes ||
+            !json_parse(snapshot, checkpoint_root, checkpoint_error) || !checkpoint_root.is_object()) {
+            return fail(error, "checkpoint snapshot is missing or invalid");
+        }
+        const JsonValue* checkpoint_version = checkpoint_root.member("version");
+        const JsonValue* checkpoint_map = checkpoint_root.member("map_name");
+        const JsonValue* nested_checkpoint = checkpoint_root.member("checkpoint");
+        if (checkpoint_version == nullptr || !checkpoint_version->is_number() ||
+            checkpoint_version->number != static_cast<double>(kSaveGameVersion) ||
+            checkpoint_map == nullptr || !checkpoint_map->is_string() || checkpoint_map->text != game.map.name ||
+            nested_checkpoint == nullptr || !nested_checkpoint->is_null()) {
+            return fail(error, "checkpoint snapshot does not match the current map or save version");
+        }
+        out += json_string(snapshot);
+    } else {
+        out += "null";
+    }
+    out += ",\n";
     out += std::string("  \"flashlight_owned\": ") + (game.flashlight_owned ? "true" : "false") + ",\n";
     out += "  \"campaign_flags\": [";
     for (std::size_t i = 0; i < game.campaign_flags.size(); ++i) {
@@ -1026,7 +1050,7 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
 }
 
 bool game_load_from_json(const std::string& text, const RuntimeMap& map, const GameConfig& config,
-                         GameState& out, std::string& error) {
+                         GameState& out, std::string& error, bool allow_checkpointless) {
     error.clear();
     if (text.size() > kMaxSaveBytes) return fail(error, "save file is too large");
     JsonValue root;
@@ -1663,6 +1687,35 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     }
     if (restored.enemy.active && world_player_overlaps(restored.world, restored.enemy.pos, config.enemy.half_extent)) {
         return fail(error, "saved enemy position is blocked by the current world or door state");
+    }
+
+    const JsonValue* checkpoint_value = root.member("checkpoint");
+    if (checkpoint_value == nullptr || checkpoint_value->is_null()) {
+        if (!allow_checkpointless) return fail(error, "save is missing its death checkpoint");
+        restored.checkpoint.reset();
+    } else if (checkpoint_value->is_string() && checkpoint_value->text.size() <= kMaxSaveBytes) {
+        if (allow_checkpointless) return fail(error, "checkpoint snapshot must not contain a nested checkpoint");
+        GameState checkpoint_state;
+        std::string checkpoint_error;
+        if (!game_load_from_json(checkpoint_value->text, map, config, checkpoint_state,
+                                 checkpoint_error, true)) {
+            return fail(error, "saved checkpoint is invalid: " + checkpoint_error);
+        }
+        GameCheckpoint checkpoint;
+        checkpoint.floor = campaign_capture_map(checkpoint_state);
+        checkpoint.others = checkpoint_state.level_states;
+        checkpoint.inventory = checkpoint_state.inventory;
+        checkpoint.flags = checkpoint_state.campaign_flags;
+        checkpoint.batteries = checkpoint_state.batteries;
+        checkpoint.throwables = checkpoint_state.throwables;
+        checkpoint.flashlight_owned = checkpoint_state.flashlight_owned;
+        checkpoint.battery = checkpoint_state.player.battery;
+        checkpoint.pos = checkpoint_state.player.pos;
+        checkpoint.yaw = checkpoint_state.player.yaw_degrees;
+        checkpoint.snapshot_json = checkpoint_value->text;
+        restored.checkpoint = std::move(checkpoint);
+    } else {
+        return fail(error, "save checkpoint must be a JSON string or null");
     }
     out = std::move(restored);
     return true;

@@ -1184,6 +1184,24 @@ void test_plan_smudge_and_pencil_audio() {
     CHECK(sb::game_save_to_json(other_level, campaign_save, error));
     sb::GameState loaded_other;
     CHECK(sb::game_load_from_json(campaign_save, other_map, config, loaded_other, error));
+    CHECK(loaded_other.checkpoint.has_value());
+    CHECK(loaded_other.checkpoint->others.size() == 1u);
+    sb::SoundEvent pending_retry_sound;
+    pending_retry_sound.cue = sb::SoundCue::DoorClunk;
+    sb::sound_push(loaded_other.sounds, pending_retry_sound);
+    const uint32_t retry_sound_sequence = loaded_other.sounds.written - 1u;
+    loaded_other.enemy.pos = sb::Vec3{2.7f, 0.0f, 3.8f};
+    loaded_other.enemy.prev_pos = loaded_other.enemy.pos;
+    loaded_other.failed = true;
+    loaded_other.fail_count = 1;
+    CHECK(sb::game_retry(loaded_other, config, error));
+    CHECK(!loaded_other.failed && loaded_other.fail_count == 1);
+    CHECK(loaded_other.level_states.size() == 1u);
+    CHECK(loaded_other.level_states[0].map_name == map.name);
+    CHECK(loaded_other.level_states[0].plan_unreachable_ticks == 30);
+    CHECK(near3(loaded_other.enemy.pos, other_map.enemy.spawn_pos[0], other_map.enemy.spawn_pos[1],
+                other_map.enemy.spawn_pos[2]));
+    CHECK(sb::sound_event_at(loaded_other.sounds, retry_sound_sequence) != nullptr);
     sb::GameState returned;
     CHECK(sb::game_enter_level(loaded_other, map, config, returned, error));
     CHECK(returned.plan.unreachable_ticks == 30);
@@ -1764,6 +1782,7 @@ void test_flags_switches_triggers_and_nook_checks() {
     trigger.requires_flag = "powered";
     trigger.sets_flag = "entered";
     trigger.message_key = "msg";
+    trigger.checkpoint = true;
     for (int axis = 0; axis < 3; ++axis) {
         trigger.min[axis] = -1.0f;
         trigger.max[axis] = 5.0f;
@@ -1776,6 +1795,8 @@ void test_flags_switches_triggers_and_nook_checks() {
     sb::GameState game;
     CHECK(sb::game_start(game, map, 2u, config, error));
     CHECK(game.world.doors[0].locked);
+    CHECK(game.checkpoint.has_value());
+    const std::string spawn_checkpoint = game.checkpoint->snapshot_json;
     CHECK(std::string(sb::game_objective_key(game)) == "first");
     const sb::PlayerInput idle;
     sb::game_tick(game, idle, config);
@@ -1787,6 +1808,9 @@ void test_flags_switches_triggers_and_nook_checks() {
     CHECK(sb::game_has_flag(game, "powered") && sb::game_has_flag(game, "entered"));
     CHECK(!game.world.doors[0].locked && game.inventory.empty());
     CHECK(game.message == sb::GameMessage::Trigger && game.message_trigger == 0);
+    CHECK(game.checkpoint.has_value());
+    CHECK(game.checkpoint->snapshot_json != spawn_checkpoint);
+    CHECK(game.checkpoint->floor.trigger_fired.size() == 1u && game.checkpoint->floor.trigger_fired[0] == 1u);
     CHECK(std::string(sb::game_objective_key(game)) == "second");
     CHECK(sb::game_interaction_target(game, config).kind != sb::InteractionKind::Use);
 
@@ -2494,7 +2518,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 12") != std::string::npos);
+    CHECK(json.find("\"version\": 13") != std::string::npos);
     CHECK(json.find("\"additional_enemies\": [") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
@@ -2502,6 +2526,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_load_from_json(json, map, config, restored, error));
     CHECK(error.empty());
     CHECK(restored.map.name == original.map.name);
+    CHECK(restored.checkpoint.has_value());
+    CHECK(restored.checkpoint->floor.map_name == map.name);
+    CHECK(restored.checkpoint->snapshot_json == original.checkpoint->snapshot_json);
     CHECK(restored.seed == original.seed && restored.rng.state == original.rng.state);
     CHECK(restored.tick_count == 321 && restored.reload_count == 4 && restored.fail_count == 2);
     CHECK(near3(restored.player.pos, 1.5f, 0.0f, 2.0f));
@@ -2568,9 +2595,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 12");
+    const std::size_t version_pos = bad_version.find("\"version\": 13");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 12").size(), "\"version\": 13");
+    bad_version.replace(version_pos, std::string("\"version\": 13").size(), "\"version\": 14");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2625,6 +2652,18 @@ void test_sound_queue_and_spatialization() {
     CHECK(first != nullptr && near(first->volume, 6.0f));
     CHECK(last != nullptr && near(last->volume, 69.0f));
     CHECK(sb::sound_event_at(queue, 70) == nullptr);
+
+    // Retry can replace a queue and reset its sequence; the consumer must rewind.
+    uint32_t cursor = queue.written;
+    sb::SoundEventQueue restarted_queue;
+    CHECK(sb::sound_reconcile_cursor(restarted_queue, cursor) == 0u);
+    sb::SoundEvent retry_cue;
+    retry_cue.cue = sb::SoundCue::DoorClunk;
+    sb::sound_push(restarted_queue, retry_cue);
+    cursor = sb::sound_reconcile_cursor(restarted_queue, cursor);
+    CHECK(cursor == 0u);
+    const sb::SoundEvent* retry_event = sb::sound_event_at(restarted_queue, cursor);
+    CHECK(retry_event != nullptr && retry_event->cue == sb::SoundCue::DoorClunk);
 
     const sb::Vec3 listener{0.0f, 1.6f, 0.0f};
     float ahead[3] = {0.0f, 1.6f, -5.0f};
@@ -3435,6 +3474,24 @@ void test_cooked_map_save_load_round_trip() {
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
     CHECK(map.has_enemy && !map.pickups.empty());
     CHECK(map.enemy.archetype == "stalker");
+    if (map.name == "relay") {
+        CHECK(!map.triggers.empty() && map.triggers[0].checkpoint);
+        const auto has_collider = [&](const std::string& id) {
+            return std::any_of(map.colliders.begin(), map.colliders.end(), [&](const sb::MapCollider& c) {
+                return c.id == id;
+            });
+        };
+        for (const char* id : {"mesh_prop_treatment_floor_fan", "mesh_prop_treatment_medical_screen",
+                               "mesh_prop_storage_rolling_cart", "mesh_prop_storage_generator",
+                               "mesh_prop_intake_medical_bed", "mesh_prop_intake_crash_cart",
+                               "mesh_prop_treatment_patient_figure", "mesh_prop_storage_maintenance_figure"}) {
+            CHECK(has_collider(id));
+        }
+        for (const char* id : {"mesh_prop_storage_toolbox", "mesh_prop_storage_bucket",
+                               "mesh_prop_treatment_mannequin", "mesh_prop_storage_cable_coil"}) {
+            CHECK(!has_collider(id));
+        }
+    }
     map.enemy.tuning["hide_check_chance"] = 0.7f;
 
     sb::GameConfig config;
@@ -3499,6 +3556,9 @@ void test_cooked_map_save_load_round_trip() {
         sb::RuntimeMap changed_trigger = map;
         changed_trigger.triggers[0].noise_radius += 0.1f;
         CHECK(!sb::game_load_from_json(json, changed_trigger, config, incompatible, error));
+        sb::RuntimeMap changed_checkpoint_trigger = map;
+        changed_checkpoint_trigger.triggers[0].checkpoint = !changed_checkpoint_trigger.triggers[0].checkpoint;
+        CHECK(!sb::game_load_from_json(json, changed_checkpoint_trigger, config, incompatible, error));
     }
     if (!map.objectives.empty()) {
         sb::RuntimeMap changed_objective = map;

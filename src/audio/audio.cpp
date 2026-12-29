@@ -194,8 +194,7 @@ void play_cue(AudioEngine& audio, SoundCue id, float volume, float pan, float mu
 
 void consume_events(AudioEngine& audio, const Settings& settings, const SoundEventQueue& queue, uint32_t& next_sequence,
                     const World& world, Vec3 listener_pos, float listener_yaw, float master) {
-    const uint32_t oldest = sound_oldest_sequence(queue);
-    if (next_sequence < oldest) next_sequence = oldest;
+    next_sequence = sound_reconcile_cursor(queue, next_sequence);
     while (next_sequence < queue.written) {
         const SoundEvent* event = sound_event_at(queue, next_sequence++);
         if (event == nullptr) continue;

@@ -168,6 +168,7 @@ struct MapTrigger {
     std::string sets_flag;
     std::string message_key;
     float noise_radius = 0.0f;
+    bool checkpoint = false;
 };
 
 // Shown in order: the current objective is the first whose flag is not set.

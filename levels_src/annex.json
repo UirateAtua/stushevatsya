@@ -91,7 +91,7 @@
         4.85
       ],
       "yaw_degrees": 90,
-      "collide": false
+      "collide": true
     },
     {
       "id": "annex_crash_cart",
@@ -103,7 +103,7 @@
         2.1
       ],
       "yaw_degrees": 0,
-      "collide": false
+      "collide": true
     },
     {
       "id": "annex_oxygen_console",

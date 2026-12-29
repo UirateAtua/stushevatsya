@@ -1186,6 +1186,22 @@ void test_plan_smudge_and_pencil_audio() {
     CHECK(sb::game_load_from_json(campaign_save, other_map, config, loaded_other, error));
     CHECK(loaded_other.checkpoint.has_value());
     CHECK(loaded_other.checkpoint->others.size() == 1u);
+
+    // Checkpoint walls may cover an authored patrol point. Retry must still reset
+    // the enemy at spawn instead of rejecting a valid player-created floor state.
+    loaded_other.map.enemy.patrol[1].pos[0] = 2.25f;
+    loaded_other.map.enemy.patrol[1].pos[1] = 2.5f;
+    if (!loaded_other.map.enemies.empty()) {
+        loaded_other.map.enemies.front().patrol = loaded_other.map.enemy.patrol;
+    }
+    loaded_other.world.drafts[0].drawn = true;
+    loaded_other.world.drafts[0].progress = 1.0f;
+    loaded_other.world.drafts[0].prev_progress = 1.0f;
+    sb::world_rebuild_nav(loaded_other.world);
+    loaded_other.player.pos = sb::Vec3{3.3f, 0.0f, 2.0f};
+    loaded_other.player.prev_pos = loaded_other.player.pos;
+    CHECK(sb::game_set_checkpoint(loaded_other, error));
+
     sb::SoundEvent pending_retry_sound;
     pending_retry_sound.cue = sb::SoundCue::DoorClunk;
     sb::sound_push(loaded_other.sounds, pending_retry_sound);
@@ -1199,6 +1215,7 @@ void test_plan_smudge_and_pencil_audio() {
     CHECK(loaded_other.level_states.size() == 1u);
     CHECK(loaded_other.level_states[0].map_name == map.name);
     CHECK(loaded_other.level_states[0].plan_unreachable_ticks == 30);
+    CHECK(sb::world_draft_solid(loaded_other.world.drafts[0]));
     CHECK(near3(loaded_other.enemy.pos, other_map.enemy.spawn_pos[0], other_map.enemy.spawn_pos[1],
                 other_map.enemy.spawn_pos[2]));
     CHECK(sb::sound_event_at(loaded_other.sounds, retry_sound_sequence) != nullptr);

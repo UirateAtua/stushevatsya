@@ -661,18 +661,30 @@ bool game_retry(GameState& game, const GameConfig& config, std::string& error) {
     }
 
     // A checkpoint never preserves an enemy's position: retry always starts each
-    // authored enemy at its spawn, preventing a checkpoint from creating a loop.
-    EnemyState primary;
-    if (!enemy_init(restarted.map, restarted.world, config.enemy, primary, error)) return false;
-    restarted.enemy = std::move(primary);
+    // authored enemy at its spawn. Do not rerun enemy_init's authored patrol-clearance
+    // checks here: a player-drawn plan wall can legitimately block a patrol node.
+    const auto reset_enemy = [&](const MapEnemy& data, const EnemyConfig& enemy_config,
+                                 EnemyState& out) {
+        enemy_reset_from_map(data, enemy_config, out);
+        for (const MapHidingSpot& spot : restarted.map.hiding_spots) {
+            out.hides.push_back(Vec3{spot.pos[0], 0.0f, spot.pos[2]});
+        }
+    };
+    if (restarted.map.has_enemy) {
+        const MapEnemy& primary_data = restarted.map.enemies.empty()
+            ? restarted.map.enemy : restarted.map.enemies.front();
+        reset_enemy(primary_data, config.enemy, restarted.enemy);
+    } else {
+        restarted.enemy = EnemyState{};
+    }
     restarted.additional_enemies.clear();
     for (std::size_t i = 1; i < restarted.map.enemies.size(); ++i) {
         EnemyConfig enemy_config = config.enemy;
-        for (const auto& entry : restarted.map.enemies[i].tuning) enemy_set_tuning(enemy_config, entry.first, entry.second);
-        EnemyState additional;
-        if (!enemy_init(restarted.map, restarted.map.enemies[i], restarted.world, enemy_config, additional, error)) {
-            return false;
+        for (const auto& entry : restarted.map.enemies[i].tuning) {
+            enemy_set_tuning(enemy_config, entry.first, entry.second);
         }
+        EnemyState additional;
+        reset_enemy(restarted.map.enemies[i], enemy_config, additional);
         restarted.additional_enemies.push_back(std::move(additional));
     }
     restarted.sounds = game.sounds;

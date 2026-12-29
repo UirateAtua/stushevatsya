@@ -972,8 +972,10 @@ bool parse_view(const JsonValue& value, std::size_t index, MapView& out, std::st
         out.ui = ViewUi::Failed;
     } else if (ui == "note") {
         out.ui = ViewUi::Note;
+    } else if (ui == "plan") {
+        out.ui = ViewUi::Plan;
     } else {
-        error = context + ".ui must be none, menu, overlay, failed or note";
+        error = context + ".ui must be none, menu, overlay, failed, note or plan";
         return false;
     }
     return true;
@@ -1009,6 +1011,7 @@ const char* view_ui_name(ViewUi ui) {
         case ViewUi::Overlay: return "overlay";
         case ViewUi::Failed: return "failed";
         case ViewUi::Note: return "note";
+        case ViewUi::Plan: return "plan";
     }
     return "none";
 }

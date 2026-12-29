@@ -467,14 +467,16 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         if (debug_keys.toggle_colliders) show_colliders = !show_colliders;
         if (debug_keys.toggle_draft_walls) show_draft_walls = !show_draft_walls;
         if (debug_keys.cycle_post) preset_index = (preset_index + 1) % sb::kPostPresetCount;
-        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
+        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed &&
+            !game.failed && !game.plan.open) {
             sb::game_set_noclip(game, !game.noclip);
         }
         const bool reload_requested =
             debug_keys.reload_assets && (view != nullptr || menu.page == sb::MenuPage::Closed);
 
         if (view == nullptr) {
-            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed && sb::inventory_key_pressed(user_settings);
+            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed &&
+                                         !game.plan.open && sb::inventory_key_pressed(user_settings);
             if (open_inventory) {
                 sb::menu_open_inventory(menu, inventory_entries(game));
                 if (mouse_captured) {
@@ -487,7 +489,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 mouse_captured = true;
                 suppress_look = true;
             } else if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed &&
-                       game.reading_note < 0) {
+                       game.reading_note < 0 && !game.plan.open) {
                 sb::menu_open(menu, false, save_available);
                 if (mouse_captured) {
                     sb::capture_mouse(false);
@@ -588,7 +590,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     frame_input.look_dy = 0.0f;
                     suppress_look = false;
                 }
-                sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+                if (!game.plan.open && !frame_input.plan) {
+                    sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+                }
                 if (user_settings.crouch_toggle) {
                     if (frame_input.crouch && !crouch_was_down) crouch_latched = !crouch_latched;
                     crouch_was_down = frame_input.crouch;

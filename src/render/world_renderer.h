@@ -113,6 +113,7 @@ struct DebugRenderState {
     bool show_colliders = false;
     bool show_draft_walls = false;
     const World* world = nullptr;
+    float interpolation_alpha = 1.0f;
     Vec3 player_pos{};  // interpolated feet position
     float player_half_extent = 0.3f;
     float player_height = 1.75f;
@@ -134,6 +135,7 @@ struct UiFrame {
     OverlayInfo overlay{};
     FailedInfo failed{};
     NoteInfo note{};
+    PlanInfo plan{};
 };
 
 // Draws one complete frame. If `screenshot_path` is not null the finished

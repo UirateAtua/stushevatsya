@@ -22,6 +22,14 @@ PlayerInput poll_player_input(const Settings& settings) {
     input.crouch = input.move_down;
     input.use_battery = IsKeyPressed(settings_key_binding(settings, ControlAction::UseBattery));
     input.throw_item = IsKeyPressed(settings_key_binding(settings, ControlAction::ThrowItem));
+    input.plan = IsKeyPressed(settings_key_binding(settings, ControlAction::Plan));
+    input.plan_close = IsKeyPressed(KEY_ESCAPE);
+    input.plan_step_x =
+        (IsKeyPressed(settings_key_binding(settings, ControlAction::MoveRight)) ? 1 : 0) -
+        (IsKeyPressed(settings_key_binding(settings, ControlAction::MoveLeft)) ? 1 : 0);
+    input.plan_step_north =
+        (IsKeyPressed(settings_key_binding(settings, ControlAction::MoveForward)) ? 1 : 0) -
+        (IsKeyPressed(settings_key_binding(settings, ControlAction::MoveBackward)) ? 1 : 0);
     input.retry = IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
     return input;
 }

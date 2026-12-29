@@ -290,7 +290,7 @@ One branch and one pull request each, started from the latest `main`.
 | M15 | These documents, `AGENTS.md` pointer | Merged |
 | M16 | Level format, cooker, map parser, world, nav, debug key | Tests show a drawn wall blocks and reroutes her |
 | M17 | Plan state and screen, settings 5, saves 11 | A scripted run draws, is blocked, erases, passes, survives save and load |
-| M18 | Pencil noise, locked-door nav, smudge timer, wall sounds | One grey-box room feels tense to someone new. **Go or no-go** |
+| M18 | Pencil noise, locked-door nav, smudge timer, wall sounds | Automated implementation gate; first-time-player tension judgement still needs a hands-on session. **Go or no-go** |
 | M19 | Checkpoints | A death loses nothing from earlier floors |
 | M20 | Phones, line sequences, plan notes, wake, puzzle check | The first five minutes play in grey-box |
 | M21 | Floor 1 finished | A first-time player learns the pencil unaided |

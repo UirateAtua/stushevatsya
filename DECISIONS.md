@@ -717,3 +717,24 @@ The runtime world owns the draft AABBs and rebuilds its navigation grid from sta
 obstacles, locked doors and currently solid draft walls. A draft remains solid while it
 is drawn or still sinking; callers rebuild navigation when its solidity changes. F6 is
 a read-only debug overlay for inspecting slot bounds; player editing and plan UI are M17.
+
+
+## 2026-12-29 M18 pencil pressure and audio
+
+Pencil edits append `NoiseKind::Pencil` after existing noise kinds so their saved
+numeric values remain stable. The noise originates 0.1 m outside the wall face nearest
+the surveyor and has a 14 m base hearing radius; wall transmission still muffles it for
+an enemy on the far side. One edit plays a dry pencil draw/erase cue and a short concrete
+grind, all generated deterministically by `tools/gen_audio.py`.
+
+Every 30 simulation ticks, active enemies are path-tested against the player. A path is
+reachable only when its last waypoint lands within 1 m of the player. If no active enemy
+has a valid route, the smudge counter advances by 30 ticks; after the map's
+`smudge_seconds`, the newest editable pencil line is erased through the normal wall
+edit path. A reachable route resets the timer. The counter is part of active-floor saves,
+so save files move to version 12 and version 11 saves are rejected.
+
+Locked doors already contributed navigation obstacles before M18; this milestone adds
+a focused regression proving the route is blocked while locked and restored on unlock.
+The first-time-player tension assessment remains a manual go/no-go, not something CI can
+claim.

@@ -4,10 +4,11 @@
 needs a story to be decided. Change the order freely.
 
 ## Where the game is
-M14 is merged. The project includes multi-map campaign progression, multiple
-persistent enemies, rebinding/accessibility options, hiding and footstep feel, spatial
-ambient audio, and an expanded low-poly character/facility asset library. This audit
-also adds a recessed storage-room slider and a dedicated doorway render check.
+M17 is merged. The current main includes the M15–M17 Surveyor design, draft-wall
+map/collision/navigation foundation, and a playable paper-plan editor. M18 closes the
+first systemic tension loop: pencil edits make noise, locked doors stop enemy pathing,
+and a player who stays unreachable risks losing the newest pencil line. The final
+go/no-go still depends on a first-time-player session.
 
 ## Next big updates
 
@@ -57,7 +58,7 @@ and Annex fixtures. Stalker/crawler source meshes also gain more organic volumes
 tapered appendages. Static character source meshes remain set dressing; live enemy rigs
 remain procedural, and the first-person player remains invisible by design.
 
-## Surveyor (M15 onward): planned
+## Surveyor (M15 onward): implementation in progress
 
 The game is now designed: see `DESIGN.md`. Milestones M15-M28, each with its pass test, are
 in section 14 of `TECHNICAL_DESIGN.md`. M18 is the go or no-go point.

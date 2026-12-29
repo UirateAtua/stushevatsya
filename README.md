@@ -3,15 +3,14 @@
 A small first-person horror game in a PSX / early-3D style, for Windows and Linux.
 C++17 and raylib 6.2. The title is temporary.
 
-**Status:** M10 multi-map campaign progression, M11 multi-enemy AI and adaptive
-pacing, M12 accessibility, M13 hiding/audio feel and M14 character/geometry quality
-are implemented. M14 upgrades the procedural PSX asset library to 70 models with
-faceted character geometry and a broader set of medical/facility props.
+**Status:** M10–M17 campaign, enemy, accessibility, content and paper-plan systems are
+implemented. M18 adds pencil-noise attraction, locked-door navigation coverage, a
+deterministic unreachable-player smudge timer and generated pencil/concrete sounds.
+The first-time-player tension decision remains a hands-on playtest gate.
 The game retains the PSX-style rendering and content pipeline, deterministic fixed-tick
 simulation, environmental scares, hiding and note overlays, and the two connected
 generic test maps (`relay` and `annex`). FOV, head bob, crouch and other existing
-options remain available; settings are stored as version 4 and migrate older settings
-files. Gamepad support remains deferred. GitHub Actions builds Windows and Linux
+options remain available; settings are stored as version 5 and migrate versions 1–4. Gamepad support remains deferred. GitHub Actions builds Windows and Linux
 release artifacts with cooked assets and shaders.
 
 ## Get a build without installing anything
@@ -67,7 +66,7 @@ into `assets/maps/<name>/map.json` plus `.cmesh` files. Before cooking, the Blen
 source checker validates every referenced `.sbmesh.json` file, object name, triangle,
 normal, UV and project-relative path. The cooked-asset checker verifies every chunk,
 door and pickup texture/mesh path component by component with exact case, 64x64 PNG
-textures, all twenty-three runtime WAVs as 16-bit mono PCM, unique view names and required
+textures, all catalogued runtime WAVs as 16-bit mono PCM, unique view names and required
 views. These checkers and `tools/check_views.py` have self-tests in `ctest`.
 Cooked output is ignored by git; never hand-edit it.
 
@@ -89,7 +88,7 @@ Cooked output is ignored by git; never hand-edit it.
 
 ## Controls and settings
 M9 adds switches (`E`), trigger zones, an on-screen objective and sealed doors, all set up in the
-level file. The demo content is placeholder. Saves use version 10; **older saves are not loaded**.
+level file. The demo content is placeholder. Saves use version 12; **older saves are not loaded**.
 
 Added in M6: `Left Ctrl` crouch by default (hold, or toggle in settings; controls can be rebound), `R` use a spare battery,
 `G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
@@ -109,7 +108,7 @@ Settings are split into Video, Audio and Controls pages, each with a reset row; 
 window size, render resolution, frame limit, gamma, vignette, a brightness calibration
 screen and an FPS counter. Audio includes optional directional sound captions. Use the
 main-menu Controls page to rebind gameplay keys; duplicate and reserved keys are rejected.
-Settings use file version 4 (versions 1–3 still load). Saves use version 10; **older saves
+Settings use file version 5 (versions 1–4 still load). Saves use version 12; **older saves
 are not loaded**. A bar at the top of the screen fills as the enemy notices you.
 
 The game starts at the title menu (Start Game, Continue when a valid save exists,
@@ -134,9 +133,9 @@ as versioned JSON in
 `%APPDATA%\SignalBelow\settings.json` on Windows, or
 `$XDG_DATA_HOME/signalbelow/settings.json` (else
 `~/.local/share/signalbelow/settings.json`) on Linux. Missing files use defaults;
-settings versions 1–3 migrate with default new controls/captions (and version 1 also uses the default CRT amount); version 4 keeps old bindings and adds the default Plan key; corrupt or unknown-version files warn and fall back to defaults.
+settings versions 1–4 migrate with compatible controls/captions (version 4 keeps old bindings and adds the default Plan key while avoiding key conflicts); version 5 stores current bindings; corrupt or unknown-version files warn and fall back to defaults.
 
-Gameplay: `Q` opens the paper plan; use `W/A/S/D` to move its selection, `E` to draw or erase a pencil wall, and `Q` or `Esc` to close it. Only rooms you have visited are revealed. Drawing consumes pencil stock; an erased wall remains blocking until it has fully sunk.
+Gameplay: `Q` opens the paper plan; use `W/A/S/D` to move its selection, `E` to draw or erase a pencil wall, and `Q` or `Esc` to close it. Only rooms you have visited are revealed. Drawing consumes pencil stock; an erased wall remains blocking until it has fully sunk. Pencil edits make a spatial scratch/concrete-shift sound and alert nearby enemies. If no active enemy can path to you, your newest editable line is automatically smudged after the map's configured delay.
 
 Debug keys: `F1` toggles the overlay (FPS, frame ms, tick, draw calls, visible
 triangles, loaded meshes/textures, player position, map, noclip, post settings including
@@ -238,7 +237,7 @@ creature on screen.
 a fluorescent buzz loop, three authored ambient beds (pipe resonance, water drips and
 ventilation), and one-shots for doors, footsteps, UI, enemy movement/state changes,
 bottles, scares, hiding and note rustle. Surface-specific concrete, tile, metal and wood
-footsteps use separate timbres. All twenty-three runtime WAVs are checked as 16-bit mono PCM.
+footsteps use separate timbres. All catalogued runtime WAVs are checked as 16-bit mono PCM.
 
 Room floor materials select a default footstep surface; a level may override it with
 `footstep_surface`. The cooker emits non-overlapping rectangular `footstep_zones` with

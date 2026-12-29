@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -164,12 +165,12 @@ PlanResult plan_toggle_wall(GameState& game, int wall_index, const GameConfig& c
             return game.plan.last_result = PlanResult::Occupied;
         }
         if (game.enemy.active &&
-            overlaps_volume(box, game.enemy.pos, config.enemy.half_extent, config.enemy.height)) {
+            overlaps_volume(box, game.enemy.pos, config.enemy.half_extent, 1.75f)) {
             return game.plan.last_result = PlanResult::Occupied;
         }
         for (const EnemyState& enemy : game.additional_enemies) {
             if (enemy.active &&
-                overlaps_volume(box, enemy.pos, config.enemy.half_extent, config.enemy.height)) {
+                overlaps_volume(box, enemy.pos, config.enemy.half_extent, 1.75f)) {
                 return game.plan.last_result = PlanResult::Occupied;
             }
         }

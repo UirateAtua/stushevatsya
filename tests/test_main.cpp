@@ -1089,7 +1089,7 @@ void test_plan_editing_and_save_state() {
     CHECK(!sb::game_save_to_json(saved_game, json, error));
     saved_game.plan.open = false;
     CHECK(sb::game_save_to_json(saved_game, json, error));
-    CHECK(json.find("\\"draft_walls\\":[") != std::string::npos);
+    CHECK(json.find("\"draft_walls\":[") != std::string::npos);
     sb::GameState restored;
     CHECK(sb::game_load_from_json(json, map, config, restored, error));
     CHECK(!restored.plan.open);

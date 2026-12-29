@@ -72,22 +72,24 @@
       "kind": "pencil",
       "rect": [
         3,
-        1.5,
+        0.5,
         3.5,
-        3.5
+        4.5
       ],
       "material": "dirty_tile",
       "drawn": true,
-      "set": false
+      "set": false,
+      "drawn_flag": "corridor_redrawn",
+      "erased_flag": "corridor_opened"
     },
     {
       "id": "stair_capped_ink",
       "kind": "ink",
       "rect": [
         6,
-        1.5,
+        0.5,
         6.5,
-        3.5
+        4.5
       ],
       "material": "painted_metal",
       "drawn": false,
@@ -118,7 +120,8 @@
         "foreman_line_2",
         "foreman_line_3"
       ],
-      "line_seconds": 4
+      "line_seconds": 4,
+      "sets_flag": "foreman_finished"
     },
     {
       "id": "stair_cap_knock",

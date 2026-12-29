@@ -757,3 +757,9 @@ Each run captures a checkpoint at game start, after a level transition, and when
 Death retry restores that snapshot, retains the failure count, and reinitializes every authored enemy at its spawn so a saved enemy position cannot create a death loop. Save validation permits an authored primary enemy to remain dormant before it awakens. Save files move from version 12 to 13; version 12 saves are rejected. The retry also retains the live sound-event ring and its sequence number. Audio and caption consumers reconcile cursors against the queue's current write position, covering any other queue reset or ring-buffer overrun.
 
 The Relay fixture removes four loose decorative mesh props and adds static AABB collision to the remaining floor-standing equipment; the Annex bed and crash cart receive the same collision treatment. Wall-mounted, overhead, and surface-detail meshes stay non-blocking.
+
+- 2026-12-29: Temporary clean-map prototyping pass. Authored enemies are removed from
+  prologue, relay and annex (AI code and synthetic enemy tests remain). Relay and annex
+  lose decorative props; Relay pickups stay and are placed on the floor. The prologue
+  keeps its story phone and radio. Player/enemy footstep captions are hidden without
+  changing footstep audio or gameplay noise.

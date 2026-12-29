@@ -2815,9 +2815,11 @@ void test_sound_queue_and_spatialization() {
     const sb::SoundSpatial muffled = sb::sound_spatialize(listener, 0.0f, ahead, 0.45f);
     CHECK(muffled.muffle > 0.5f);
     CHECK(muffled.gain < s_ahead.gain);
-    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepTile)) == "caption_footstep");
-    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepMetal)) == "caption_footstep");
-    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::FootstepWood)) == "caption_footstep");
+    CHECK(sb::sound_caption_key(sb::SoundCue::Footstep) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::FootstepTile) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::FootstepMetal) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::FootstepWood) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::EnemyStep) == nullptr);
 }
 
 void test_menu_model() {
@@ -3149,7 +3151,11 @@ void test_accessibility_controls() {
     duplicate.bindings.keys[1] = duplicate.bindings.keys[0];
     CHECK(!sb::settings_validate(duplicate, error));
 
-    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::Footstep)) == "caption_footstep");
+    CHECK(sb::sound_caption_key(sb::SoundCue::Footstep) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::FootstepTile) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::FootstepMetal) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::FootstepWood) == nullptr);
+    CHECK(sb::sound_caption_key(sb::SoundCue::EnemyStep) == nullptr);
     CHECK(std::string(sb::sound_caption_key(sb::SoundCue::EnemySuspicious)) == "caption_enemy_suspicious");
     CHECK(std::string(sb::sound_caption_key(sb::SoundCue::EnemySearching)) == "caption_enemy_searching");
     CHECK(std::string(sb::sound_caption_key(sb::SoundCue::EnemyLost)) == "caption_enemy_lost_player");
@@ -3442,9 +3448,66 @@ std::filesystem::path find_cooked_map_path(const std::function<bool(const sb::Ru
     return {};
 }
 
+
+void add_cooked_test_enemy(sb::RuntimeMap& map) {
+    sb::MapEnemy enemy;
+    enemy.id = "test_cooked_stalker";
+    enemy.archetype = "stalker";
+    enemy.spawn_pos[0] = 1.5f;
+    enemy.spawn_pos[1] = 0.0f;
+    enemy.spawn_pos[2] = 9.0f;
+    enemy.spawn_yaw_degrees = 90.0f;
+    enemy.patrol.push_back(sb::MapEnemyPoint{{5.0f, 9.0f}, 0.8f});
+    enemy.patrol.push_back(sb::MapEnemyPoint{{10.0f, 9.0f}, 0.8f});
+    enemy.patrol.push_back(sb::MapEnemyPoint{{16.5f, 9.0f}, 0.8f});
+    enemy.patrol.push_back(sb::MapEnemyPoint{{10.0f, 9.0f}, 0.8f});
+    map.has_enemy = true;
+    map.enemy = enemy;
+    map.enemies.assign(1u, enemy);
+}
+
+void test_cooked_authored_maps_have_no_enemy_spawns() {
+    const std::vector<std::filesystem::path> paths = find_cooked_map_paths();
+    if (paths.empty()) {
+        skip_optional_content_test("authored maps have no enemy spawns");
+        return;
+    }
+    bool saw_prologue = false;
+    bool saw_relay = false;
+    bool saw_annex = false;
+    for (const std::filesystem::path& path : paths) {
+        sb::RuntimeMap map;
+        std::string error;
+        if (!sb::load_runtime_map(path.string(), map, error)) {
+            CHECK(false);
+            continue;
+        }
+        CHECK(!map.has_enemy);
+        CHECK(map.enemies.empty());
+        if (map.name == "prologue") {
+            saw_prologue = true;
+            CHECK(map.phones.size() == 1u);
+            CHECK(map.draft_walls.size() == 2u);
+        } else if (map.name == "relay") {
+            saw_relay = true;
+            CHECK(map.pickups.size() == 9u);
+            CHECK(map.hiding_spots.empty());
+            CHECK(map.scares.empty());
+            for (const sb::MapCollider& collider : map.colliders) CHECK(collider.kind != "prop");
+        } else if (map.name == "annex") {
+            saw_annex = true;
+            CHECK(map.pickups.empty());
+            for (const sb::MapCollider& collider : map.colliders) CHECK(collider.kind != "prop");
+        }
+    }
+    CHECK(saw_prologue);
+    CHECK(saw_relay);
+    CHECK(saw_annex);
+}
+
 void test_cooked_enemy_integration() {
     const std::filesystem::path map_path = find_cooked_map_path(
-        [](const sb::RuntimeMap& candidate) { return candidate.has_enemy; });
+        [](const sb::RuntimeMap& candidate) { return candidate.name == "relay" && !candidate.pickups.empty(); });
     if (map_path.empty()) {
         skip_optional_content_test("cooked enemy integration");
         return;
@@ -3452,6 +3515,8 @@ void test_cooked_enemy_integration() {
     sb::RuntimeMap map;
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
+    CHECK(!map.has_enemy);
+    add_cooked_test_enemy(map);
     CHECK(map.has_enemy);
     CHECK(!map.footstep_zones.empty());
     CHECK(!map.ambient_zones.empty());
@@ -3577,7 +3642,6 @@ void test_cooked_enemy_integration() {
 
 void test_cooked_map_save_load_round_trip() {
     const std::filesystem::path map_path = find_cooked_map_path([](const sb::RuntimeMap& candidate) {
-        if (!candidate.has_enemy) return false;
         for (const sb::MapPickup& pickup : candidate.pickups) {
             if (pickup.kind != "key") continue;
             for (const sb::MapDoor& door : candidate.doors) {
@@ -3594,27 +3658,15 @@ void test_cooked_map_save_load_round_trip() {
     sb::RuntimeMap map;
     std::string error;
     CHECK(sb::load_runtime_map(map_path.string(), map, error));
-    CHECK(map.has_enemy && !map.pickups.empty());
+    CHECK(!map.has_enemy && !map.pickups.empty());
+    add_cooked_test_enemy(map);
     CHECK(map.enemy.archetype == "stalker");
     if (map.name == "relay") {
         CHECK(!map.triggers.empty() && map.triggers[0].checkpoint);
-        const auto has_collider = [&](const std::string& id) {
-            return std::any_of(map.colliders.begin(), map.colliders.end(), [&](const sb::MapCollider& c) {
-                return c.id == id;
-            });
-        };
-        for (const char* id : {"mesh_prop_treatment_floor_fan", "mesh_prop_treatment_medical_screen",
-                               "mesh_prop_storage_rolling_cart", "mesh_prop_storage_generator",
-                               "mesh_prop_intake_medical_bed", "mesh_prop_intake_crash_cart"}) {
-            CHECK(has_collider(id));
-        }
-        for (const char* id : {"mesh_prop_storage_toolbox", "mesh_prop_storage_bucket",
-                               "mesh_prop_treatment_mannequin", "mesh_prop_storage_cable_coil",
-                               "mesh_prop_treatment_patient_figure", "mesh_prop_storage_maintenance_figure"}) {
-            CHECK(!has_collider(id));
-        }
+        for (const sb::MapCollider& collider : map.colliders) CHECK(collider.kind != "prop");
     }
     map.enemy.tuning["hide_check_chance"] = 0.7f;
+    map.enemies.front().tuning = map.enemy.tuning;
 
     sb::GameConfig config;
     sb::GameState original;
@@ -4249,6 +4301,7 @@ int main() {
     test_game_noclip_sounds_and_events();
     test_hiding_spots_and_notes();
     test_map_hiding_and_note_validation();
+    test_cooked_authored_maps_have_no_enemy_spawns();
     test_cooked_enemy_integration();
     test_cooked_map_save_load_round_trip();
     test_cooked_headless_smoke();

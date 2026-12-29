@@ -27,10 +27,10 @@ const char* sound_caption_key(SoundCue cue) {
         case SoundCue::Footstep:
         case SoundCue::FootstepTile:
         case SoundCue::FootstepMetal:
-        case SoundCue::FootstepWood: return "caption_footstep";
+        case SoundCue::FootstepWood:
+        case SoundCue::EnemyStep: return nullptr;
         case SoundCue::DoorSlide: return "caption_door_slide";
         case SoundCue::DoorClunk: return "caption_door_clunk";
-        case SoundCue::EnemyStep: return "caption_enemy_step";
         case SoundCue::EnemySuspicious: return "caption_enemy_suspicious";
         case SoundCue::EnemySearching: return "caption_enemy_searching";
         case SoundCue::EnemyLost: return "caption_enemy_lost_player";

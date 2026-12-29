@@ -88,7 +88,7 @@ Cooked output is ignored by git; never hand-edit it.
 
 ## Controls and settings
 M9 adds switches (`E`), trigger zones, an on-screen objective and sealed doors, all set up in the
-level file. The demo content is placeholder. Saves use version 12; **older saves are not loaded**.
+level file. The demo content is placeholder. Saves use version 15; **older saves are not loaded**.
 
 Added in M6: `Left Ctrl` crouch by default (hold, or toggle in settings; controls can be rebound), `R` use a spare battery,
 `G` throw a bottle, `Tab`/`I` inventory. Since M7 a thrown bottle is a real projectile:
@@ -108,7 +108,7 @@ Settings are split into Video, Audio and Controls pages, each with a reset row; 
 window size, render resolution, frame limit, gamma, vignette, a brightness calibration
 screen and an FPS counter. Audio includes optional directional sound captions. Use the
 main-menu Controls page to rebind gameplay keys; duplicate and reserved keys are rejected.
-Settings use file version 5 (versions 1–4 still load). Saves use version 12; **older saves
+Settings use file version 5 (versions 1–4 still load). Saves use version 15; **older saves
 are not loaded**. A bar at the top of the screen fills as the enemy notices you.
 
 The game starts at the title menu (Start Game, Continue when a valid save exists,
@@ -332,6 +332,20 @@ settings file with `"four_three_mode": true` under a temporary XDG data director
 - Design and milestones: [docs/SPEC.md](docs/SPEC.md)
 - Rules for coding agents: [AGENTS.md](AGENTS.md)
 - Implementation choices: [DECISIONS.md](DECISIONS.md)
+
+## M20 opening prologue (grey-box)
+
+The default launch opens the approved Surveyor night-desk prologue. The wall phone rings
+in the dark reception; answer it with E to hear the caller's line, the disconnect, then
+the foreman's three ordered radio lines. The paper plan reveals the city-plan note after
+the call. Erase the drawn reception partition, cross into the corridor and draw it back
+from the far side. The inked stair cap rises, a two-hit knock sounds, and the dormant
+stalker wakes. This is the first-five-minutes grey-box, not the finished floor art pass.
+
+Phone answers, ordered story lines, active dialogue timing, plan notes and enemy wake
+flags are validated in the runtime and cooker. The story queue round-trips in save
+version 15. Run `python3 tools/check_puzzles.py --project-root .` to search authored
+paper-plan puzzle states without launching the game.
 
 ## M2 enemy graybox
 

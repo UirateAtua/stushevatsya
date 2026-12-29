@@ -521,7 +521,7 @@ bool read_enemy(const JsonValue& root, EnemyState& enemy, std::string& error) {
     if ((enemy.hides_considered & ~valid_hide_mask) != 0u) {
         return fail(error, "saved hiding-spot search mask references a missing nook");
     }
-    if (stored_id != enemy.id || active != enemy.active || enemy.path_index > enemy.path.size() ||
+    if (stored_id != enemy.id || (active && !enemy.active) || enemy.path_index > enemy.path.size() ||
         patrol_index >= static_cast<int64_t>(std::max<std::size_t>(1u, enemy.patrol.size())) ||
         enemy.yaw_degrees < -3600.0f || enemy.yaw_degrees > 3600.0f ||
         enemy.repath_timer < 0.0f || enemy.repath_timer > 120.0f || enemy.pause_timer < 0.0f ||

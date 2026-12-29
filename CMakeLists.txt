@@ -140,6 +140,8 @@ if(Python3_Interpreter_FOUND)
                 --self-test)
     add_test(NAME cooker_safety_self_test
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/cook_level.py" --self-test)
+    add_test(NAME puzzle_checker_self_test
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_puzzles.py" --self-test --project-root "${CMAKE_SOURCE_DIR}")
     if(SB_BUILD_GAME)
         add_test(NAME smoke_test
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_smoke.py"
@@ -147,7 +149,13 @@ if(Python3_Interpreter_FOUND)
                     --map "${CMAKE_SOURCE_DIR}/assets/maps/relay/map.json"
                     --ticks 900
                     --skip-if-missing)
-        set_tests_properties(smoke_test PROPERTIES SKIP_RETURN_CODE 77)
+        add_test(NAME prologue_smoke_test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_smoke.py"
+                    --binary "$<TARGET_FILE:signal_below>"
+                    --map "${CMAKE_SOURCE_DIR}/assets/maps/prologue/map.json"
+                    --ticks 900
+                    --skip-if-missing)
+        set_tests_properties(smoke_test prologue_smoke_test PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 endif()
 

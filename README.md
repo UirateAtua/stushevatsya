@@ -134,7 +134,9 @@ as versioned JSON in
 `%APPDATA%\SignalBelow\settings.json` on Windows, or
 `$XDG_DATA_HOME/signalbelow/settings.json` (else
 `~/.local/share/signalbelow/settings.json`) on Linux. Missing files use defaults;
-settings versions 1–3 migrate with default new controls/captions (and version 1 also uses the default CRT amount); corrupt or unknown-version files warn and fall back to defaults.
+settings versions 1–3 migrate with default new controls/captions (and version 1 also uses the default CRT amount); version 4 keeps old bindings and adds the default Plan key; corrupt or unknown-version files warn and fall back to defaults.
+
+Gameplay: `Q` opens the paper plan; use `W/A/S/D` to move its selection, `E` to draw or erase a pencil wall, and `Q` or `Esc` to close it. Only rooms you have visited are revealed. Drawing consumes pencil stock; an erased wall remains blocking until it has fully sunk.
 
 Debug keys: `F1` toggles the overlay (FPS, frame ms, tick, draw calls, visible
 triangles, loaded meshes/textures, player position, map, noclip, post settings including

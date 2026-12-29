@@ -349,6 +349,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     std::string active_caption_direction;
     std::vector<sb::Vec3> door_positions(scene.doors.size());
     bool show_colliders = false;
+    bool show_draft_walls = false;
     bool mouse_captured = false;
     bool suppress_look = true;
     bool crouch_latched = false;
@@ -464,6 +465,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         const sb::DebugKeys debug_keys = sb::poll_debug_keys();
         if (debug_keys.toggle_overlay) overlay_visible = !overlay_visible;
         if (debug_keys.toggle_colliders) show_colliders = !show_colliders;
+        if (debug_keys.toggle_draft_walls) show_draft_walls = !show_draft_walls;
         if (debug_keys.cycle_post) preset_index = (preset_index + 1) % sb::kPostPresetCount;
         if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
             sb::game_set_noclip(game, !game.noclip);
@@ -704,6 +706,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         debug.player_half_extent = config.player.half_extent;
         debug.player_height = config.player.height;
         debug.show_colliders = show_colliders;
+        debug.show_draft_walls = show_draft_walls;
         debug.show_enemy_sensors = overlay_visible;
         for (const sb::EnemyState& enemy : game.additional_enemies) {
             if (debug.additional_enemy_count >= 7u) break;

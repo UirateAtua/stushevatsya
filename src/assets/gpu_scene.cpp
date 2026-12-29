@@ -126,6 +126,7 @@ bool gpu_scene_load(const RuntimeMap& map, const std::string& assets_root, GpuSc
     error.clear();
     out.chunks.reserve(map.chunks.size());
     out.doors.reserve(map.doors.size());
+    out.drafts.reserve(map.draft_walls.size());
     out.pickups.reserve(map.pickups.size());
 
     for (const MapChunk& source : map.chunks) {
@@ -160,6 +161,23 @@ bool gpu_scene_load(const RuntimeMap& map, const std::string& assets_root, GpuSc
             door.parts.push_back(gpu_part);
         }
         out.doors.push_back(std::move(door));
+    }
+
+    for (const MapDraftWall& source : map.draft_walls) {
+        GpuDraftWall draft;
+        draft.id = source.id;
+        draft.drawn = source.drawn;
+        std::memcpy(draft.tint, source.tint, sizeof(draft.tint));
+        draft.parts.reserve(source.parts.size());
+        for (const MapPart& part : source.parts) {
+            GpuPart gpu_part;
+            if (!load_part(part, assets_root, out, gpu_part, error)) {
+                gpu_scene_unload(out);
+                return false;
+            }
+            draft.parts.push_back(gpu_part);
+        }
+        out.drafts.push_back(std::move(draft));
     }
 
     for (const MapPickup& source : map.pickups) {

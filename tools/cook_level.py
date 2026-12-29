@@ -203,6 +203,22 @@ def round_out(value):
     return 0.0 if rounded == 0 else rounded
 
 
+def draft_wall_grid_spec(rect, context):
+    """Return grid-cell bounds for a one-cell-thick, axis-aligned plan wall."""
+    if not isinstance(rect, list) or len(rect) != 4 or not all(is_num(v) for v in rect):
+        fail(f"{context} must be [x0, z0, x1, z1]")
+    ix0 = on_grid(float(rect[0]), f"{context}[0]")
+    iz0 = on_grid(float(rect[1]), f"{context}[1]")
+    ix1 = on_grid(float(rect[2]), f"{context}[2]")
+    iz1 = on_grid(float(rect[3]), f"{context}[3]")
+    width, depth = ix1 - ix0, iz1 - iz0
+    if width <= 0 or depth <= 0 or (width == 1) == (depth == 1):
+        fail(f"{context} must be positive and exactly one 0.5 m cell thick")
+    if width > 48 or depth > 48:
+        fail(f"{context} may not exceed 24 m in either direction")
+    return ix0, iz0, ix1, iz1
+
+
 def exact_exists(root, relpath):
     """Return a project-contained path with exact case; reject symlink escapes."""
     root_real = os.path.realpath(root)
@@ -607,7 +623,7 @@ def replace_directory_transactionally(staged_dir, target_dir):
             pass
 
 
-def validate_progression_graph(pickups, triggers, doors, objectives):
+def validate_progression_graph(pickups, triggers, doors, objectives, draft_walls=()):
     """Compute flags reachable from pickup seeds through satisfiable triggers."""
     reachable = {pickup["sets_flag"] for pickup in pickups if pickup.get("sets_flag")}
     changed = True
@@ -632,6 +648,8 @@ def validate_progression_graph(pickups, triggers, doors, objectives):
         need_flag(trigger.get("requires_flag", ""), f"trigger {trigger['id']}")
     for objective in objectives:
         need_flag(objective["done_flag"], f"objective {objective['text_key']}")
+    for wall in draft_walls:
+        need_flag(wall.get("requires_flag", ""), f"draft wall {wall['id']}")
     return reachable
 
 
@@ -642,6 +660,13 @@ def self_test():
 
     assert aabb_overlaps((0, 0, 0, 1, 1, 1), (0.5, 0.5, 0.5, 1.5, 1.5, 1.5))
     assert not aabb_overlaps((0, 0, 0, 1, 1, 1), (1, 0, 0, 2, 1, 1))
+    assert draft_wall_grid_spec([2.0, 1.0, 2.5, 5.0], "self-test") == (4, 2, 5, 10)
+    for invalid in ([2.0, 1.0, 3.0, 5.0], [2.0, 1.0, 2.5, 1.5], [2.1, 1.0, 2.6, 5.0]):
+        try:
+            draft_wall_grid_spec(invalid, "self-test")
+            raise AssertionError(f"invalid draft wall rect accepted: {invalid}")
+        except SystemExit:
+            pass
     pocket = {
         "normal_axis": 2, "slide_axis": 0,
         "front_normal": (0.0, 0.0, -1.0), "entry_normal": (-1.0, 0.0, 0.0),
@@ -943,6 +968,126 @@ def main():
                     fail(f"openings overlap at cell ({ix}, {iz})")
                 opening_cells[(ix, iz)] = opening
         openings.append(opening)
+
+    # ---- plan rooms and draft-wall slots ----
+    raw_draft_walls = level.get("draft_walls", [])
+    if not isinstance(raw_draft_walls, list) or len(raw_draft_walls) > 32:
+        fail("draft_walls must be an array containing at most 32 entries")
+    raw_line_stock = level.get("line_stock", 0)
+    raw_smudge_seconds = level.get("smudge_seconds", 20.0)
+    if not is_num(raw_line_stock) or raw_line_stock < 0 or raw_line_stock > 32 or int(raw_line_stock) != raw_line_stock:
+        fail("line_stock must be an integer in 0..32")
+    if not is_num(raw_smudge_seconds) or not 1.0 <= raw_smudge_seconds <= 120.0:
+        fail("smudge_seconds must be in 1..120")
+    line_stock = int(raw_line_stock)
+    smudge_seconds = float(raw_smudge_seconds)
+    if raw_draft_walls and "line_stock" not in level:
+        fail("line_stock is required when draft_walls are authored")
+    plan_rooms_out = ([
+        {"id": room["id"],
+         "rect": [round_out(room["ix0"] * GRID), round_out(room["iz0"] * GRID),
+                  round_out(room["ix1"] * GRID), round_out(room["iz1"] * GRID)]}
+        for room in rooms
+    ] if raw_draft_walls else [])
+    if raw_draft_walls:
+        if len(rooms) > 32:
+            fail("a floor with draft walls may contain at most 32 plan rooms")
+        min_x = min(room["ix0"] for room in rooms) * GRID
+        min_z = min(room["iz0"] for room in rooms) * GRID
+        max_x = max(room["ix1"] for room in rooms) * GRID
+        max_z = max(room["iz1"] for room in rooms) * GRID
+        if max_x - min_x > 24.0 + EPS or max_z - min_z > 24.0 + EPS:
+            fail("a floor with draft walls may span at most 24 x 24 m")
+    draft_specs = []
+    draft_ids = set()
+    for index, raw in enumerate(raw_draft_walls):
+        context = f"draft_walls[{index}]"
+        if not isinstance(raw, dict):
+            fail(f"{context} must be an object")
+        wall_id = need_identifier(raw.get("id"), f"{context}.id")
+        if wall_id in draft_ids:
+            fail(f"duplicate draft wall id: {wall_id}")
+        draft_ids.add(wall_id)
+        kind = raw.get("kind", "pencil")
+        if kind not in ("pencil", "ink", "record"):
+            fail(f"{context}.kind must be pencil, ink or record")
+        drawn = need_bool(raw.get("drawn", False), f"{context}.drawn")
+        set_line = need_bool(raw.get("set", False), f"{context}.set")
+        pair = raw.get("pair", "")
+        requires_flag = raw.get("requires_flag", "")
+        drawn_flag = raw.get("drawn_flag", "")
+        erased_flag = raw.get("erased_flag", "")
+        for field, value in (("pair", pair), ("requires_flag", requires_flag),
+                             ("drawn_flag", drawn_flag), ("erased_flag", erased_flag)):
+            if not isinstance(value, str):
+                fail(f"{context}.{field} must be a string")
+            if value:
+                need_identifier(value, f"{context}.{field}")
+        if pair == wall_id:
+            fail(f"{context}.pair cannot refer to itself")
+        if set_line and (kind != "pencil" or not drawn):
+            fail(f"{context}.set is only valid on an initially drawn pencil wall")
+        if kind in ("ink", "record") and not requires_flag:
+            fail(f"{context}.requires_flag is required for ink walls and record strokes")
+        if drawn_flag and drawn_flag == erased_flag:
+            fail(f"{context}.drawn_flag and erased_flag must be different")
+        ix0, iz0, ix1, iz1 = draft_wall_grid_spec(raw.get("rect"), f"{context}.rect")
+        cells = [(ix, iz) for ix in range(ix0, ix1) for iz in range(iz0, iz1)]
+        adjacent_rooms = set()
+        thin_x = ix1 - ix0 == 1
+        neighbor_steps = ((-1, 0), (1, 0)) if thin_x else ((0, -1), (0, 1))
+        if kind != "record":
+            for cell in cells:
+                if cell not in wall_cells:
+                    fail(f"draft wall {wall_id} does not occupy a solid wall cell {cell}")
+                if cell in opening_cells:
+                    fail(f"draft wall {wall_id} overlaps opening {opening_cells[cell]['id']}")
+            for ix, iz in cells:
+                for dx, dz in neighbor_steps:
+                    neighbor = room_cells.get((ix + dx, iz + dz))
+                    if neighbor is not None:
+                        adjacent_rooms.add(neighbor["id"])
+            if not 1 <= len(adjacent_rooms) <= 2:
+                fail(f"draft wall {wall_id} must touch one or two rooms")
+            for cell in cells:
+                wall_cells.remove(cell)
+        else:
+            for ix, iz in cells:
+                for dx, dz in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    neighbor = room_cells.get((ix + dx, iz + dz))
+                    if neighbor is not None:
+                        adjacent_rooms.add(neighbor["id"])
+            if len(adjacent_rooms) > 2:
+                fail(f"record stroke {wall_id} may touch at most two plan rooms")
+        material = ""
+        if kind != "record":
+            material = need_str(raw.get("material"), f"{context}.material")
+            check_material(material, f"{context}.material")
+        box = (ix0 * GRID, 0.0, iz0 * GRID, ix1 * GRID, ceiling_height, iz1 * GRID)
+        draft_specs.append({
+            "id": wall_id, "kind": kind, "drawn": drawn, "set": set_line,
+            "pair": pair, "requires_flag": requires_flag,
+            "drawn_flag": drawn_flag, "erased_flag": erased_flag,
+            "material": material, "rooms": sorted(adjacent_rooms),
+            "rect_cells": (ix0, iz0, ix1, iz1), "cells": cells, "box": box,
+        })
+    for draft in draft_specs:
+        if draft["pair"]:
+            pair = next((other for other in draft_specs if other["id"] == draft["pair"]), None)
+            if (pair is None or pair["pair"] != draft["id"] or pair["kind"] != draft["kind"] or
+                    pair["drawn"] != draft["drawn"] or pair["set"] != draft["set"]):
+                fail(f"draft wall {draft['id']} has a missing, non-mutual or mismatched pair")
+    initial_lines = 0
+    counted = set()
+    for draft in draft_specs:
+        if draft["kind"] != "pencil" or not draft["drawn"] or draft["set"] or draft["id"] in counted:
+            continue
+        initial_lines += 1
+        counted.add(draft["id"])
+        if draft["pair"]:
+            counted.add(draft["pair"])
+    if initial_lines > line_stock:
+        fail("line_stock is below the number of initially drawn non-set pencil lines")
 
     # ---- lights ----
     lights = []
@@ -1611,6 +1756,42 @@ def main():
             **({"required_flag": door["required_flag"]} if door["required_flag"] else {}),
         })
 
+    # ---- plan draft-wall meshes ----
+    draft_walls_out = []
+    for draft in draft_specs:
+        parts = []
+        tint = [1.0, 1.0, 1.0]
+        box = draft["box"]
+        if draft["kind"] != "record":
+            faces_draft = []
+            add_box_faces(faces_draft, box, draft["material"], keep_face=None)
+            builder = CmeshBuilder()
+            for face in faces_draft:
+                uvs = [face_uv(corner, face["normal"]) for corner in face["corners"]]
+                neutral = (128, 128, 128, 255)
+                builder.add_quad(face["corners"], face["normal"], uvs, [neutral] * 4)
+            mesh_rel = f"{map_dir_rel}/draft_{draft['id']}.cmesh"
+            with open(os.path.join(staging_map_dir, os.path.basename(mesh_rel)), "wb") as handle:
+                handle.write(builder.bytes())
+            parts = [{"texture": f"textures/{draft['material']}.png", "mesh": mesh_rel}]
+            probe = ((box[0] + box[3]) * 0.5, (box[1] + box[4]) * 0.5, (box[2] + box[5]) * 0.5)
+            tint = [round_out(c) for c in baker.probe(probe)]
+        draft_walls_out.append({
+            "id": draft["id"],
+            "kind": draft["kind"],
+            "drawn": draft["drawn"],
+            "set": draft["set"],
+            "parts": parts,
+            "box_min": [round_out(box[0]), round_out(box[1]), round_out(box[2])],
+            "box_max": [round_out(box[3]), round_out(box[4]), round_out(box[5])],
+            "tint": tint,
+            "rooms": list(draft["rooms"]),
+            **({"pair": draft["pair"]} if draft["pair"] else {}),
+            **({"requires_flag": draft["requires_flag"]} if draft["requires_flag"] else {}),
+            **({"drawn_flag": draft["drawn_flag"]} if draft["drawn_flag"] else {}),
+            **({"erased_flag": draft["erased_flag"]} if draft["erased_flag"] else {}),
+        })
+
     # ---- dynamic pickups ----
     # The M3 inventory deliberately starts with one simple physical key. Its
     # mesh is a separate moving-object asset so it can disappear on pickup.
@@ -1950,7 +2131,7 @@ def main():
             fail(f"objectives[{index}].text_key must name a string")
         flag = need_identifier(raw.get("done_flag"), f"objectives[{index}].done_flag")
         objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
-    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out)
+    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs)
 
     def cook_enemy(raw_enemy, prefix, enemy_id):
         if not isinstance(raw_enemy, dict):
@@ -2015,6 +2196,60 @@ def main():
             enemy_ids.add(enemy_id)
             enemies_out.append(cook_enemy(raw, f"enemies[{index}]", enemy_id))
 
+    # Slot volumes must remain clear of other authored/gameplay geometry.
+    draft_boxes = [draft["box"] for draft in draft_specs]
+    active_enemy_defs = ([enemy_out] if enemy_out is not None else (enemies_out or []))
+    for draft_index, draft_box in enumerate(draft_boxes):
+        draft_id = draft_specs[draft_index]["id"]
+        for other_index in range(draft_index):
+            if aabb_overlaps(draft_box, draft_boxes[other_index]):
+                fail(f"draft wall {draft_id} overlaps draft wall {draft_specs[other_index]['id']}")
+        for collider in colliders:
+            collider_box = tuple(collider["min"] + collider["max"])
+            if aabb_overlaps(draft_box, collider_box):
+                fail(f"draft wall {draft_id} overlaps collider {collider['id']}")
+        for prop_id, prop_box in static_prop_boxes:
+            if aabb_overlaps(draft_box, prop_box):
+                fail(f"draft wall {draft_id} overlaps static prop {prop_id}")
+        for door in door_meshes:
+            swept_box = tuple(min(door["closed_pos"][axis], door["open_pos"][axis]) + door["min"][axis]
+                              for axis in range(3)) + tuple(
+                              max(door["closed_pos"][axis], door["open_pos"][axis]) + door["max"][axis]
+                              for axis in range(3))
+            if aabb_overlaps(draft_box, swept_box):
+                fail(f"draft wall {draft_id} overlaps door sweep {door['id']}")
+        for pickup in pickups_out:
+            pos = pickup["pos"]
+            pickup_box = tuple(pos[a] + pickup["bounds_min"][a] for a in range(3)) + tuple(
+                         pos[a] + pickup["bounds_max"][a] for a in range(3))
+            if aabb_overlaps(draft_box, pickup_box):
+                fail(f"draft wall {draft_id} overlaps pickup {pickup['id']}")
+        for nook in hiding_out:
+            for point_name in ("pos", "hide_pos"):
+                pos = nook[point_name]
+                nook_box = tuple(pos[a] + nook["bounds_min"][a] for a in range(3)) + tuple(
+                           pos[a] + nook["bounds_max"][a] for a in range(3))
+                if aabb_overlaps(draft_box, nook_box):
+                    fail(f"draft wall {draft_id} overlaps hiding spot {nook['id']} {point_name}")
+        for exit_box in exits_out:
+            if aabb_overlaps(draft_box, tuple(exit_box["min"] + exit_box["max"])):
+                fail(f"draft wall {draft_id} overlaps exit {exit_box['id']}")
+        player_box = (spawn_pos[0] - 0.3, spawn_pos[1], spawn_pos[2] - 0.3,
+                      spawn_pos[0] + 0.3, spawn_pos[1] + 1.75, spawn_pos[2] + 0.3)
+        if aabb_overlaps(draft_box, player_box):
+            fail(f"draft wall {draft_id} overlaps player spawn")
+        for enemy in active_enemy_defs:
+            enemy_pos = enemy["spawn"]["pos"]
+            enemy_box = (enemy_pos[0] - 0.3, enemy_pos[1], enemy_pos[2] - 0.3,
+                         enemy_pos[0] + 0.3, enemy_pos[1] + 1.75, enemy_pos[2] + 0.3)
+            if aabb_overlaps(draft_box, enemy_box):
+                fail(f"draft wall {draft_id} overlaps enemy spawn {enemy['id']}")
+            for patrol in enemy["patrol"]:
+                px, pz = patrol["pos"]
+                patrol_box = (px - 0.3, 0.0, pz - 0.3, px + 0.3, 1.75, pz + 0.3)
+                if aabb_overlaps(draft_box, patrol_box):
+                    fail(f"draft wall {draft_id} overlaps enemy patrol point {enemy['id']}")
+
     ambient_zones_out = []
     raw_ambient_zones = level.get("ambient_zones", [])
     if not isinstance(raw_ambient_zones, list) or len(raw_ambient_zones) > 8:
@@ -2062,6 +2297,10 @@ def main():
         "chunks": chunks_out,
         "colliders": colliders,
         "doors": doors_out,
+        "line_stock": line_stock,
+        "smudge_seconds": round_out(smudge_seconds),
+        "plan_rooms": plan_rooms_out,
+        "draft_walls": draft_walls_out,
         "pickups": pickups_out,
         "hiding_spots": hiding_out,
         "scares": scares_out,

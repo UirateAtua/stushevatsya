@@ -34,6 +34,13 @@ struct GpuDoor {
     std::vector<GpuPart> parts;
 };
 
+struct GpuDraftWall {
+    std::string id;
+    bool drawn = false;
+    float tint[3] = {1.0f, 1.0f, 1.0f};
+    std::vector<GpuPart> parts;  // empty for non-colliding record strokes
+};
+
 struct GpuPickup {
     std::string id;
     float pos[3] = {0.0f, 0.0f, 0.0f};
@@ -46,6 +53,7 @@ struct GpuScene {
     std::vector<Mesh> meshes;
     std::vector<GpuChunk> chunks;
     std::vector<GpuDoor> doors;
+    std::vector<GpuDraftWall> drafts;
     std::vector<GpuPickup> pickups;
     int triangle_count = 0;
 };

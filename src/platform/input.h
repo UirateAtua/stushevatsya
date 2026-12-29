@@ -16,6 +16,7 @@ struct DebugKeys {
     bool toggle_noclip = false;  // F3
     bool cycle_post = false;  // F4
     bool reload_assets = false;  // F5
+    bool toggle_draft_walls = false;  // F6
     bool pause = false;  // Esc
 };
 

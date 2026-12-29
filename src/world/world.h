@@ -28,10 +28,22 @@ struct DoorState {
     float prev_progress = 0.0f;
 };
 
+struct DraftWallState {
+    int collider_id = -1;
+    Aabb box;
+    float progress = 0.0f;       // 0 sunk .. 1 raised
+    float prev_progress = 0.0f;
+    bool drawn = false;
+    bool collides = true;        // record strokes are visual only
+    bool set = false;
+};
+
 struct World {
     int static_collider_count = 0;
     std::vector<ColliderBox> static_boxes;
     std::vector<DoorState> doors;
+    std::vector<DraftWallState> drafts;
+    std::vector<NavObstacle> static_obstacles;
     NavGrid nav;
 };
 
@@ -42,11 +54,14 @@ struct RayHit {
     Vec3 normal{};
     int collider_id = -1;
     int door_index = -1;
+    int draft_index = -1;
 };
 
 bool world_init(const RuntimeMap& map, World& out, std::string& error);
+bool world_draft_solid(const DraftWallState& draft);
+void world_rebuild_nav(World& world);
 
-// Smallest horizontal (X or Z) thickness of any static or door collider.
+// Smallest horizontal (X or Z) thickness of any solid collider, including drafts.
 float world_min_collider_thickness(const World& world);
 
 Vec3 world_door_position(const DoorState& door, float progress);
@@ -62,12 +77,11 @@ void world_move_player(const World& world, Vec3& pos, float half_extent, float s
 
 void world_raycast(const World& world, Vec3 origin, Vec3 direction, float max_distance, RayHit& out_hit);
 
-// Grid A* over the static walkability grid (doors are opened dynamically by
-// the enemy instead of blocking the grid).
+// Grid A* over static obstacles, locked doors and currently solid draft walls.
 bool world_find_path(const World& world, Vec3 start, Vec3 goal, std::vector<Vec3>& out_path);
 
-// True when the straight segment from `from` to `to` touches no static box or
-// current door box.
+// True when the straight segment from `from` to `to` touches no static box,
+// current door box or solid draft wall.
 bool world_line_clear(const World& world, Vec3 from, Vec3 to);
 
 // Gain multiplier for sound travelling `from` -> `to`. Each crossed static

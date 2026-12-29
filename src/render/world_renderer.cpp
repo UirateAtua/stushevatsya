@@ -1053,6 +1053,17 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         }
     }
 
+    for (const GpuDraftWall& draft : scene.drafts) {
+        if (!draft.drawn || draft.parts.empty()) continue;
+        float draft_tint[3] = {draft.tint[0], draft.tint[1], draft.tint[2]};
+        SetShaderValue(renderer.world_shader, renderer.loc_tint, draft_tint, SHADER_UNIFORM_VEC3);
+        for (const GpuPart& part : draft.parts) {
+            draw_indexed(renderer, scene.meshes[static_cast<std::size_t>(part.mesh_index)],
+                         scene.textures[static_cast<std::size_t>(part.texture_index)].texture,
+                         matrix_identity(), stats);
+        }
+    }
+
     for (std::size_t pickup_index = 0; pickup_index < scene.pickups.size(); ++pickup_index) {
         if (pickup_taken != nullptr && pickup_index < pickup_taken->size() &&
             (*pickup_taken)[pickup_index] != 0u && map.pickups[pickup_index].kind != "switch") {
@@ -1090,7 +1101,7 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         stats.triangles += soup_triangles;
     }
 
-    if ((debug.show_colliders || debug.show_enemy_sensors) && debug.world != nullptr) {
+    if ((debug.show_colliders || debug.show_draft_walls || debug.show_enemy_sensors) && debug.world != nullptr) {
         rlDisableDepthTest();
         // DrawMesh left the world shader bound; debug lines use raylib's default
         // unlit shader and the white default texture.
@@ -1099,6 +1110,7 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         const Color static_color{80, 255, 120, 255};
         const Color door_color{255, 210, 70, 255};
         const Color player_color{90, 210, 255, 255};
+        const Color draft_color{190, 130, 255, 255};
         const auto draw_enemy_sensors = [&](const EnemyRenderState& enemy) {
             if (!enemy.active) return;
             Color sensor_color{95, 155, 255, 235};
@@ -1140,6 +1152,9 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
             for (std::size_t i = 0; i < std::min<std::size_t>(debug.additional_enemy_count, 7u); ++i) {
                 draw_enemy_sensors(debug.additional_enemies[i]);
             }
+        }
+        if (debug.show_draft_walls) for (const DraftWallState& draft : debug.world->drafts) {
+            draw_wire_aabb(draft.box, draft_color);
         }
         if (debug.show_colliders) for (const ColliderBox& box : debug.world->static_boxes) {
             draw_wire_aabb(box.bounds, static_color);

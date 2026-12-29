@@ -111,6 +111,7 @@ bool renderer_resize(WorldRenderer& renderer, int window_w, int window_h, bool f
 // per GpuDoor/scene door, in map order.
 struct DebugRenderState {
     bool show_colliders = false;
+    bool show_draft_walls = false;
     const World* world = nullptr;
     Vec3 player_pos{};  // interpolated feet position
     float player_half_extent = 0.3f;

@@ -107,7 +107,7 @@ bool resolve_map_path(const sb::LaunchOptions& options, std::string& map_path, s
     }
     std::string data_root;
     if (!sb::find_data_root(data_root, error)) return false;
-    map_path = data_root + "assets/maps/relay/map.json";
+    map_path = data_root + "assets/maps/prologue/map.json";
     return true;
 }
 
@@ -803,6 +803,11 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         ui.plan.result_key = sb::plan_result_key(game.plan.last_result);
         ui.plan.player_pos = view != nullptr ? camera.pos : game.player.pos;
         ui.plan.player_yaw = view != nullptr ? view->yaw : game.player.yaw_degrees;
+        for (const sb::MapPlanNote& note : game.map.plan_notes) {
+            if (!sb::game_has_flag(game, note.flag)) continue;
+            const std::string* note_text = sb::map_string(game.map, note.text_key.c_str());
+            if (note_text != nullptr) ui.plan.notes.push_back(*note_text);
+        }
         if (ui.hud.visible) {
             for (const sb::MapPickup& pickup : game.map.pickups) {
                 if (sb::game_has_item(game, pickup.id)) {
@@ -819,6 +824,8 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
             if (game.message == sb::GameMessage::Trigger && game.message_trigger >= 0 &&
                 static_cast<std::size_t>(game.message_trigger) < game.map.triggers.size()) {
                 ui.hud.message_key = game.map.triggers[static_cast<std::size_t>(game.message_trigger)].message_key.c_str();
+            } else if (game.message == sb::GameMessage::StoryLine && !game.story_queue.empty()) {
+                ui.hud.message_key = game.story_queue.front().text_key.c_str();
             }
             ui.hud.objective_key = sb::game_objective_key(game);
             const bool names_item = game.message == sb::GameMessage::KeyAcquired ||
@@ -871,6 +878,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     break;
                 case sb::InteractionKind::LeaveHiding:
                     ui.hud.prompt_key = "hud_leave";
+                    break;
+                case sb::InteractionKind::Answer:
+                    ui.hud.prompt_key = "hud_answer";
                     break;
                 case sb::InteractionKind::None: break;
             }

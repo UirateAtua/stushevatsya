@@ -45,7 +45,6 @@ const char* sound_caption_key(SoundCue cue) {
         case SoundCue::RadioClick: return "caption_radio_click";
         case SoundCue::LineBusy: return "caption_line_busy";
         case SoundCue::Knock: return "caption_knock";
-        case SoundCue::Count: return nullptr;
         case SoundCue::PencilDraw: return "caption_pencil_draw";
         case SoundCue::PencilErase: return "caption_pencil_erase";
         case SoundCue::WallGrind: return "caption_wall_grind";

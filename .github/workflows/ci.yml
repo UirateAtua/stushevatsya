@@ -41,9 +41,6 @@ jobs:
           python tools/check_assets.py --assets assets --map assets/maps/prologue/map.json --require-view phone --require-view plan --require-view world --require-view corridor
           python tools/check_puzzles.py --project-root .
           python tools/check_puzzles.py --self-test
-          python tools/check_assets.py --assets assets --map assets/maps/prologue/map.json --require-view phone --require-view plan --require-view world --require-view corridor
-          python tools/check_puzzles.py --project-root .
-          python tools/check_puzzles.py --self-test
           python tools/check_assets.py --assets assets
           python tools/check_assets.py --self-test
           python tools/check_views.py --self-test

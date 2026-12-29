@@ -40,7 +40,7 @@ FOOTSTEP_NOISE = {
     "metal": {"walk_radius": 9.0, "sprint_radius": 15.0, "crouch_radius": 3.5},
     "wood": {"walk_radius": 4.5, "sprint_radius": 8.0, "crouch_radius": 1.5},
 }
-AMBIENT_LOOPS = {"pipe_hum", "water_drip", "air_vent"}
+AMBIENT_LOOPS = {"pipe_hum", "water_drip", "air_vent", "line_hiss", "concrete_pump"}
 
 
 PICKUP_SHAPES = {

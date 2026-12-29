@@ -791,6 +791,7 @@ const char* game_message_key(GameMessage message) {
         case GameMessage::FlashlightDead: return "hud_flashlight_dead";
         case GameMessage::DoorSealed: return "hud_sealed";
         case GameMessage::Trigger: break;  // the text comes from the trigger itself
+        case GameMessage::PlanSmudged: return "hud_plan_smudged";
         case GameMessage::None: break;
     }
     return nullptr;
@@ -1390,6 +1391,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         game.failed = true;
         ++game.fail_count;
     }
+    if (!game.failed) plan_tick_smudge(game, config);
     if (game.requested_level.empty() && !game.failed && !game.noclip &&
         game.hiding_spot < 0 && game.reading_note < 0) {
         for (const MapExit& exit : game.map.exits) {

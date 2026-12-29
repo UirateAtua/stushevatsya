@@ -140,6 +140,7 @@ enum class GameMessage {
     FlashlightDead,
     DoorSealed,
     Trigger,
+    PlanSmudged,
 };
 
 struct GameState {

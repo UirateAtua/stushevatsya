@@ -200,6 +200,7 @@ float noise_weight(NoiseKind kind) {
         case NoiseKind::Flashlight: return 0.58f;
         case NoiseKind::Scare: return 1.42f;
         case NoiseKind::Impact: return 1.3f;
+        case NoiseKind::Pencil: return 1.35f;
     }
     return 0.75f;
 }
@@ -765,6 +766,7 @@ const char* noise_kind_name(NoiseKind kind) {
         case NoiseKind::Flashlight: return "flashlight";
         case NoiseKind::Scare: return "scare";
         case NoiseKind::Impact: return "impact";
+        case NoiseKind::Pencil: return "pencil";
     }
     return "noise";
 }

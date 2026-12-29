@@ -57,6 +57,49 @@ std::vector<std::size_t> paired_indices(const RuntimeMap& map, std::size_t index
     return indices;
 }
 
+Vec3 pencil_sound_position(const GameState& game, const MapDraftWall& wall) {
+    const float center_x = (wall.box_min[0] + wall.box_max[0]) * 0.5f;
+    const float center_y = (wall.box_min[1] + wall.box_max[1]) * 0.5f;
+    const float center_z = (wall.box_min[2] + wall.box_max[2]) * 0.5f;
+    const float thickness_x = wall.box_max[0] - wall.box_min[0];
+    const float thickness_z = wall.box_max[2] - wall.box_min[2];
+    Vec3 source{center_x, center_y, center_z};
+    if (thickness_x <= thickness_z) {
+        source.x = game.player.pos.x >= center_x ? wall.box_max[0] + 0.1f : wall.box_min[0] - 0.1f;
+    } else {
+        source.z = game.player.pos.z >= center_z ? wall.box_max[2] + 0.1f : wall.box_min[2] - 0.1f;
+    }
+    return source;
+}
+
+void emit_pencil_edit(GameState& game, const MapDraftWall& wall, bool drawing) {
+    const Vec3 source = pencil_sound_position(game, wall);
+    SoundEvent scratch;
+    scratch.cue = drawing ? SoundCue::PencilDraw : SoundCue::PencilErase;
+    scratch.spatial = true;
+    scratch.pos[0] = source.x;
+    scratch.pos[1] = source.y;
+    scratch.pos[2] = source.z;
+    scratch.volume = 0.78f;
+    sound_push(game.sounds, scratch);
+
+    SoundEvent grind;
+    grind.cue = SoundCue::WallGrind;
+    grind.spatial = true;
+    grind.pos[0] = source.x;
+    grind.pos[1] = source.y;
+    grind.pos[2] = source.z;
+    grind.volume = 0.58f;
+    sound_push(game.sounds, grind);
+
+    NoiseEvent noise;
+    noise.kind = NoiseKind::Pencil;
+    noise.pos = source;
+    noise.radius = 14.0f;
+    noise.tick = static_cast<uint32_t>(game.tick_count);
+    noise_log_push(game.noise_log, noise);
+}
+
 }  // namespace
 
 void plan_initialize(PlanState& plan, const RuntimeMap& map) {
@@ -215,7 +258,60 @@ PlanResult plan_toggle_wall(GameState& game, int wall_index, const GameConfig& c
     world_rebuild_nav(game.world);
     clear_enemy_paths(game);
     game_update_doors(game);
+    game.plan.unreachable_ticks = 0;
+    emit_pencil_edit(game, selected, drawing);
     return game.plan.last_result;
+}
+
+void plan_tick_smudge(GameState& game, const GameConfig& config) {
+    if (game.failed || game.plan.order.empty() || game.map.smudge_seconds <= 0.0f) {
+        game.plan.unreachable_ticks = 0;
+        return;
+    }
+    // Evaluate routes twice a second. Only fixed simulation ticks contribute,
+    // keeping the smudge timing deterministic across frame rates and save/load.
+    if ((game.tick_count + 1) % 30 != 0) return;
+
+    bool has_active_enemy = false;
+    bool an_enemy_can_reach = false;
+    const auto test_enemy_route = [&](const EnemyState& enemy) {
+        if (!enemy.active) return;
+        has_active_enemy = true;
+        std::vector<Vec3> path;
+        if (!world_find_path(game.world, enemy.pos, game.player.pos, path)) return;
+        const Vec3 reached = path.empty() ? enemy.pos : path.back();
+        const float dx = reached.x - game.player.pos.x;
+        const float dz = reached.z - game.player.pos.z;
+        if (std::sqrt(dx * dx + dz * dz) <= 1.0f) an_enemy_can_reach = true;
+    };
+    test_enemy_route(game.enemy);
+    for (const EnemyState& enemy : game.additional_enemies) test_enemy_route(enemy);
+
+    if (!has_active_enemy || an_enemy_can_reach) {
+        game.plan.unreachable_ticks = 0;
+        return;
+    }
+
+    const int threshold = std::max(30, static_cast<int>(std::ceil(game.map.smudge_seconds * 60.0f)));
+    game.plan.unreachable_ticks = std::min(threshold, game.plan.unreachable_ticks + 30);
+    if (game.plan.unreachable_ticks < threshold) return;
+
+    // Run the same occupancy, stock, paired-wall, nav and audio logic as a manual
+    // erase. The temporary modal flag never opens the screen or consumes input.
+    const bool was_open = game.plan.open;
+    const PlanResult previous_result = game.plan.last_result;
+    game.plan.open = true;
+    const uint8_t newest = game.plan.order.back();
+    const PlanResult result = plan_toggle_wall(game, static_cast<int>(newest), config);
+    game.plan.open = was_open;
+    if (result == PlanResult::Erased) {
+        game.plan.unreachable_ticks = 0;
+        game.plan.last_result = PlanResult::Smudged;
+        game.message = GameMessage::PlanSmudged;
+        game.message_ticks = 180;
+    } else if (!was_open) {
+        game.plan.last_result = previous_result;
+    }
 }
 
 void plan_tick_walls(GameState& game, float dt) {
@@ -254,6 +350,7 @@ const char* plan_result_key(PlanResult result) {
         case PlanResult::NoLines: return "plan_result_no_lines";
         case PlanResult::Occupied: return "plan_result_occupied";
         case PlanResult::NotEditable: return "plan_result_not_editable";
+        case PlanResult::Smudged: return "plan_result_smudged";
         case PlanResult::None: return nullptr;
     }
     return nullptr;

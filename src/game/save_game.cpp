@@ -1079,10 +1079,21 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         const JsonValue* state_pickups = member(item, "pickups", error);
         const JsonValue* state_triggers = member(item, "triggers", error);
         const JsonValue* state_scares = member(item, "scares", error);
+        const JsonValue* state_draft_walls = member(item, "draft_walls", error);
+        int64_t plan_lines_in_hand = 0;
+        int64_t plan_visited_rooms = 0;
+        if (!read_integer(item, "plan_lines_in_hand", 0, 64, plan_lines_in_hand, error) ||
+            !read_integer(item, "plan_visited_rooms", 0, std::numeric_limits<uint32_t>::max(),
+                          plan_visited_rooms, error)) return false;
+        const JsonValue* state_plan_order = member(item, "plan_order", error);
         if (state_doors == nullptr || !state_doors->is_array() || state_doors->items.size() > 256u ||
             state_pickups == nullptr || !state_pickups->is_array() || state_pickups->items.size() > 512u ||
             state_triggers == nullptr || !state_triggers->is_array() || state_triggers->items.size() > 512u ||
-            state_scares == nullptr || !state_scares->is_array() || state_scares->items.size() > 256u) {
+            state_scares == nullptr || !state_scares->is_array() || state_scares->items.size() > 256u ||
+            state_draft_walls == nullptr || !state_draft_walls->is_array() ||
+            state_draft_walls->items.size() > 32u ||
+            state_plan_order == nullptr || !state_plan_order->is_array() ||
+            state_plan_order->items.size() > 32u) {
             return fail(error, "campaign level state contains an invalid collection size");
         }
         for (const JsonValue& entry : state_doors->items) {
@@ -1135,6 +1146,33 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
             state.scare_triggered.push_back(triggered ? 1u : 0u);
             state.scare_pending.push_back(pending ? 1u : 0u);
         }
+        for (const JsonValue& entry : state_draft_walls->items) {
+            std::string id;
+            bool drawn = false;
+            bool set = false;
+            float progress = 0.0f;
+            if (!entry.is_object() || !read_string(entry, "id", id, error) ||
+                !read_bool(entry, "drawn", drawn, error) ||
+                !read_bool(entry, "set", set, error) ||
+                !read_number(entry, "progress", progress, error)) return false;
+            state.draft_wall_ids.push_back(id);
+            state.draft_wall_drawn.push_back(drawn ? 1u : 0u);
+            state.draft_wall_set.push_back(set ? 1u : 0u);
+            state.draft_wall_progress.push_back(progress);
+        }
+        state.plan_lines_in_hand = static_cast<int>(plan_lines_in_hand);
+        state.plan_visited_rooms = static_cast<uint32_t>(plan_visited_rooms);
+        for (const JsonValue& entry : state_plan_order->items) {
+            int64_t slot = 0;
+            if (!read_integer(entry, "value", 0, 31, slot, error)) {
+                if (!entry.is_number() || !std::isfinite(entry.number) ||
+                    std::floor(entry.number) != entry.number || entry.number < 0.0 || entry.number > 31.0) {
+                    return fail(error, "campaign plan order entries must be slot indices");
+                }
+                slot = static_cast<int64_t>(entry.number);
+            }
+            state.plan_order.push_back(static_cast<uint8_t>(slot));
+        }
         if (!valid_campaign_state(state)) {
             return fail(error, "campaign level state contains invalid or incompatible values");
         }
@@ -1179,6 +1217,76 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         restored.world.doors[i].progress = progress;
         restored.world.doors[i].prev_progress = progress;
     }
+
+    const JsonValue* draft_walls = member(root, "draft_walls", error);
+    if (draft_walls == nullptr || !draft_walls->is_array() ||
+        draft_walls->items.size() != map.draft_walls.size()) {
+        return fail(error, "saved draft-wall list does not match the current map");
+    }
+    for (std::size_t i = 0; i < draft_walls->items.size(); ++i) {
+        const JsonValue& item = draft_walls->items[i];
+        std::string id;
+        bool drawn = false;
+        bool set = false;
+        float progress = 0.0f;
+        const MapDraftWall& authored_base = map.draft_walls[i];
+        if (!item.is_object() || !read_string(item, "id", id, error) ||
+            !read_bool(item, "drawn", drawn, error) || !read_bool(item, "set", set, error) ||
+            !read_number(item, "progress", progress, error)) return false;
+        if (id != authored_base.id || progress < 0.0f || progress > 1.0f ||
+            (set && (!authored_base.set || authored_base.kind != "pencil" || !drawn))) {
+            return fail(error, "saved draft-wall state is incompatible with the current map");
+        }
+        MapDraftWall& restored_authored = restored.map.draft_walls[i];
+        DraftWallState& state = restored.world.drafts[i];
+        restored_authored.drawn = drawn;
+        restored_authored.set = set;
+        state.drawn = drawn;
+        state.set = set;
+        state.progress = progress;
+        state.prev_progress = progress;
+    }
+
+    const JsonValue* plan = member(root, "plan", error);
+    if (plan == nullptr || !plan->is_object()) return fail(error, "plan state must be an object");
+    int64_t lines_in_hand = 0;
+    int64_t visited_rooms = 0;
+    if (!read_integer(*plan, "lines_in_hand", 0,
+                      map.line_stock + static_cast<int64_t>(map.draft_walls.size()),
+                      lines_in_hand, error) ||
+        !read_integer(*plan, "visited_rooms", 0, std::numeric_limits<uint32_t>::max(),
+                      visited_rooms, error)) return false;
+    const JsonValue* order = member(*plan, "order", error);
+    if (order == nullptr || !order->is_array() || order->items.size() > map.draft_walls.size()) {
+        return fail(error, "plan order does not match draft-wall slots");
+    }
+    std::set<uint8_t> plan_order_seen;
+    for (const JsonValue& item : order->items) {
+        if (!item.is_number() || !std::isfinite(item.number) ||
+            std::floor(item.number) != item.number || item.number < 0.0 ||
+            item.number >= static_cast<double>(map.draft_walls.size())) {
+            return fail(error, "plan order contains an invalid draft-wall index");
+        }
+        const uint8_t slot = static_cast<uint8_t>(item.number);
+        if (!plan_order_seen.insert(slot).second ||
+            map.draft_walls[slot].kind != "pencil" ||
+            !restored.world.drafts[slot].drawn || restored.world.drafts[slot].set) {
+            return fail(error, "plan order references a duplicate or non-editable draft wall");
+        }
+        restored.plan.order.push_back(slot);
+    }
+    const uint32_t valid_rooms = map.plan_rooms.size() >= 32u ? 0xffffffffu :
+        (map.plan_rooms.empty() ? 0u : (uint32_t{1} << map.plan_rooms.size()) - 1u);
+    if ((static_cast<uint32_t>(visited_rooms) & ~valid_rooms) != 0u ||
+        lines_in_hand + static_cast<int64_t>(restored.plan.order.size()) != map.line_stock) {
+        return fail(error, "saved plan stock or visitation does not match the current map");
+    }
+    restored.plan.lines_in_hand = static_cast<int>(lines_in_hand);
+    restored.plan.visited_rooms = static_cast<uint32_t>(visited_rooms);
+    restored.plan.open = false;
+    restored.plan.cursor = -1;
+    restored.plan.last_result = PlanResult::None;
+    world_rebuild_nav(restored.world);
 
     const JsonValue* pickups = member(root, "pickups", error);
     if (pickups == nullptr || !pickups->is_array() || pickups->items.size() != map.pickups.size()) {
@@ -1437,6 +1545,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         }
     }
     game_update_doors(restored);
+    world_rebuild_nav(restored.world);
     for (std::size_t i = 0; i < map.scares.size(); ++i) {
         if (restored.scare_pending[i] == 0u) continue;
         const MapScare& pending_scare = map.scares[i];

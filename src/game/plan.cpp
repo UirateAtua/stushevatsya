@@ -141,7 +141,7 @@ PlanResult plan_toggle_wall(GameState& game, int wall_index, const GameConfig& c
     }
     const std::size_t index = static_cast<std::size_t>(wall_index);
     const MapDraftWall& selected = game.map.draft_walls[index];
-    if ((selected.kind != "pencil" && selected.kind != "record") ||
+    if (selected.kind != "pencil" || selected.set ||
         (!selected.requires_flag.empty() && !game_has_flag(game, selected.requires_flag))) {
         return game.plan.last_result = PlanResult::NotEditable;
     }

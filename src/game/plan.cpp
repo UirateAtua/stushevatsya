@@ -107,6 +107,7 @@ void plan_move_cursor(GameState& game, int step_x, int step_north) {
     float best_score = std::numeric_limits<float>::infinity();
     for (std::size_t i = 0; i < game.map.draft_walls.size(); ++i) {
         const MapDraftWall& wall = game.map.draft_walls[i];
+        if (!room_was_visited(game.plan, game.map, wall)) continue;
         const float x = (wall.box_min[0] + wall.box_max[0]) * 0.5f;
         const float z = (wall.box_min[2] + wall.box_max[2]) * 0.5f;
         const float dx = x - origin.x;

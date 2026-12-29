@@ -594,11 +594,33 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
             max_x = std::max(max_x, x1); max_z = std::max(max_z, z1);
         }
     };
-    for (const MapPlanRoom& room : map.plan_rooms) {
+    const auto room_visited = [&](std::size_t index) {
+        return index < 32u && (info.visited_rooms & (uint32_t{1} << index)) != 0u;
+    };
+    const auto wall_visited = [&](const MapDraftWall& wall) {
+        for (const std::string& id : wall.rooms) {
+            for (std::size_t i = 0; i < map.plan_rooms.size(); ++i) {
+                if (map.plan_rooms[i].id == id && room_visited(i)) return true;
+            }
+        }
+        return false;
+    };
+    const auto overlaps_room = [&](float x0, float z0, float x1, float z1) {
+        for (std::size_t i = 0; i < map.plan_rooms.size(); ++i) {
+            if (!room_visited(i)) continue;
+            const float* rect = map.plan_rooms[i].rect;
+            if (x0 < rect[2] && x1 > rect[0] && z0 < rect[3] && z1 > rect[1]) return true;
+        }
+        return false;
+    };
+    for (std::size_t i = 0; i < map.plan_rooms.size(); ++i) {
+        if (!room_visited(i)) continue;
+        const MapPlanRoom& room = map.plan_rooms[i];
         include(room.rect[0], room.rect[1], room.rect[2], room.rect[3]);
     }
     for (const MapDraftWall& wall : map.draft_walls) {
-        include(wall.box_min[0], wall.box_min[2], wall.box_max[0], wall.box_max[2]);
+        if (wall_visited(wall)) include(wall.box_min[0], wall.box_min[2],
+                                       wall.box_max[0], wall.box_max[2]);
     }
     if (!have_bounds) include(0.0f, 0.0f, 8.0f, 8.0f);
     min_x -= 0.5f; min_z -= 0.5f; max_x += 0.5f; max_z += 0.5f;
@@ -652,33 +674,37 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
     }
 
     for (std::size_t i = 0; i < map.plan_rooms.size(); ++i) {
+        if (!room_visited(i)) continue;
         const MapPlanRoom& room = map.plan_rooms[i];
-        const bool visited = i < 32u && (info.visited_rooms & (uint32_t{1} << i)) != 0u;
         draw_world_rect(room.rect[0], room.rect[1], room.rect[2], room.rect[3],
-                        visited ? Color{187, 201, 168, 105} : Color{130, 144, 126, 48},
-                        visited ? Color{81, 117, 78, 255} : Color{133, 139, 120, 210}, visited ? 2 : 1);
+                        Color{187, 201, 168, 105}, Color{81, 117, 78, 255}, 2);
         const Vector2 center = project((room.rect[0] + room.rect[2]) * 0.5f,
                                        (room.rect[1] + room.rect[3]) * 0.5f);
         draw_centered(font, room.id.c_str(), center.x, center.y - 5.0f,
                       std::clamp(scale * 0.22f, 9.0f, 16.0f),
-                      visited ? Color{42, 70, 42, 255} : Color{83, 87, 76, 255}, 1.0f);
+                      Color{42, 70, 42, 255}, 1.0f);
     }
 
     // Existing architecture is a thin pencil outline on the paper map.
     for (const MapCollider& collider : map.colliders) {
-        if (collider.kind != "wall") continue;
+        if (collider.kind != "wall" ||
+            !overlaps_room(collider.min[0], collider.min[2], collider.max[0], collider.max[2])) continue;
         draw_world_rect(collider.min[0], collider.min[2], collider.max[0], collider.max[2],
                         Color{58, 61, 55, 180}, Color{58, 61, 55, 210});
     }
     // Doors are shown at their closed plan position; this is a schematic, not a live 3D view.
     for (const MapDoor& door : map.doors) {
-        draw_world_rect(door.closed_pos[0] + door.box_min[0], door.closed_pos[2] + door.box_min[2],
-                        door.closed_pos[0] + door.box_max[0], door.closed_pos[2] + door.box_max[2],
-                        Color{167, 130, 77, 220}, Color{94, 66, 39, 255}, 2);
+        const float x0 = door.closed_pos[0] + door.box_min[0];
+        const float z0 = door.closed_pos[2] + door.box_min[2];
+        const float x1 = door.closed_pos[0] + door.box_max[0];
+        const float z1 = door.closed_pos[2] + door.box_max[2];
+        if (!overlaps_room(x0, z0, x1, z1)) continue;
+        draw_world_rect(x0, z0, x1, z1, Color{167, 130, 77, 220}, Color{94, 66, 39, 255}, 2);
     }
 
     for (std::size_t i = 0; i < map.draft_walls.size(); ++i) {
         const MapDraftWall& wall = map.draft_walls[i];
+        if (!wall_visited(wall)) continue;
         const bool selected = static_cast<int>(i) == info.cursor;
         const Color edge = selected ? Color{27, 111, 130, 255} : Color{66, 73, 61, 230};
         if (wall.drawn) {

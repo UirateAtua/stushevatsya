@@ -792,6 +792,15 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         ui.plan.cursor = game.plan.cursor;
         ui.plan.lines_in_hand = game.plan.lines_in_hand;
         ui.plan.visited_rooms = game.plan.visited_rooms;
+        if (view != nullptr) {
+            for (std::size_t i = 0; i < game.map.plan_rooms.size() && i < 32u; ++i) {
+                const float* rect = game.map.plan_rooms[i].rect;
+                if (camera.pos.x >= rect[0] && camera.pos.x < rect[2] &&
+                    camera.pos.z >= rect[1] && camera.pos.z < rect[3]) {
+                    ui.plan.visited_rooms |= (uint32_t{1} << i);
+                }
+            }
+        }
         ui.plan.result_key = sb::plan_result_key(game.plan.last_result);
         ui.plan.player_pos = view != nullptr ? camera.pos : game.player.pos;
         ui.plan.player_yaw = view != nullptr ? view->yaw : game.player.yaw_degrees;

@@ -355,6 +355,54 @@ void test_map_validation() {
     CHECK(map.lights.size() == 1 && near(map.lights[0].radius, 5.0f));
     CHECK(map.views.size() == 1 && map.views[0].ui == sb::ViewUi::Overlay);
     CHECK(map.footstep_zones.empty() && map.ambient_zones.empty());
+    CHECK(map.line_stock == 0 && near(map.smudge_seconds, 20.0f));
+
+    std::string authored_draft_walls = kValidMap;
+    const std::string draft_anchor = R"JSON("pickups": [{)JSON";
+    const std::size_t draft_anchor_pos = authored_draft_walls.find(draft_anchor);
+    CHECK(draft_anchor_pos != std::string::npos);
+    if (draft_anchor_pos != std::string::npos) {
+        authored_draft_walls.insert(draft_anchor_pos, R"JSON(
+  "line_stock": 2,
+  "smudge_seconds": 20,
+  "plan_rooms": [{"id": "r", "rect": [0, 0, 6, 6]}],
+  "draft_walls": [{
+    "id": "w1", "kind": "pencil", "drawn": true, "set": false,
+    "parts": [{"texture": "textures/a.png", "mesh": "maps/w1.cmesh"}],
+    "box_min": [2, 0, 2], "box_max": [2.5, 2.5, 6],
+    "tint": [1, 1, 1], "rooms": ["r"]
+  }],
+)JSON");
+        sb::RuntimeMap drafted;
+        CHECK(parse_map(authored_draft_walls, drafted, error));
+        CHECK(drafted.line_stock == 2 && near(drafted.smudge_seconds, 20.0f));
+        CHECK(drafted.plan_rooms.size() == 1 && drafted.plan_rooms[0].id == "r");
+        CHECK(drafted.draft_walls.size() == 1 && drafted.draft_walls[0].drawn);
+        CHECK(drafted.draft_walls[0].kind == "pencil" && !drafted.draft_walls[0].set);
+        CHECK(drafted.draft_walls[0].parts.size() == 1);
+        CHECK(drafted.draft_walls[0].rooms.size() == 1 && drafted.draft_walls[0].rooms[0] == "r");
+        const auto rejects_draft_edit = [&](const std::string& from, const std::string& to) {
+            std::string invalid = authored_draft_walls;
+            const std::size_t pos = invalid.find(from);
+            CHECK(pos != std::string::npos);
+            if (pos == std::string::npos) return false;
+            invalid.replace(pos, from.size(), to);
+            sb::RuntimeMap rejected;
+            return !parse_map(invalid, rejected, error) && !error.empty();
+        };
+        CHECK(rejects_draft_edit(R"JSON("box_max": [2.5, 2.5, 6])JSON",
+                                 R"JSON("box_max": [3, 2.5, 6])JSON"));
+        CHECK(rejects_draft_edit(R"JSON("rooms": ["r"])JSON",
+                                 R"JSON("rooms": ["missing"])JSON"));
+        CHECK(rejects_draft_edit(R"JSON("line_stock": 2)JSON",
+                                 R"JSON("line_stock": 0)JSON"));
+        CHECK(rejects_draft_edit(R"JSON("kind": "pencil")JSON",
+                                 R"JSON("kind": "invalid")JSON"));
+        CHECK(rejects_draft_edit(R"JSON("plan_rooms": [{"id": "r", "rect": [0, 0, 6, 6]}])JSON",
+                                 R"JSON("plan_rooms": [{"id": "r", "rect": [0.1, 0, 6, 6]}])JSON"));
+        CHECK(rejects_draft_edit(R"JSON("kind": "pencil", "drawn": true)JSON",
+                                 R"JSON("kind": "pencil", "drawn": true, "pair": "missing")JSON"));
+    }
 
     std::string authored_audio_zones = kValidMap;
     const std::string zone_anchor = R"JSON("views": [)JSON";
@@ -1642,6 +1690,41 @@ void test_world_raycast_and_movement() {
     // Player cannot hide inside a collider.
     CHECK(sb::world_player_overlaps(world, sb::Vec3{0.0f, 0.0f, 2.0f}, 0.3f));
     CHECK(!sb::world_player_overlaps(world, sb::Vec3{2.0f, 0.0f, 2.0f}, 0.3f));
+
+    sb::RuntimeMap draft_map = map;
+    sb::MapDraftWall draft;
+    draft.id = "temporary_wall";
+    draft.kind = "pencil";
+    draft.drawn = true;
+    draft.box_min[0] = 2.0f; draft.box_min[1] = 0.0f; draft.box_min[2] = 1.5f;
+    draft.box_max[0] = 2.5f; draft.box_max[1] = 2.5f; draft.box_max[2] = 2.5f;
+    draft_map.draft_walls.push_back(draft);
+    sb::World draft_world;
+    CHECK(sb::world_init(draft_map, draft_world, error));
+    CHECK(draft_world.drafts.size() == 1u);
+    CHECK(sb::world_draft_solid(draft_world.drafts[0]));
+    CHECK(sb::world_player_overlaps(draft_world, sb::Vec3{2.2f, 0.0f, 2.0f}, 0.3f));
+    CHECK(!sb::world_line_clear(draft_world, sb::Vec3{1.0f, 1.0f, 2.0f},
+                                sb::Vec3{3.5f, 1.0f, 2.0f}));
+    CHECK(sb::world_sound_transmission(draft_world, sb::Vec3{1.0f, 1.0f, 2.0f},
+                                       sb::Vec3{3.5f, 1.0f, 2.0f}) < 1.0f);
+    sb::RayHit draft_hit;
+    sb::world_raycast(draft_world, sb::Vec3{1.0f, 1.6f, 2.0f}, sb::Vec3{1, 0, 0}, 3.0f, draft_hit);
+    CHECK(draft_hit.hit && draft_hit.draft_index == 0);
+    std::vector<sb::Vec3> rerouted_path;
+    CHECK(sb::world_find_path(draft_world, sb::Vec3{1.0f, 0.0f, 2.0f},
+                              sb::Vec3{3.5f, 0.0f, 2.0f}, rerouted_path));
+    bool path_touches_wall = false;
+    for (const sb::Vec3& point : rerouted_path) {
+        if (point.x > 2.0f + 1e-4f && point.x < 2.5f - 1e-4f &&
+            point.z > 1.5f + 1e-4f && point.z < 2.5f - 1e-4f) path_touches_wall = true;
+    }
+    CHECK(!path_touches_wall);
+    draft_world.drafts[0].drawn = false;
+    draft_world.drafts[0].progress = 0.0f;
+    sb::world_rebuild_nav(draft_world);
+    CHECK(!sb::world_draft_solid(draft_world.drafts[0]));
+    CHECK(!sb::world_player_overlaps(draft_world, sb::Vec3{2.2f, 0.0f, 2.0f}, 0.3f));
 }
 
 void test_game_interaction_reload_and_random_walk() {

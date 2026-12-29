@@ -1694,20 +1694,20 @@ bool parse_runtime_map(const std::string& json_text, RuntimeMap& out, std::strin
                 error = "draft wall " + wall.id + " overlaps player spawn";
                 return false;
             }
-            for (const MapEnemy& enemy : out.enemies) {
-                float enemy_min[3] = {enemy.spawn_pos[0] - 0.3f, enemy.spawn_pos[1],
-                                      enemy.spawn_pos[2] - 0.3f};
-                float enemy_max[3] = {enemy.spawn_pos[0] + 0.3f, enemy.spawn_pos[1] + 1.75f,
-                                      enemy.spawn_pos[2] + 0.3f};
+            for (const MapEnemy& enemy_def : out.enemies) {
+                float enemy_min[3] = {enemy_def.spawn_pos[0] - 0.3f, enemy_def.spawn_pos[1],
+                                      enemy_def.spawn_pos[2] - 0.3f};
+                float enemy_max[3] = {enemy_def.spawn_pos[0] + 0.3f, enemy_def.spawn_pos[1] + 1.75f,
+                                      enemy_def.spawn_pos[2] + 0.3f};
                 if (overlaps(wall.box_min, wall.box_max, enemy_min, enemy_max)) {
-                    error = "draft wall " + wall.id + " overlaps enemy spawn " + enemy.id;
+                    error = "draft wall " + wall.id + " overlaps enemy spawn " + enemy_def.id;
                     return false;
                 }
-                for (const MapEnemyPoint& patrol : enemy.patrol) {
+                for (const MapEnemyPoint& patrol : enemy_def.patrol) {
                     const float patrol_min[3] = {patrol.pos[0] - 0.3f, 0.0f, patrol.pos[1] - 0.3f};
                     const float patrol_max[3] = {patrol.pos[0] + 0.3f, 1.75f, patrol.pos[1] + 0.3f};
                     if (overlaps(wall.box_min, wall.box_max, patrol_min, patrol_max)) {
-                        error = "draft wall " + wall.id + " overlaps enemy patrol " + enemy.id;
+                        error = "draft wall " + wall.id + " overlaps enemy patrol " + enemy_def.id;
                         return false;
                     }
                 }

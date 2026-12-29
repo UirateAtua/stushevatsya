@@ -21,6 +21,7 @@ import tempfile
 import uuid
 
 from sound_catalog import default_scare_sound, scare_sound_names
+TRIGGER_SOUND_CUES = {"phone_ring", "radio_click", "line_busy", "knock"}
 
 GRID = 0.5
 EPS = 1e-7
@@ -2127,6 +2128,11 @@ def main():
         if not isinstance(checkpoint, bool):
             fail(f"trigger {tid} checkpoint must be true or false")
         entry["checkpoint"] = checkpoint
+        trigger_sound = raw.get("sound", "")
+        if trigger_sound:
+            if not isinstance(trigger_sound, str) or trigger_sound not in TRIGGER_SOUND_CUES:
+                fail(f"trigger {tid} sound must be one of {', '.join(sorted(TRIGGER_SOUND_CUES))}")
+            entry["sound"] = trigger_sound
         lines = raw.get("lines", [])
         if not isinstance(lines, list) or len(lines) > 16:
             fail(f"trigger {tid} lines must be an array with at most 16 entries")
@@ -2185,7 +2191,16 @@ def main():
             fail(f"duplicate phone id or answer flag: {phone_id}")
         phone_ids.add(phone_id)
         answer_flags.add(answer_flag)
-        phones_out.append({"id": phone_id, "pos": [round_out(v) for v in need_vec3(raw.get("pos"), f"phones[{index}].pos")],
+        phone_pos = need_vec3(raw.get("pos"), f"phones[{index}].pos")
+        if phone_pos[1] < 0.0 or phone_pos[1] > ceiling_height + 1.0:
+            fail(f"phones[{index}].pos.y must be between floor and ceiling + 1 m")
+        room_rects = [room.get("rect") for room in level.get("rooms", [])
+                      if isinstance(room, dict) and isinstance(room.get("rect"), list) and len(room["rect"]) == 4]
+        if room_rects and not any(rect[0] - 0.25 <= phone_pos[0] <= rect[2] + 0.25 and
+                                  rect[1] - 0.25 <= phone_pos[2] <= rect[3] + 0.25
+                                  for rect in room_rects):
+            fail(f"phones[{index}].pos must be inside an authored room")
+        phones_out.append({"id": phone_id, "pos": [round_out(v) for v in phone_pos],
                            "ring_flag": ring_flag, "answer_flag": answer_flag, "lure": lure})
 
     validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs)

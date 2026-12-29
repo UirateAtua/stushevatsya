@@ -1018,9 +1018,9 @@ InteractionTarget game_interaction_target(const GameState& game, const GameConfi
         const MapPhone& phone = game.map.phones[i];
         if (!game_has_flag(game, phone.ring_flag) || game_has_flag(game, phone.answer_flag)) continue;
         Aabb bounds;
-        bounds.min[0] = phone.pos[0] - 0.28f; bounds.max[0] = phone.pos[0] + 0.28f;
-        bounds.min[1] = phone.pos[1] - 0.22f; bounds.max[1] = phone.pos[1] + 0.22f;
-        bounds.min[2] = phone.pos[2] - 0.28f; bounds.max[2] = phone.pos[2] + 0.28f;
+        bounds.min[0] = phone.pos[0] - 0.32f; bounds.max[0] = phone.pos[0] + 0.32f;
+        bounds.min[1] = phone.pos[1] - 0.34f; bounds.max[1] = phone.pos[1] + 0.34f;
+        bounds.min[2] = phone.pos[2] - 0.32f; bounds.max[2] = phone.pos[2] + 0.32f;
         float distance = 0.0f; Vec3 point{}; Vec3 normal{};
         if (ray_aabb(bounds, eye, basis.forward, config.interact_reach, distance, point, normal) &&
             distance < nearest - 1e-4f) {
@@ -1419,6 +1419,19 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         if (trigger.lines.empty() && !trigger.message_key.empty()) {
             game.message_trigger = static_cast<int>(i);
             set_message(game, GameMessage::Trigger, 240);
+        }
+        if (!trigger.sound.empty()) {
+            SoundCue cue_id = SoundCue::Count;
+            if (sound_cue_from_name(trigger.sound, cue_id)) {
+                SoundEvent event;
+                event.cue = cue_id;
+                event.spatial = true;
+                event.volume = 0.82f;
+                event.pos[0] = 0.5f * (trigger.min[0] + trigger.max[0]);
+                event.pos[1] = 0.5f * (trigger.min[1] + trigger.max[1]);
+                event.pos[2] = 0.5f * (trigger.min[2] + trigger.max[2]);
+                sound_push(game.sounds, event);
+            }
         }
         if (trigger.noise_radius > 0.0f) {
             NoiseEvent noise;

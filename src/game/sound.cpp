@@ -41,6 +41,9 @@ const char* sound_caption_key(SoundCue cue) {
         case SoundCue::ScareMetalRattle: return "caption_scare";
         case SoundCue::HideRustle: return "caption_hide_rustle";
         case SoundCue::NoteRustle: return "caption_note_rustle";
+        case SoundCue::PencilDraw: return "caption_pencil_draw";
+        case SoundCue::PencilErase: return "caption_pencil_erase";
+        case SoundCue::WallGrind: return "caption_wall_grind";
         case SoundCue::UiClick:
         case SoundCue::Count: return nullptr;
     }

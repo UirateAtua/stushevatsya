@@ -1112,6 +1112,123 @@ void test_plan_editing_and_save_state() {
     CHECK(sb::world_draft_solid(returned.world.drafts[0]));
 }
 
+void test_plan_smudge_and_pencil_audio() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(play_map(map, error));
+    map.line_stock = 1;
+    map.smudge_seconds = 1.0f;
+
+    sb::MapPlanRoom room;
+    room.id = "whole_floor";
+    room.rect[0] = 0.0f; room.rect[1] = 0.0f;
+    room.rect[2] = 4.0f; room.rect[3] = 4.5f;
+    map.plan_rooms.push_back(room);
+
+    sb::MapDraftWall wall;
+    wall.id = "partition";
+    wall.kind = "pencil";
+    wall.box_min[0] = 2.0f; wall.box_min[1] = 0.0f; wall.box_min[2] = 0.0f;
+    wall.box_max[0] = 2.5f; wall.box_max[1] = 2.5f; wall.box_max[2] = 4.5f;
+    wall.rooms.push_back("whole_floor");
+    map.draft_walls.push_back(wall);
+
+    map.has_enemy = true;
+    map.enemy.id = "test_stalker";
+    map.enemy.spawn_pos[0] = 1.0f; map.enemy.spawn_pos[1] = 0.0f; map.enemy.spawn_pos[2] = 2.0f;
+    map.enemy.spawn_yaw_degrees = 90.0f;
+    map.enemy.patrol.push_back(sb::MapEnemyPoint{{1.0f, 1.0f}, 0.2f});
+    map.enemy.patrol.push_back(sb::MapEnemyPoint{{1.0f, 4.0f}, 0.2f});
+
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 104u, config, error));
+    game.player.pos = sb::Vec3{3.5f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+    sb::plan_mark_player_room(game);
+    game.plan.open = true;
+
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Drawn);
+    CHECK(game.sounds.written == 2u);
+    const sb::SoundEvent* scratch = sb::sound_event_at(game.sounds, 0u);
+    const sb::SoundEvent* grind = sb::sound_event_at(game.sounds, 1u);
+    CHECK(scratch != nullptr && scratch->cue == sb::SoundCue::PencilDraw && scratch->spatial);
+    CHECK(grind != nullptr && grind->cue == sb::SoundCue::WallGrind && grind->spatial);
+    CHECK(scratch != nullptr && near(scratch->pos[0], 2.6f) && near(scratch->pos[1], 1.25f));
+    const sb::NoiseEvent* pencil = sb::noise_log_at(game.noise_log, 0u);
+    CHECK(pencil != nullptr && pencil->kind == sb::NoiseKind::Pencil &&
+          near(pencil->radius, 14.0f) && near(pencil->pos.x, 2.6f));
+    CHECK(pencil != nullptr && std::string(sb::noise_kind_name(pencil->kind)) == "pencil");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::PencilDraw)) == "caption_pencil_draw");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::PencilErase)) == "caption_pencil_erase");
+    CHECK(std::string(sb::sound_caption_key(sb::SoundCue::WallGrind)) == "caption_wall_grind");
+
+    std::vector<sb::Vec3> route;
+    CHECK(!sb::world_find_path(game.world, game.enemy.pos, game.player.pos, route));
+    if (pencil != nullptr) {
+        sb::enemy_hear_noise(game.enemy, game.world, *pencil, config.enemy);
+        CHECK(game.enemy.mode == sb::EnemyMode::Investigate);
+        CHECK(game.enemy.last_noise_kind == sb::NoiseKind::Pencil);
+    }
+
+    game.plan.open = false;
+    for (int i = 0; i < 30; ++i) sb::game_tick(game, sb::PlayerInput{}, config);
+    CHECK(game.plan.unreachable_ticks == 30);
+
+    // Time on a floor remains paused, rather than reset, while visiting another floor.
+    sb::RuntimeMap other_map = map;
+    other_map.name = "plan_other";
+    sb::GameState other_level;
+    CHECK(sb::game_enter_level(game, other_map, config, other_level, error));
+    std::string campaign_save;
+    CHECK(sb::game_save_to_json(other_level, campaign_save, error));
+    sb::GameState loaded_other;
+    CHECK(sb::game_load_from_json(campaign_save, other_map, config, loaded_other, error));
+    sb::GameState returned;
+    CHECK(sb::game_enter_level(loaded_other, map, config, returned, error));
+    CHECK(returned.plan.unreachable_ticks == 30);
+    CHECK(returned.plan.order.size() == 1u && returned.map.draft_walls[0].drawn);
+
+    std::string save;
+    CHECK(sb::game_save_to_json(game, save, error));
+    sb::GameState loaded;
+    CHECK(sb::game_load_from_json(save, map, config, loaded, error));
+    CHECK(loaded.plan.unreachable_ticks == 30);
+    for (int i = 0; i < 30; ++i) sb::game_tick(loaded, sb::PlayerInput{}, config);
+    CHECK(!loaded.map.draft_walls[0].drawn);
+    CHECK(loaded.plan.order.empty() && loaded.plan.lines_in_hand == 1);
+    CHECK(loaded.plan.unreachable_ticks == 0);
+    CHECK(loaded.plan.last_result == sb::PlanResult::Smudged);
+    CHECK(loaded.message == sb::GameMessage::PlanSmudged);
+    CHECK(std::string(sb::game_message_key(loaded.message)) == "hud_plan_smudged");
+    CHECK(loaded.sounds.written >= 2u);
+    const sb::SoundEvent* erasure = sb::sound_event_at(loaded.sounds, loaded.sounds.written - 2u);
+    const sb::SoundEvent* moving = sb::sound_event_at(loaded.sounds, loaded.sounds.written - 1u);
+    CHECK(erasure != nullptr && erasure->cue == sb::SoundCue::PencilErase);
+    CHECK(moving != nullptr && moving->cue == sb::SoundCue::WallGrind);
+    const sb::NoiseEvent* smudge_noise = sb::noise_log_at(loaded.noise_log, loaded.noise_log.written - 1u);
+    CHECK(smudge_noise != nullptr && smudge_noise->kind == sb::NoiseKind::Pencil);
+
+    // An accessible player position resets the timer instead of consuming a line.
+    sb::GameState reachable;
+    CHECK(sb::game_start(reachable, map, 105u, config, error));
+    reachable.player.pos = sb::Vec3{1.3f, 0.0f, 2.0f};
+    reachable.player.prev_pos = reachable.player.pos;
+    sb::plan_mark_player_room(reachable);
+    reachable.plan.open = true;
+    CHECK(sb::plan_toggle_wall(reachable, 0, config) == sb::PlanResult::Drawn);
+    reachable.enemy.pos = sb::Vec3{1.2f, 0.0f, 3.5f};
+    reachable.enemy.prev_pos = reachable.enemy.pos;
+    reachable.player.pos = sb::Vec3{1.5f, 0.0f, 3.5f};
+    reachable.player.prev_pos = reachable.player.pos;
+    reachable.plan.unreachable_ticks = 30;
+    reachable.tick_count = 29;
+    reachable.plan.open = false;
+    sb::plan_tick_smudge(reachable, config);
+    CHECK(reachable.plan.unreachable_ticks == 0);
+    CHECK(reachable.map.draft_walls[0].drawn);
+}
+
 void test_multiple_enemies_and_pacing() {
     std::string plural = kPlayMap;
     const std::size_t views_at = plural.find(R"JSON("views": [)JSON");
@@ -1870,6 +1987,27 @@ void test_world_raycast_and_movement() {
     sb::world_rebuild_nav(draft_world);
     CHECK(!sb::world_draft_solid(draft_world.drafts[0]));
     CHECK(!sb::world_player_overlaps(draft_world, sb::Vec3{2.2f, 0.0f, 2.0f}, 0.3f));
+
+    // Locked doors are nav obstacles until the world unlocks them.
+    sb::RuntimeMap locked_map = map;
+    sb::MapDoor barrier;
+    barrier.id = "locked_partition";
+    barrier.required_item = "maintenance_key";
+    barrier.closed_pos[0] = 2.0f; barrier.closed_pos[1] = 0.0f; barrier.closed_pos[2] = 2.0f;
+    barrier.open_pos[0] = 2.0f; barrier.open_pos[1] = 0.0f; barrier.open_pos[2] = 2.0f;
+    barrier.box_min[0] = -0.05f; barrier.box_min[1] = 0.0f; barrier.box_min[2] = -2.75f;
+    barrier.box_max[0] = 0.05f; barrier.box_max[1] = 2.5f; barrier.box_max[2] = 2.75f;
+    locked_map.doors.push_back(barrier);
+    sb::World locked_world;
+    CHECK(sb::world_init(locked_map, locked_world, error));
+    std::vector<sb::Vec3> locked_path;
+    CHECK(locked_world.doors.size() == 2u && locked_world.doors[1].locked);
+    CHECK(!sb::world_find_path(locked_world, sb::Vec3{1.0f, 0.0f, 2.0f},
+                               sb::Vec3{3.5f, 0.0f, 2.0f}, locked_path));
+    sb::world_unlock_door(locked_world, 1);
+    CHECK(!locked_world.doors[1].locked);
+    CHECK(sb::world_find_path(locked_world, sb::Vec3{1.0f, 0.0f, 2.0f},
+                              sb::Vec3{3.5f, 0.0f, 2.0f}, locked_path));
 }
 
 void test_game_interaction_reload_and_random_walk() {
@@ -2325,7 +2463,7 @@ void test_game_save_load_round_trip_and_rejection() {
     original.enemy.sight_memory_timer = 0.61f;
     original.enemy.noise_memory_timer = 1.2f;
     original.enemy.noise_confidence = 0.83f;
-    original.enemy.last_noise_kind = sb::NoiseKind::DoorClunk;
+    original.enemy.last_noise_kind = sb::NoiseKind::Pencil;
     original.enemy.last_noise_pos = sb::Vec3{3.7f, 0.0f, 2.1f};
     original.enemy.has_last_noise = true;
     original.enemy.step_distance = 0.52f;
@@ -2356,7 +2494,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 11") != std::string::npos);
+    CHECK(json.find("\"version\": 12") != std::string::npos);
     CHECK(json.find("\"additional_enemies\": [") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
@@ -2379,7 +2517,7 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(near(restored.enemy.yaw_degrees, 211.0f));
     CHECK(restored.enemy.path.size() == 2 && restored.enemy.path_index == 1);
     CHECK(near(restored.enemy.repath_timer, 0.22f) && near(restored.enemy.search_timer, 4.2f));
-    CHECK(restored.enemy.last_noise_kind == sb::NoiseKind::DoorClunk);
+    CHECK(restored.enemy.last_noise_kind == sb::NoiseKind::Pencil);
     CHECK(restored.enemy.has_last_noise && near3(restored.enemy.last_noise_pos, 3.7f, 0.0f, 2.1f));
     CHECK(restored.enemy.search_visited.size() == 2);
     CHECK(restored.additional_enemies.size() == 1u);
@@ -2430,9 +2568,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 11");
+    const std::size_t version_pos = bad_version.find("\"version\": 12");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 11").size(), "\"version\": 12");
+    bad_version.replace(version_pos, std::string("\"version\": 12").size(), "\"version\": 13");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -3908,6 +4046,7 @@ int main() {
     test_ray_box();
     test_world_raycast_and_movement();
     test_plan_editing_and_save_state();
+    test_plan_smudge_and_pencil_audio();
     test_game_interaction_reload_and_random_walk();
     test_inventory_key_puzzle();
     test_multiple_enemies_and_pacing();

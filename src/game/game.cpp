@@ -295,6 +295,7 @@ CampaignMapState campaign_capture_map(const GameState& game) {
     state.plan_lines_in_hand = game.plan.lines_in_hand;
     state.plan_visited_rooms = game.plan.visited_rooms;
     state.plan_order = game.plan.order;
+    state.plan_unreachable_ticks = game.plan.unreachable_ticks;
     for (std::size_t i = 0; i < game.map.draft_walls.size() && i < game.world.drafts.size(); ++i) {
         state.draft_wall_ids.push_back(game.map.draft_walls[i].id);
         state.draft_wall_drawn.push_back(game.world.drafts[i].drawn ? 1u : 0u);
@@ -360,7 +361,10 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
              saved->plan_lines_in_hand < 0 ||
              saved->plan_lines_in_hand > next.map.line_stock + static_cast<int>(next.map.draft_walls.size()) ||
              saved->plan_order.size() > next.map.draft_walls.size() ||
-             saved->plan_lines_in_hand + static_cast<int>(saved->plan_order.size()) != next.map.line_stock) {
+             saved->plan_lines_in_hand + static_cast<int>(saved->plan_order.size()) != next.map.line_stock ||
+             saved->plan_unreachable_ticks < 0 ||
+             saved->plan_unreachable_ticks > static_cast<int>(std::ceil(next.map.smudge_seconds * 60.0f)) ||
+             (saved->plan_order.empty() && saved->plan_unreachable_ticks != 0)) {
             error = "saved progress for destination map has incompatible array sizes";
             return false;
         }
@@ -445,6 +449,7 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
         next.plan.lines_in_hand = saved->plan_lines_in_hand;
         next.plan.visited_rooms = saved->plan_visited_rooms;
         next.plan.order = saved->plan_order;
+        next.plan.unreachable_ticks = saved->plan_unreachable_ticks;
         next.plan.open = false;
         next.plan.cursor = -1;
         world_rebuild_nav(next.world);
@@ -791,6 +796,7 @@ const char* game_message_key(GameMessage message) {
         case GameMessage::FlashlightDead: return "hud_flashlight_dead";
         case GameMessage::DoorSealed: return "hud_sealed";
         case GameMessage::Trigger: break;  // the text comes from the trigger itself
+        case GameMessage::PlanSmudged: return "hud_plan_smudged";
         case GameMessage::None: break;
     }
     return nullptr;
@@ -1390,6 +1396,7 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         game.failed = true;
         ++game.fail_count;
     }
+    if (!game.failed) plan_tick_smudge(game, config);
     if (game.requested_level.empty() && !game.failed && !game.noclip &&
         game.hiding_spot < 0 && game.reading_note < 0) {
         for (const MapExit& exit : game.map.exits) {

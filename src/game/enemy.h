@@ -22,6 +22,7 @@ enum class NoiseKind : uint8_t {
     Flashlight,
     Scare,
     Impact,  // a thrown object landing
+    Pencil,  // deliberate plan edit; appended to preserve saved values
 };
 
 struct NoiseEvent {

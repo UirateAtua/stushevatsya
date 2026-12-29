@@ -1751,6 +1751,42 @@ def main():
             **({"required_flag": door["required_flag"]} if door["required_flag"] else {}),
         })
 
+    # ---- plan draft-wall meshes ----
+    draft_walls_out = []
+    for draft in draft_specs:
+        parts = []
+        tint = [1.0, 1.0, 1.0]
+        box = draft["box"]
+        if draft["kind"] != "record":
+            faces_draft = []
+            add_box_faces(faces_draft, box, draft["material"], keep_face=None)
+            builder = CmeshBuilder()
+            for face in faces_draft:
+                uvs = [face_uv(corner, face["normal"]) for corner in face["corners"]]
+                neutral = (128, 128, 128, 255)
+                builder.add_quad(face["corners"], face["normal"], uvs, [neutral] * 4)
+            mesh_rel = f"{map_dir_rel}/draft_{draft['id']}.cmesh"
+            with open(os.path.join(staging_map_dir, os.path.basename(mesh_rel)), "wb") as handle:
+                handle.write(builder.bytes())
+            parts = [{"texture": f"textures/{draft['material']}.png", "mesh": mesh_rel}]
+            probe = ((box[0] + box[3]) * 0.5, (box[1] + box[4]) * 0.5, (box[2] + box[5]) * 0.5)
+            tint = [round_out(c) for c in baker.probe(probe)]
+        draft_walls_out.append({
+            "id": draft["id"],
+            "kind": draft["kind"],
+            "drawn": draft["drawn"],
+            "set": draft["set"],
+            "parts": parts,
+            "box_min": [round_out(box[0]), round_out(box[1]), round_out(box[2])],
+            "box_max": [round_out(box[3]), round_out(box[4]), round_out(box[5])],
+            "tint": tint,
+            "rooms": list(draft["rooms"]),
+            **({"pair": draft["pair"]} if draft["pair"] else {}),
+            **({"requires_flag": draft["requires_flag"]} if draft["requires_flag"] else {}),
+            **({"drawn_flag": draft["drawn_flag"]} if draft["drawn_flag"] else {}),
+            **({"erased_flag": draft["erased_flag"]} if draft["erased_flag"] else {}),
+        })
+
     # ---- dynamic pickups ----
     # The M3 inventory deliberately starts with one simple physical key. Its
     # mesh is a separate moving-object asset so it can disappear on pickup.
@@ -2090,7 +2126,7 @@ def main():
             fail(f"objectives[{index}].text_key must name a string")
         flag = need_identifier(raw.get("done_flag"), f"objectives[{index}].done_flag")
         objectives_out.append({"text_key": raw["text_key"], "done_flag": flag})
-    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out)
+    validate_progression_graph(pickups_out, triggers_out, doors_out, objectives_out, draft_specs)
 
     def cook_enemy(raw_enemy, prefix, enemy_id):
         if not isinstance(raw_enemy, dict):
@@ -2155,6 +2191,60 @@ def main():
             enemy_ids.add(enemy_id)
             enemies_out.append(cook_enemy(raw, f"enemies[{index}]", enemy_id))
 
+    # Slot volumes must remain clear of other authored/gameplay geometry.
+    draft_boxes = [draft["box"] for draft in draft_specs]
+    active_enemy_defs = ([enemy_out] if enemy_out is not None else (enemies_out or []))
+    for draft_index, draft_box in enumerate(draft_boxes):
+        draft_id = draft_specs[draft_index]["id"]
+        for other_index in range(draft_index):
+            if aabb_overlaps(draft_box, draft_boxes[other_index]):
+                fail(f"draft wall {draft_id} overlaps draft wall {draft_specs[other_index]['id']}")
+        for collider in colliders:
+            collider_box = tuple(collider["min"] + collider["max"])
+            if aabb_overlaps(draft_box, collider_box):
+                fail(f"draft wall {draft_id} overlaps collider {collider['id']}")
+        for prop_id, prop_box in static_prop_boxes:
+            if aabb_overlaps(draft_box, prop_box):
+                fail(f"draft wall {draft_id} overlaps static prop {prop_id}")
+        for door in door_meshes:
+            swept_box = tuple(min(door["closed_pos"][axis], door["open_pos"][axis]) + door["min"][axis]
+                              for axis in range(3)) + tuple(
+                              max(door["closed_pos"][axis], door["open_pos"][axis]) + door["max"][axis]
+                              for axis in range(3))
+            if aabb_overlaps(draft_box, swept_box):
+                fail(f"draft wall {draft_id} overlaps door sweep {door['id']}")
+        for pickup in pickups_out:
+            pos = pickup["pos"]
+            pickup_box = tuple(pos[a] + pickup["bounds_min"][a] for a in range(3)) + tuple(
+                         pos[a] + pickup["bounds_max"][a] for a in range(3))
+            if aabb_overlaps(draft_box, pickup_box):
+                fail(f"draft wall {draft_id} overlaps pickup {pickup['id']}")
+        for nook in hiding_out:
+            for point_name in ("pos", "hide_pos"):
+                pos = nook[point_name]
+                nook_box = tuple(pos[a] + nook["bounds_min"][a] for a in range(3)) + tuple(
+                           pos[a] + nook["bounds_max"][a] for a in range(3))
+                if aabb_overlaps(draft_box, nook_box):
+                    fail(f"draft wall {draft_id} overlaps hiding spot {nook['id']} {point_name}")
+        for exit_box in exits_out:
+            if aabb_overlaps(draft_box, tuple(exit_box["min"] + exit_box["max"])):
+                fail(f"draft wall {draft_id} overlaps exit {exit_box['id']}")
+        player_box = (spawn_pos[0] - 0.3, spawn_pos[1], spawn_pos[2] - 0.3,
+                      spawn_pos[0] + 0.3, spawn_pos[1] + 1.75, spawn_pos[2] + 0.3)
+        if aabb_overlaps(draft_box, player_box):
+            fail(f"draft wall {draft_id} overlaps player spawn")
+        for enemy in active_enemy_defs:
+            enemy_pos = enemy["spawn"]["pos"]
+            enemy_box = (enemy_pos[0] - 0.3, enemy_pos[1], enemy_pos[2] - 0.3,
+                         enemy_pos[0] + 0.3, enemy_pos[1] + 1.75, enemy_pos[2] + 0.3)
+            if aabb_overlaps(draft_box, enemy_box):
+                fail(f"draft wall {draft_id} overlaps enemy spawn {enemy['id']}")
+            for patrol in enemy["patrol"]:
+                px, pz = patrol["pos"]
+                patrol_box = (px - 0.3, 0.0, pz - 0.3, px + 0.3, 1.75, pz + 0.3)
+                if aabb_overlaps(draft_box, patrol_box):
+                    fail(f"draft wall {draft_id} overlaps enemy patrol point {enemy['id']}")
+
     ambient_zones_out = []
     raw_ambient_zones = level.get("ambient_zones", [])
     if not isinstance(raw_ambient_zones, list) or len(raw_ambient_zones) > 8:
@@ -2202,6 +2292,10 @@ def main():
         "chunks": chunks_out,
         "colliders": colliders,
         "doors": doors_out,
+        "line_stock": line_stock,
+        "smudge_seconds": round_out(smudge_seconds),
+        "plan_rooms": plan_rooms_out,
+        "draft_walls": draft_walls_out,
         "pickups": pickups_out,
         "hiding_spots": hiding_out,
         "scares": scares_out,

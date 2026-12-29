@@ -125,7 +125,7 @@ def check_map(assets_root, map_path, required_views):
         return [f"{label}: map root is not an object"]
 
     parts = 0
-    for group in ("chunks", "doors", "pickups"):
+    for group in ("chunks", "doors", "pickups", "draft_walls"):
         # Pickups were added in M3; older maps may omit the optional array.
         entries = data.get(group, [] if group == "pickups" else None)
         if not isinstance(entries, list):
@@ -136,9 +136,14 @@ def check_map(assets_root, map_path, required_views):
                 errors.append(f"{label}: {group}[{index}] is not an object")
                 continue
             entry_parts = entry.get("parts")
-            if not isinstance(entry_parts, list) or not entry_parts:
+            if not isinstance(entry_parts, list):
+                errors.append(f"{label}: {group}[{index}].parts is not an array")
+                continue
+            if not entry_parts and not (group == "draft_walls" and entry.get("kind") == "record"):
                 errors.append(f"{label}: {group}[{index}] has no parts")
                 continue
+            if group == "draft_walls" and entry.get("kind") == "record" and entry_parts:
+                errors.append(f"{label}: draft_walls[{index}] record stroke must not have mesh parts")
             for part_index, part in enumerate(entry_parts):
                 check_part(assets_root, f"{label}: {group}[{index}].parts[{part_index}]", part, errors)
                 parts += 1

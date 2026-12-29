@@ -756,6 +756,7 @@ bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, s
         !get_string(value, "requires_flag", false, "", out.requires_flag, context, error) ||
         !get_string(value, "sets_flag", false, "", out.sets_flag, context, error) ||
         !get_string(value, "message_key", false, "", out.message_key, context, error) ||
+        !get_string(value, "sound", false, "", out.sound, context, error) ||
         !get_vec3(value, "min", true, zero, out.min, context, error) ||
         !get_vec3(value, "max", true, zero, out.max, context, error) ||
         !get_number(value, "noise_radius", false, 0.0, radius, context, error) ||
@@ -764,8 +765,11 @@ bool parse_trigger(const JsonValue& value, std::size_t index, MapTrigger& out, s
         !check_bounds(out.min, out.max, context, error)) {
         return false;
     }
-    if (out.id.empty() || radius < 0.0 || radius > 1000.0 || line_seconds < 0.5 || line_seconds > 12.0) {
-        error = context + " has an empty id, invalid noise_radius or line_seconds outside 0.5..12";
+    const bool valid_sound = out.sound.empty() || out.sound == "phone_ring" ||
+                             out.sound == "radio_click" || out.sound == "line_busy" || out.sound == "knock";
+    if (out.id.empty() || radius < 0.0 || radius > 1000.0 || line_seconds < 0.5 ||
+        line_seconds > 12.0 || !valid_sound) {
+        error = context + " has an empty id, invalid sound/noise_radius or line_seconds outside 0.5..12";
         return false;
     }
     out.noise_radius = static_cast<float>(radius);

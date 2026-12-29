@@ -168,6 +168,7 @@ struct MapTrigger {
     std::string requires_flag;
     std::string sets_flag;
     std::string message_key;
+    std::string sound;
     float noise_radius = 0.0f;
     bool checkpoint = false;
     std::vector<std::string> lines;  // queued story string keys, shown in order

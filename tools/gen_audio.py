@@ -603,6 +603,96 @@ def make_phone_ring():
     fade_edges(samples, int(0.008 * RATE), int(0.025 * RATE))
     return normalize(samples, 0.48)
 
+
+def make_radio_click():
+    duration = 0.18
+    count = int(RATE * duration)
+    rng = random.Random(7811)
+    samples = []
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.34 * (noise - low)
+        envelope = math.exp(-t * 24.0)
+        tick = 0.22 * math.sin(TAU * 1700.0 * t) * math.exp(-t * 55.0)
+        samples.append(envelope * (0.55 * (noise - low) + 0.18 * low) + tick)
+    fade_edges(samples, int(0.001 * RATE), int(0.018 * RATE))
+    return normalize(samples, 0.48)
+
+
+def make_line_busy():
+    duration = 1.15
+    count = int(RATE * duration)
+    samples = []
+    for i in range(count):
+        t = i / RATE
+        pulse = 1.0 if (0.04 <= t < 0.42 or 0.66 <= t < 1.04) else 0.0
+        edge_phase = t % 0.62
+        edge = min(1.0, max(0.0, edge_phase / 0.035), max(0.0, (0.42 - edge_phase) / 0.035))
+        tone = 0.55 * math.sin(TAU * 480.0 * t) + 0.45 * math.sin(TAU * 620.0 * t)
+        samples.append(pulse * edge * tone)
+    fade_edges(samples, int(0.006 * RATE), int(0.025 * RATE))
+    return normalize(samples, 0.46)
+
+
+def make_knock():
+    duration = 0.78
+    count = int(RATE * duration)
+    rng = random.Random(7813)
+    samples = []
+    low = 0.0
+    for i in range(count):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        low += 0.11 * (noise - low)
+        value = 0.0
+        for start, amplitude in ((0.05, 0.9), (0.36, 0.72)):
+            local = t - start
+            if local >= 0.0:
+                envelope = math.exp(-local * 18.0)
+                body = math.sin(TAU * (72.0 * local - 12.0 * local * local))
+                metal = 0.38 * math.sin(TAU * 184.0 * local) + 0.17 * math.sin(TAU * 317.0 * local)
+                value += amplitude * envelope * (0.55 * body + metal + 0.12 * low)
+        samples.append(value)
+    fade_edges(samples, int(0.002 * RATE), int(0.08 * RATE))
+    return normalize(samples, 0.72)
+
+
+def make_line_hiss():
+    duration = 8.0
+    count = int(RATE * duration)
+    partials = [(int(round(freq * duration)), amp, phase)
+                for freq, amp, phase in ((57.0, 0.30, 0.2), (312.0, 0.22, 1.1),
+                                         (468.0, 0.18, 2.4), (936.0, 0.10, 0.7),
+                                         (1872.0, 0.06, 1.8), (2640.0, 0.035, 0.4))]
+    samples = []
+    for i in range(count):
+        angle = TAU * i / count
+        bed = sum(amp * math.sin(TAU * cycles * i / count + phase)
+                  for cycles, amp, phase in partials)
+        flutter = 0.86 + 0.10 * math.sin(angle * 3.0) + 0.04 * math.sin(angle * 7.0)
+        samples.append(bed * flutter)
+    return normalize(samples, 0.26)
+
+
+def make_concrete_pump():
+    duration = 8.0
+    count = int(RATE * duration)
+    partials = [(int(round(freq * duration)), amp, phase)
+                for freq, amp, phase in ((31.0, 0.42, 0.0), (62.0, 0.24, 0.3),
+                                         (94.0, 0.12, 0.9), (124.0, 0.08, 1.5),
+                                         (248.0, 0.055, 0.4), (372.0, 0.035, 2.0))]
+    samples = []
+    for i in range(count):
+        angle = TAU * i / count
+        rumble = sum(amp * math.sin(TAU * cycles * i / count + phase)
+                     for cycles, amp, phase in partials)
+        pressure = 0.66 + 0.26 * math.sin(angle * 2.0 - 0.8) + 0.08 * math.sin(angle * 5.0)
+        samples.append(rumble * pressure)
+    return normalize(samples, 0.34)
+
+
 # Generator names mirror catalog basenames (`make_<basename>`). The shared
 # catalog decides which of these functions are emitted as runtime WAV assets.
 GENERATORS = {

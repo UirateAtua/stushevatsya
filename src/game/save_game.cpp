@@ -194,6 +194,7 @@ uint32_t map_signature(const RuntimeMap& map) {
         hash_vec3(hash, trigger.max);
         hash_float(hash, trigger.noise_radius);
         hash_byte(hash, trigger.checkpoint ? 1u : 0u);
+        hash_string(hash, trigger.sound);
         hash_float(hash, trigger.line_seconds);
         for (const std::string& line : trigger.lines) hash_string(hash, line);
     }
@@ -726,6 +727,23 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
             return fail(error, "campaign flags contain an invalid or duplicate identifier");
         }
     }
+    if (game.story_queue.size() > 64u ||
+        (game.message == GameMessage::StoryLine &&
+         (game.story_queue.empty() || game.message_ticks <= 0 ||
+          game.message_ticks > game.story_queue.front().duration_ticks))) {
+        return fail(error, "story queue or active line timer is outside safe limits");
+    }
+    for (const QueuedStoryLine& line : game.story_queue) {
+        const int start_cue = static_cast<int>(line.cue_on_start);
+        const int finish_cue = static_cast<int>(line.cue_on_finish);
+        if (line.text_key.empty() || game.map.strings.find(line.text_key) == game.map.strings.end() ||
+            line.duration_ticks < 30 || line.duration_ticks > 720 ||
+            (!line.sets_flag_after.empty() && !safe_identifier(line.sets_flag_after)) ||
+            start_cue < 0 || start_cue > static_cast<int>(SoundCue::Count) ||
+            finish_cue < 0 || finish_cue > static_cast<int>(SoundCue::Count)) {
+            return fail(error, "story queue contains an invalid line, flag or audio cue");
+        }
+    }
     if (!finite_vec3(game.player.pos) || !std::isfinite(game.player.yaw_degrees) ||
         !std::isfinite(game.player.pitch_degrees) || !std::isfinite(game.player.bob_phase) ||
         !std::isfinite(game.player.bob_weight) || !std::isfinite(game.step_distance) ||
@@ -777,9 +795,15 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
     if (game.enemy.active && world_player_overlaps(game.world, game.enemy.pos, kNavAgentHalfExtent)) {
         return fail(error, "enemy position overlaps a collider");
     }
-    for (const EnemyState& enemy : game.additional_enemies) {
-        if (!enemy.active || world_player_overlaps(game.world, enemy.pos, kNavAgentHalfExtent)) {
-            return fail(error, "additional enemy is inactive or overlaps a collider");
+    for (std::size_t i = 0; i < game.additional_enemies.size(); ++i) {
+        const EnemyState& enemy = game.additional_enemies[i];
+        const std::size_t definition_index = i + 1u;
+        const bool may_be_dormant = definition_index < game.map.enemies.size() &&
+            !game.map.enemies[definition_index].wake_flag.empty() &&
+            !game_has_flag(game, game.map.enemies[definition_index].wake_flag);
+        if ((!enemy.active && !may_be_dormant) ||
+            (enemy.active && world_player_overlaps(game.world, enemy.pos, kNavAgentHalfExtent))) {
+            return fail(error, "additional enemy is inactive without a wake flag or overlaps a collider");
         }
     }
     std::set<std::string> owned_items;
@@ -870,7 +894,19 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
         if (i != 0u) out += ",";
         out += json_string(game.campaign_flags[i]);
     }
-    out += "],\n  \"level_states\": [";
+    out += "],\n  \"story_queue\": [";
+    for (std::size_t i = 0; i < game.story_queue.size(); ++i) {
+        if (i != 0u) out += ",";
+        const QueuedStoryLine& line = game.story_queue[i];
+        out += "{\"text_key\":" + json_string(line.text_key) +
+               ",\"duration_ticks\":" + std::to_string(line.duration_ticks) +
+               ",\"sets_flag_after\":" + json_string(line.sets_flag_after) +
+               ",\"cue_on_start\":" + std::to_string(static_cast<int>(line.cue_on_start)) +
+               ",\"cue_on_finish\":" + std::to_string(static_cast<int>(line.cue_on_finish)) + "}";
+    }
+    out += "],\n  \"story_message_ticks\": " +
+           std::to_string(game.message == GameMessage::StoryLine ? game.message_ticks : 0) +
+           ",\n  \"level_states\": [";
     for (std::size_t i = 0; i < game.level_states.size(); ++i) {
         if (i != 0u) out += ",";
         const CampaignMapState& state = game.level_states[i];
@@ -1125,6 +1161,37 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
             return fail(error, "campaign_flags contains an invalid or duplicate identifier");
         }
         restored.campaign_flags.push_back(item.text);
+    }
+
+    int64_t story_message_ticks = 0;
+    const JsonValue* story_queue = member(root, "story_queue", error);
+    if (story_queue == nullptr || !story_queue->is_array() || story_queue->items.size() > 64u ||
+        !read_integer(root, "story_message_ticks", 0, 720, story_message_ticks, error)) {
+        return fail(error, "story_queue or story_message_ticks is invalid");
+    }
+    for (const JsonValue& item : story_queue->items) {
+        if (!item.is_object()) return fail(error, "story queue entries must be objects");
+        QueuedStoryLine line;
+        int64_t duration = 0, cue_start = 0, cue_finish = 0;
+        if (!read_string(item, "text_key", line.text_key, error) ||
+            !read_string(item, "sets_flag_after", line.sets_flag_after, error) ||
+            !read_integer(item, "duration_ticks", 30, 720, duration, error) ||
+            !read_integer(item, "cue_on_start", 0, static_cast<int64_t>(SoundCue::Count), cue_start, error) ||
+            !read_integer(item, "cue_on_finish", 0, static_cast<int64_t>(SoundCue::Count), cue_finish, error)) {
+            return false;
+        }
+        if (map.strings.find(line.text_key) == map.strings.end() ||
+            (!line.sets_flag_after.empty() && !safe_identifier(line.sets_flag_after))) {
+            return fail(error, "story queue references a missing text key or invalid flag");
+        }
+        line.duration_ticks = static_cast<int>(duration);
+        line.cue_on_start = static_cast<SoundCue>(cue_start);
+        line.cue_on_finish = static_cast<SoundCue>(cue_finish);
+        restored.story_queue.push_back(std::move(line));
+    }
+    if ((restored.story_queue.empty() && story_message_ticks != 0) ||
+        (!restored.story_queue.empty() && story_message_ticks > restored.story_queue.front().duration_ticks)) {
+        return fail(error, "active story timer does not match the queued line");
     }
 
     const JsonValue* level_states = member(root, "level_states", error);
@@ -1696,8 +1763,8 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     restored.player.prev_hide_blend = restored.player.hide_blend;
     restored.failed = false;
     restored.noclip = false;
-    restored.message = GameMessage::None;
-    restored.message_ticks = 0;
+    restored.message = story_message_ticks > 0 ? GameMessage::StoryLine : GameMessage::None;
+    restored.message_ticks = static_cast<int>(story_message_ticks);
     restored.sounds = SoundEventQueue{};
     restored.door_target_before.resize(restored.world.doors.size());
     restored.door_progress_before.resize(restored.world.doors.size());

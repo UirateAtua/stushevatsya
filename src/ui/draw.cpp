@@ -764,6 +764,21 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
         draw_centered(font, result, width * 0.5f, bottom_y, std::max(12.0f, height * 0.020f),
                       kAccent, 1.0f);
     }
+    if (!info.notes.empty()) {
+        const float card_x = width * 0.055f, card_y = height * 0.145f, card_w = width * 0.89f;
+        const float row_h = std::max(12.0f, height * 0.018f);
+        const int rows = static_cast<int>(std::min<std::size_t>(3u, info.notes.size()));
+        const float card_h = row_h * static_cast<float>(rows + 1) + 8.0f;
+        DrawRectangle(static_cast<int>(card_x), static_cast<int>(card_y), static_cast<int>(card_w), static_cast<int>(card_h), kPanelSolid);
+        DrawRectangleLines(static_cast<int>(card_x), static_cast<int>(card_y), static_cast<int>(card_w), static_cast<int>(card_h), kBorder);
+        draw_text(font, text(map, "plan_notes_title"), card_x + 10.0f, card_y + 3.0f,
+                  std::max(9.0f, height * 0.014f), kAccent, 1.0f);
+        for (int i = 0; i < rows; ++i) {
+            draw_text(font, info.notes[static_cast<std::size_t>(i)].c_str(), card_x + 10.0f,
+                      card_y + 4.0f + row_h * static_cast<float>(i + 1),
+                      std::max(8.0f, height * 0.013f), kText, 1.0f);
+        }
+    }
     draw_centered(font, text(map, "plan_controls"), width * 0.5f, height * 0.91f,
                   std::max(10.0f, height * 0.016f), kText, 1.0f);
 }

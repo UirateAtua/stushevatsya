@@ -358,7 +358,8 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
              saved->draft_wall_progress.size() != next.map.draft_walls.size() ||
              saved->plan_lines_in_hand < 0 ||
              saved->plan_lines_in_hand > next.map.line_stock + static_cast<int>(next.map.draft_walls.size()) ||
-             saved->plan_order.size() > next.map.draft_walls.size()) {
+             saved->plan_order.size() > next.map.draft_walls.size() ||
+             saved->plan_lines_in_hand + static_cast<int>(saved->plan_order.size()) != next.map.line_stock) {
             error = "saved progress for destination map has incompatible array sizes";
             return false;
         }
@@ -399,7 +400,8 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
                 !std::isfinite(saved->draft_wall_progress[i]) ||
                 saved->draft_wall_progress[i] < 0.0f || saved->draft_wall_progress[i] > 1.0f ||
                 (saved->draft_wall_set[i] != 0u &&
-                 (next.map.draft_walls[i].kind != "pencil" || saved->draft_wall_drawn[i] == 0u))) {
+                 (!next.map.draft_walls[i].set || next.map.draft_walls[i].kind != "pencil" ||
+                  saved->draft_wall_drawn[i] == 0u))) {
                 error = "saved progress for destination map has incompatible draft-wall data";
                 return false;
             }
@@ -420,6 +422,15 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
                 saved->draft_wall_drawn[slot] == 0u || saved->draft_wall_set[slot] != 0u) {
                 error = "saved plan order contains an invalid draft wall";
                 return false;
+            }
+            const std::string& pair_id = next.map.draft_walls[slot].pair;
+            if (!pair_id.empty()) {
+                for (uint8_t previous = 0; previous < seen_order.size(); ++previous) {
+                    if (seen_order[previous] != 0u && next.map.draft_walls[previous].id == pair_id) {
+                        error = "saved plan order contains both halves of a paired line";
+                        return false;
+                    }
+                }
             }
             seen_order[slot] = 1u;
         }

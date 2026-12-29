@@ -152,9 +152,6 @@ PlanResult plan_toggle_wall(GameState& game, int wall_index, const GameConfig& c
     const std::vector<std::size_t> indices = paired_indices(game.map, index);
     if (indices.empty()) return game.plan.last_result = PlanResult::NotEditable;
     const bool drawing = !game.world.drafts[index].drawn;
-    if (selected.kind == "record" && !drawing) {
-        return game.plan.last_result = PlanResult::NotEditable;
-    }
     if (drawing && game.plan.lines_in_hand <= 0) {
         return game.plan.last_result = PlanResult::NoLines;
     }

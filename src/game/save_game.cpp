@@ -666,6 +666,17 @@ bool game_save_to_json(const GameState& game, std::string& output, std::string& 
             !game.world.drafts[slot].drawn || game.world.drafts[slot].set) {
             return fail(error, "plan order references an invalid editable line");
         }
+        const std::string& pair_id = game.map.draft_walls[slot].pair;
+        if (!pair_id.empty()) {
+            for (uint8_t previous : plan_order) {
+                if (previous != slot && game.map.draft_walls[previous].id == pair_id) {
+                    return fail(error, "plan order contains both halves of a paired line");
+                }
+            }
+        }
+    }
+    if (game.plan.lines_in_hand + static_cast<int>(game.plan.order.size()) != game.map.line_stock) {
+        return fail(error, "plan line stock does not match the editable drawn lines");
     }
     for (std::size_t i = 0; i < game.map.draft_walls.size(); ++i) {
         const DraftWallState& state = game.world.drafts[i];
@@ -1163,15 +1174,11 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         state.plan_lines_in_hand = static_cast<int>(plan_lines_in_hand);
         state.plan_visited_rooms = static_cast<uint32_t>(plan_visited_rooms);
         for (const JsonValue& entry : state_plan_order->items) {
-            int64_t slot = 0;
-            if (!read_integer(entry, "value", 0, 31, slot, error)) {
-                if (!entry.is_number() || !std::isfinite(entry.number) ||
-                    std::floor(entry.number) != entry.number || entry.number < 0.0 || entry.number > 31.0) {
-                    return fail(error, "campaign plan order entries must be slot indices");
-                }
-                slot = static_cast<int64_t>(entry.number);
+            if (!entry.is_number() || !std::isfinite(entry.number) ||
+                std::floor(entry.number) != entry.number || entry.number < 0.0 || entry.number > 31.0) {
+                return fail(error, "campaign plan order entries must be slot indices");
             }
-            state.plan_order.push_back(static_cast<uint8_t>(slot));
+            state.plan_order.push_back(static_cast<uint8_t>(entry.number));
         }
         if (!valid_campaign_state(state)) {
             return fail(error, "campaign level state contains invalid or incompatible values");
@@ -1268,10 +1275,17 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
             return fail(error, "plan order contains an invalid draft-wall index");
         }
         const uint8_t slot = static_cast<uint8_t>(item.number);
-        if (!plan_order_seen.insert(slot).second ||
+        const std::string& pair_id = map.draft_walls[slot].pair;
+        bool paired_ordered = false;
+        if (!pair_id.empty()) {
+            for (uint8_t previous : plan_order_seen) {
+                if (map.draft_walls[previous].id == pair_id) paired_ordered = true;
+            }
+        }
+        if (!plan_order_seen.insert(slot).second || paired_ordered ||
             map.draft_walls[slot].kind != "pencil" ||
             !restored.world.drafts[slot].drawn || restored.world.drafts[slot].set) {
-            return fail(error, "plan order references a duplicate or non-editable draft wall");
+            return fail(error, "plan order references a duplicate, paired duplicate or non-editable draft wall");
         }
         restored.plan.order.push_back(slot);
     }

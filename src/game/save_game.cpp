@@ -1605,7 +1605,7 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         return fail(error, "flashlight ownership does not match the collected campaign item");
     }
 
-    std::set<std::string> reachable_flags;
+    std::set<std::string> reachable_flags(restored.campaign_flags.begin(), restored.campaign_flags.end());
     for (std::size_t i = 0; i < map.pickups.size(); ++i) {
         const bool used = restored.pickup_taken[i] != 0u ||
                           (i < restored.note_read.size() && restored.note_read[i] != 0u);
@@ -1622,7 +1622,9 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
                 (!trigger.requires_item.empty() && !game_has_item(restored, trigger.requires_item))) continue;
             verified_triggers[i] = 1u;
             progression_changed = true;
-            if (!trigger.sets_flag.empty()) reachable_flags.insert(trigger.sets_flag);
+            // Multi-line story triggers complete only after their queued dialogue.
+            // The final line records sets_flag in campaign_flags when it actually ends.
+            if (trigger.lines.empty() && !trigger.sets_flag.empty()) reachable_flags.insert(trigger.sets_flag);
         }
     } while (progression_changed);
     for (std::size_t i = 0; i < restored.trigger_fired.size(); ++i) {

@@ -2715,9 +2715,11 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 13");
+    const std::size_t version_pos = bad_version.find("\"version\": 15");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 13").size(), "\"version\": 14");
+    if (version_pos != std::string::npos) {
+        bad_version.replace(version_pos, std::string("\"version\": 15").size(), "\"version\": 16");
+    }
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));

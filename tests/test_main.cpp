@@ -972,6 +972,146 @@ bool play_map(sb::RuntimeMap& map, std::string& error) {
     return sb::parse_runtime_map(kPlayMap, map, error);
 }
 
+bool make_plan_fixture(sb::RuntimeMap& map, std::string& error) {
+    if (!sb::parse_runtime_map(kPlayMap, map, error)) return false;
+    map.line_stock = 1;
+    map.smudge_seconds = 20.0f;
+
+    sb::MapPlanRoom room;
+    room.id = "paper_room";
+    room.rect[0] = 0.0f; room.rect[1] = 0.0f;
+    room.rect[2] = 4.0f; room.rect[3] = 4.0f;
+    map.plan_rooms.push_back(room);
+
+    sb::MapDraftWall wall;
+    wall.id = "paper_gap";
+    wall.kind = "pencil";
+    wall.drawn = false;
+    wall.set = false;
+    wall.box_min[0] = 1.0f; wall.box_min[1] = 0.0f; wall.box_min[2] = 1.0f;
+    wall.box_max[0] = 1.5f; wall.box_max[1] = 2.5f; wall.box_max[2] = 3.0f;
+    wall.tint[0] = 1.0f; wall.tint[1] = 1.0f; wall.tint[2] = 1.0f;
+    wall.rooms.push_back("paper_room");
+    map.draft_walls.push_back(wall);
+    return true;
+}
+
+void test_plan_editing_and_save_state() {
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(make_plan_fixture(map, error));
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 101u, config, error));
+    CHECK(game.plan.lines_in_hand == 1);
+    CHECK(game.plan.order.empty());
+    CHECK(game.world.drafts.size() == 1u);
+    CHECK(!sb::world_draft_solid(game.world.drafts[0]));
+
+    game.plan.open = true;
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::NotVisited);
+    CHECK(game.plan.lines_in_hand == 1);
+    sb::plan_mark_player_room(game);
+    CHECK((game.plan.visited_rooms & 1u) != 0u);
+
+    game.plan.lines_in_hand = 0;
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::NoLines);
+    game.plan.lines_in_hand = 1;
+
+    game.player.pos = sb::Vec3{1.25f, 0.0f, 2.0f};
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Occupied);
+    CHECK(game.plan.lines_in_hand == 1);
+    game.player.pos = sb::Vec3{2.0f, 0.0f, 2.0f};
+    game.player.prev_pos = game.player.pos;
+
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Drawn);
+    CHECK(game.map.draft_walls[0].drawn && game.world.drafts[0].drawn);
+    CHECK(game.plan.lines_in_hand == 0 && game.plan.order.size() == 1u);
+    CHECK(game.plan.order[0] == 0u && sb::world_draft_solid(game.world.drafts[0]));
+
+    sb::Vec3 blocked_move{2.0f, 0.0f, 2.0f};
+    sb::world_move_player(game.world, blocked_move, config.player.half_extent,
+                          config.player.skin_width, sb::Vec3{-1.0f, 0.0f, 0.0f});
+    CHECK(blocked_move.x > 1.75f && blocked_move.x < 1.9f);
+
+    sb::plan_tick_walls(game, 1.5f);
+    CHECK(near(game.world.drafts[0].progress, 1.0f));
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Erased);
+    CHECK(!game.map.draft_walls[0].drawn && !game.world.drafts[0].drawn);
+    CHECK(game.plan.lines_in_hand == 1 && game.plan.order.empty());
+    CHECK(sb::world_draft_solid(game.world.drafts[0]));
+    sb::plan_tick_walls(game, 0.75f);
+    CHECK(near(game.world.drafts[0].progress, 0.5f));
+    CHECK(sb::world_draft_solid(game.world.drafts[0]));
+    sb::plan_tick_walls(game, 0.75f);
+    CHECK(near(game.world.drafts[0].progress, 0.0f));
+    CHECK(!sb::world_draft_solid(game.world.drafts[0]));
+
+    game.enemy.active = true;
+    game.enemy.pos = sb::Vec3{1.25f, 0.0f, 2.0f};
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Occupied);
+    game.enemy.active = false;
+    CHECK(game.plan.lines_in_hand == 1 && !game.world.drafts[0].drawn);
+
+    // The modal opens on the Q event, freezes walking, and E edits its initial selection.
+    sb::GameState modal;
+    CHECK(sb::game_start(modal, map, 102u, config, error));
+    const sb::Vec3 modal_start = modal.player.pos;
+    sb::PlayerInput open_plan;
+    open_plan.plan = true;
+    open_plan.move_forward = 1.0f;
+    sb::game_tick(modal, open_plan, config);
+    CHECK(modal.plan.open && modal.plan.cursor == 0);
+    CHECK(near3(modal.player.pos, modal_start.x, modal_start.y, modal_start.z));
+    sb::PlayerInput draw_plan;
+    draw_plan.interact = true;
+    sb::game_tick(modal, draw_plan, config);
+    CHECK(modal.map.draft_walls[0].drawn && modal.plan.lines_in_hand == 0);
+    sb::PlayerInput close_plan;
+    close_plan.plan_close = true;
+    sb::game_tick(modal, close_plan, config);
+    CHECK(!modal.plan.open);
+
+    // Save midway through an erase: the lowered wall must still block after load.
+    sb::GameState saved_game;
+    CHECK(sb::game_start(saved_game, map, 103u, config, error));
+    sb::plan_mark_player_room(saved_game);
+    saved_game.plan.open = true;
+    CHECK(sb::plan_toggle_wall(saved_game, 0, config) == sb::PlanResult::Drawn);
+    sb::plan_tick_walls(saved_game, 0.75f);
+    CHECK(near(saved_game.world.drafts[0].progress, 0.5f));
+    CHECK(sb::plan_toggle_wall(saved_game, 0, config) == sb::PlanResult::Erased);
+    sb::plan_tick_walls(saved_game, 0.25f);
+    saved_game.plan.open = false;
+
+    std::string json;
+    saved_game.plan.open = true;
+    CHECK(!sb::game_save_to_json(saved_game, json, error));
+    saved_game.plan.open = false;
+    CHECK(sb::game_save_to_json(saved_game, json, error));
+    CHECK(json.find("\"draft_walls\"") != std::string::npos);
+    sb::GameState restored;
+    CHECK(sb::game_load_from_json(json, map, config, restored, error));
+    CHECK(!restored.plan.open);
+    CHECK(restored.plan.lines_in_hand == 1 && restored.plan.order.empty());
+    CHECK(!restored.world.drafts[0].drawn);
+    CHECK(restored.world.drafts[0].progress > 0.3f && restored.world.drafts[0].progress < 0.5f);
+    CHECK(sb::world_draft_solid(restored.world.drafts[0]));
+
+    // A map visited earlier in the campaign keeps its plan progress across level changes.
+    sb::RuntimeMap other_map = map;
+    other_map.name = "plan_other";
+    sb::GameState other_level;
+    CHECK(sb::game_enter_level(restored, other_map, config, other_level, error));
+    sb::GameState returned;
+    CHECK(sb::game_enter_level(other_level, map, config, returned, error));
+    CHECK(returned.plan.lines_in_hand == 1 && returned.plan.order.empty());
+    CHECK(returned.plan.visited_rooms == restored.plan.visited_rooms);
+    CHECK(!returned.world.drafts[0].drawn);
+    CHECK(near(returned.world.drafts[0].progress, restored.world.drafts[0].progress));
+    CHECK(sb::world_draft_solid(returned.world.drafts[0]));
+}
+
 void test_multiple_enemies_and_pacing() {
     std::string plural = kPlayMap;
     const std::size_t views_at = plural.find(R"JSON("views": [)JSON");
@@ -1611,7 +1751,7 @@ void test_inventory_menu_and_settings_pages() {
     const std::size_t added = text.find(",\n  \"effects_volume\"");
     CHECK(added != std::string::npos);
     std::string old = text.substr(0, added) + "\n}\n";
-    old.replace(old.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 2");
+    old.replace(old.find("\"version\": 5"), std::string("\"version\": 5").size(), "\"version\": 2");
     sb::Settings parsed;
     CHECK(sb::settings_from_json(old, parsed, error));
     CHECK(near(parsed.gamma, 1.0f) && !parsed.show_fps);
@@ -2216,7 +2356,7 @@ void test_game_save_load_round_trip_and_rejection() {
     std::string json;
     CHECK(sb::game_save_to_json(original, json, error));
     CHECK(error.empty());
-    CHECK(json.find("\"version\": 10") != std::string::npos);
+    CHECK(json.find("\"version\": 11") != std::string::npos);
     CHECK(json.find("\"additional_enemies\": [") != std::string::npos);
     CHECK(json.find("\"rng_state\": \"18364758544493064720\"") != std::string::npos);
 
@@ -2290,9 +2430,9 @@ void test_game_save_load_round_trip_and_rejection() {
     CHECK(sb::game_start(sentinel, map, 99u, config, error));
     const sb::Vec3 sentinel_pos = sentinel.player.pos;
     std::string bad_version = json;
-    const std::size_t version_pos = bad_version.find("\"version\": 10");
+    const std::size_t version_pos = bad_version.find("\"version\": 11");
     CHECK(version_pos != std::string::npos);
-    bad_version.replace(version_pos, std::string("\"version\": 10").size(), "\"version\": 11");
+    bad_version.replace(version_pos, std::string("\"version\": 11").size(), "\"version\": 12");
     CHECK(!sb::game_load_from_json(bad_version, map, config, sentinel, error));
     CHECK(near3(sentinel.player.pos, sentinel_pos.x, sentinel_pos.y, sentinel_pos.z) && sentinel.seed == 99u);
     CHECK(!sb::game_load_from_json("{broken", map, config, sentinel, error));
@@ -2785,7 +2925,8 @@ void test_settings_file_round_trip_and_corrupt() {
 
     std::string text;
     CHECK(sb::settings_to_json(defaults, text, error));
-    CHECK(text.find("\"version\": 4") != std::string::npos);
+    CHECK(text.find("\"version\": 5") != std::string::npos);
+    CHECK(sb::settings_key_binding(defaults, sb::ControlAction::Plan) == 81);
     sb::Settings parsed;
     CHECK(sb::settings_from_json(text, parsed, error));
     CHECK(near(parsed.master_volume, defaults.master_volume));
@@ -2833,7 +2974,29 @@ void test_settings_file_round_trip_and_corrupt() {
     CHECK(sb::settings_key_binding(parsed, sb::ControlAction::MoveForward) == 66);
     CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Crouch) == 341);
 
-    // A version-3 file lacks the new properties and loads their defaults.
+    // Version 4 had eleven bindings. It migrates by adding Q as Plan; if a
+    // custom legacy binding already uses Q, migration selects the first free key.
+    std::string version_four = text;
+    const std::size_t old_keys = version_four.find("\"key_bindings\": [");
+    const std::size_t keys_end = version_four.find(']', old_keys);
+    const std::size_t keys_comma = version_four.rfind(',', keys_end);
+    CHECK(old_keys != std::string::npos && keys_end != std::string::npos && keys_comma != std::string::npos);
+    if (keys_comma != std::string::npos) version_four.erase(keys_comma, keys_end - keys_comma);
+    version_four.replace(version_four.find("\"version\": 5"),
+                         std::string("\"version\": 5").size(), "\"version\": 4");
+    CHECK(sb::settings_from_json(version_four, parsed, error));
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Plan) == 81);
+
+    std::string version_four_conflict = version_four;
+    const std::size_t conflict_keys = version_four_conflict.find("\"key_bindings\": [");
+    const std::size_t old_inventory = version_four_conflict.find("73", conflict_keys);
+    CHECK(old_inventory != std::string::npos);
+    if (old_inventory != std::string::npos) version_four_conflict.replace(old_inventory, 2, "81");
+    CHECK(sb::settings_from_json(version_four_conflict, parsed, error));
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Inventory) == 81);
+    CHECK(sb::settings_key_binding(parsed, sb::ControlAction::Plan) == 67);
+
+    // A version-3 file lacks the v4/v5 properties and loads their defaults.
     std::string version_three = text;
     const std::size_t v4_fields = version_three.find("  \"sound_captions\":");
     CHECK(v4_fields != std::string::npos);
@@ -2845,15 +3008,15 @@ void test_settings_file_round_trip_and_corrupt() {
             version_three += "\n}\n";
         }
     }
-    version_three.replace(version_three.find("\"version\": 4"),
-                          std::string("\"version\": 4").size(), "\"version\": 3");
+    version_three.replace(version_three.find("\"version\": 5"),
+                          std::string("\"version\": 5").size(), "\"version\": 3");
     CHECK(sb::settings_from_json(version_three, parsed, error));
     CHECK(parsed.sound_captions);
     CHECK(sb::settings_key_binding(parsed, sb::ControlAction::MoveForward) == 87);
 
     // Unknown version, malformed JSON, missing fields and out-of-range values fail.
     std::string bad = text;
-    bad.replace(bad.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 5");
+    bad.replace(bad.find("\"version\": 5"), std::string("\"version\": 5").size(), "\"version\": 6");
     CHECK(!sb::settings_from_json(bad, parsed, error));
     CHECK(!error.empty());
     CHECK(!sb::settings_from_json("{not json", parsed, error));
@@ -2888,7 +3051,7 @@ void test_settings_file_round_trip_and_corrupt() {
     const std::size_t crt_offset = legacy.find(crt_line);
     CHECK(crt_offset != std::string::npos);
     legacy.erase(crt_offset, crt_line.size());
-    legacy.replace(legacy.find("\"version\": 4"), std::string("\"version\": 4").size(), "\"version\": 1");
+    legacy.replace(legacy.find("\"version\": 5"), std::string("\"version\": 5").size(), "\"version\": 1");
     CHECK(sb::settings_from_json(legacy, parsed, error));
     CHECK(near(parsed.crt_amount, defaults.crt_amount));
 
@@ -3744,6 +3907,7 @@ int main() {
     test_rng();
     test_ray_box();
     test_world_raycast_and_movement();
+    test_plan_editing_and_save_state();
     test_game_interaction_reload_and_random_walk();
     test_inventory_key_puzzle();
     test_multiple_enemies_and_pacing();

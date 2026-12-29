@@ -118,7 +118,7 @@ struct MapLight {
     float intensity = 0.0f;
 };
 
-enum class ViewUi { None, Menu, Overlay, Failed, Note };
+enum class ViewUi { None, Menu, Overlay, Failed, Note, Plan };
 
 struct MapView {
     std::string name;

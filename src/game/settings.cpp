@@ -40,18 +40,33 @@ bool read_bool(const JsonValue& root, const char* key, bool& out, std::string& e
     return true;
 }
 
-bool read_key_bindings(const JsonValue& root, KeyBindings& out, std::string& error) {
+bool read_key_bindings(const JsonValue& root, KeyBindings& out, int file_version, std::string& error) {
     const JsonValue* keys = root.member("key_bindings");
-    if (keys == nullptr || !keys->is_array() || keys->items.size() != kControlActionCount) {
-        return fail(error, "key_bindings must contain exactly " + std::to_string(kControlActionCount) + " key codes");
+    const std::size_t expected = file_version == 4 ? kControlActionCount - 1u : kControlActionCount;
+    if (keys == nullptr || !keys->is_array() || keys->items.size() != expected) {
+        return fail(error, "key_bindings must contain exactly " + std::to_string(expected) + " key codes");
     }
-    for (std::size_t i = 0; i < kControlActionCount; ++i) {
+    for (std::size_t i = 0; i < expected; ++i) {
         const JsonValue& value = keys->items[i];
         if (!value.is_number() || !std::isfinite(value.number) ||
             std::floor(value.number) != value.number || value.number < 0.0 || value.number > 512.0) {
             return fail(error, "key_bindings entries must be integer key codes");
         }
         out.keys[i] = static_cast<int>(value.number);
+    }
+    if (file_version == 4) {
+        const auto duplicate = [&](int key) {
+            for (std::size_t i = 0; i < expected; ++i) if (out.keys[i] == key) return true;
+            return false;
+        };
+        if (duplicate(out.keys[kControlActionCount - 1u])) {
+            int replacement = -1;
+            for (int key = 65; key <= 90; ++key) {
+                if (!duplicate(key)) { replacement = key; break; }
+            }
+            if (replacement < 0) return fail(error, "could not migrate a free plan key binding");
+            out.keys[kControlActionCount - 1u] = replacement;
+        }
     }
     return true;
 }
@@ -192,7 +207,7 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
     const JsonValue* version = root.member("version");
     if (version == nullptr || !version->is_number() || !std::isfinite(version->number) ||
         (version->number != 1.0 && version->number != 2.0 && version->number != 3.0 &&
-         version->number != static_cast<double>(kSettingsVersion))) {
+         version->number != 4.0 && version->number != static_cast<double>(kSettingsVersion))) {
         return fail(error, "unsupported settings version");
     }
     const int file_version = static_cast<int>(version->number);
@@ -226,7 +241,7 @@ bool settings_from_json(const std::string& text, Settings& out, std::string& err
     }
     if (file_version >= 4 &&
         (!read_bool(root, "sound_captions", parsed.sound_captions, error) ||
-         !read_key_bindings(root, parsed.bindings, error))) return false;
+         !read_key_bindings(root, parsed.bindings, file_version, error))) return false;
     if (!settings_validate(parsed, error)) return false;
     out = parsed;
     return true;

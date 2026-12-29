@@ -2014,8 +2014,8 @@ def main():
         pitch = float(raw_pitch)
         flashlight = need_bool(raw.get("flashlight", False), f"views[{index}].flashlight")
         ui = raw.get("ui", "none")
-        if ui not in ("none", "menu", "overlay", "failed", "note"):
-            fail(f"views[{index}].ui must be none, menu, overlay, failed or note")
+        if ui not in ("none", "menu", "overlay", "failed", "note", "plan"):
+            fail(f"views[{index}].ui must be none, menu, overlay, failed, note or plan")
         views_out.append({
             "name": vname,
             "pos": [round_out(v) for v in pos],

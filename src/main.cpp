@@ -467,14 +467,16 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         if (debug_keys.toggle_colliders) show_colliders = !show_colliders;
         if (debug_keys.toggle_draft_walls) show_draft_walls = !show_draft_walls;
         if (debug_keys.cycle_post) preset_index = (preset_index + 1) % sb::kPostPresetCount;
-        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed) {
+        if (debug_keys.toggle_noclip && view == nullptr && menu.page == sb::MenuPage::Closed &&
+            !game.failed && !game.plan.open) {
             sb::game_set_noclip(game, !game.noclip);
         }
         const bool reload_requested =
             debug_keys.reload_assets && (view != nullptr || menu.page == sb::MenuPage::Closed);
 
         if (view == nullptr) {
-            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed && sb::inventory_key_pressed(user_settings);
+            const bool open_inventory = menu.page == sb::MenuPage::Closed && !game.failed &&
+                                         !game.plan.open && sb::inventory_key_pressed(user_settings);
             if (open_inventory) {
                 sb::menu_open_inventory(menu, inventory_entries(game));
                 if (mouse_captured) {
@@ -487,7 +489,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                 mouse_captured = true;
                 suppress_look = true;
             } else if (debug_keys.pause && menu.page == sb::MenuPage::Closed && !game.failed &&
-                       game.reading_note < 0) {
+                       game.reading_note < 0 && !game.plan.open) {
                 sb::menu_open(menu, false, save_available);
                 if (mouse_captured) {
                     sb::capture_mouse(false);
@@ -588,7 +590,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
                     frame_input.look_dy = 0.0f;
                     suppress_look = false;
                 }
-                sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+                if (!game.plan.open && !frame_input.plan) {
+                    sb::game_apply_look(game, frame_input.look_dx, frame_input.look_dy, config);
+                }
                 if (user_settings.crouch_toggle) {
                     if (frame_input.crouch && !crouch_was_down) crouch_latched = !crouch_latched;
                     crouch_was_down = frame_input.crouch;
@@ -702,6 +706,7 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         debug.animation_time = (static_cast<float>(game.tick_count) + alpha) / 60.0f;
         debug.enemy_lunge = game.failed;
         debug.world = &game.world;
+        debug.interpolation_alpha = alpha;
         debug.player_pos = sb::game_player_render_position(game, alpha);
         debug.player_half_extent = config.player.half_extent;
         debug.player_height = config.player.height;
@@ -781,7 +786,24 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         sb::UiFrame ui;
         ui.menu = &menu;
         ui.settings = &user_settings;
-        ui.hud.visible = view == nullptr && menu.page == sb::MenuPage::Closed && !game.failed;
+        ui.hud.visible = view == nullptr && menu.page == sb::MenuPage::Closed &&
+                         !game.failed && !game.plan.open;
+        ui.plan.visible = game.plan.open || (view != nullptr && view->ui == sb::ViewUi::Plan);
+        ui.plan.cursor = game.plan.cursor;
+        ui.plan.lines_in_hand = game.plan.lines_in_hand;
+        ui.plan.visited_rooms = game.plan.visited_rooms;
+        if (view != nullptr) {
+            for (std::size_t i = 0; i < game.map.plan_rooms.size() && i < 32u; ++i) {
+                const float* rect = game.map.plan_rooms[i].rect;
+                if (camera.pos.x >= rect[0] && camera.pos.x < rect[2] &&
+                    camera.pos.z >= rect[1] && camera.pos.z < rect[3]) {
+                    ui.plan.visited_rooms |= (uint32_t{1} << i);
+                }
+            }
+        }
+        ui.plan.result_key = sb::plan_result_key(game.plan.last_result);
+        ui.plan.player_pos = view != nullptr ? camera.pos : game.player.pos;
+        ui.plan.player_yaw = view != nullptr ? view->yaw : game.player.yaw_degrees;
         if (ui.hud.visible) {
             for (const sb::MapPickup& pickup : game.map.pickups) {
                 if (sb::game_has_item(game, pickup.id)) {

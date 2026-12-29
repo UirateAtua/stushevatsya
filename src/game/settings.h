@@ -7,7 +7,7 @@
 
 namespace sb {
 
-constexpr int kSettingsVersion = 4;
+constexpr int kSettingsVersion = 5;
 
 // User settings persisted as versioned JSON. All fields are validated on load;
 // a corrupt file or an unknown version is discarded for defaults.
@@ -23,6 +23,7 @@ enum class ControlAction : uint8_t {
     UseBattery,
     ThrowItem,
     Inventory,
+    Plan,
     Count,
 };
 
@@ -30,7 +31,7 @@ constexpr std::size_t kControlActionCount = static_cast<std::size_t>(ControlActi
 
 struct KeyBindings {
     // Raylib/GLFW key codes; kept as integers so game_core stays platform-free.
-    std::array<int, kControlActionCount> keys{{87, 83, 65, 68, 69, 70, 340, 341, 82, 71, 73}};
+    std::array<int, kControlActionCount> keys{{87, 83, 65, 68, 69, 70, 340, 341, 82, 71, 73, 81}};
 };
 
 struct Settings {

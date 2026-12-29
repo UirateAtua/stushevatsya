@@ -49,6 +49,7 @@ add_library(game_core STATIC
     src/world/navigation.cpp
     src/world/world.cpp
     src/game/input.cpp
+    src/game/plan.cpp
     src/game/game.cpp
     src/game/enemy.cpp
     src/game/smoke.cpp

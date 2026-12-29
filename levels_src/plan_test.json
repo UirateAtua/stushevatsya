@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "name": "plan_test",
+  "title": "PLAN TEST",
+  "grid": 0.5,
+  "ceiling_height": 2.5,
+  "chunk_size": 4,
+  "ambient": [0.08, 0.09, 0.08],
+  "spawn": {"pos": [1.5, 0.0, 2.5], "yaw_degrees": 90},
+  "fog": {"color": [0.025, 0.035, 0.03], "start": 2, "end": 18},
+  "rooms": [
+    {"id": "left_room", "rect": [0.5, 0.5, 3.0, 4.5],
+     "floor": "stained_concrete", "wall": "dirty_tile", "ceiling": "ceiling_panel"},
+    {"id": "right_room", "rect": [3.5, 0.5, 6.0, 4.5],
+     "floor": "stained_concrete", "wall": "dirty_tile", "ceiling": "ceiling_panel"}
+  ],
+  "openings": [],
+  "draft_walls": [
+    {"id": "paper_gap", "kind": "pencil", "rect": [3.0, 1.5, 3.5, 3.5],
+     "material": "dirty_tile", "drawn": false}
+  ],
+  "line_stock": 1,
+  "smudge_seconds": 20,
+  "doors": [],
+  "triggers": [],
+  "objectives": [],
+  "pickups": [],
+  "props": [],
+  "lights": [
+    {"id": "left_light", "pos": [1.7, 2.1, 2.5], "color": [0.55, 0.8, 0.55], "radius": 7, "intensity": 1.5},
+    {"id": "right_light", "pos": [4.8, 2.1, 2.5], "color": [0.6, 0.65, 0.9], "radius": 7, "intensity": 1.2}
+  ],
+  "views": [
+    {"name": "plan", "pos": [1.5, 1.6, 2.5], "yaw": 90, "pitch": -4, "flashlight": false, "ui": "plan"},
+    {"name": "world", "pos": [1.5, 1.6, 2.5], "yaw": 0, "pitch": -4, "flashlight": false, "ui": "none"}
+  ],
+  "strings": {}
+}

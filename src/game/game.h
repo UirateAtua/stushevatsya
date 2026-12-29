@@ -10,6 +10,7 @@
 #include "core/rng.h"
 #include "game/enemy.h"
 #include "game/input.h"
+#include "game/plan.h"
 #include "game/sound.h"
 #include "world/world.h"
 
@@ -70,6 +71,13 @@ struct CampaignMapState {
     std::vector<std::string> scare_ids;
     std::vector<uint8_t> scare_triggered;
     std::vector<uint8_t> scare_pending;
+    std::vector<std::string> draft_wall_ids;
+    std::vector<uint8_t> draft_wall_drawn;
+    std::vector<uint8_t> draft_wall_set;
+    std::vector<float> draft_wall_progress;
+    std::vector<uint8_t> plan_order;
+    int plan_lines_in_hand = 0;
+    uint32_t plan_visited_rooms = 0;
 };
 
 struct GameConfig {
@@ -137,6 +145,7 @@ enum class GameMessage {
 struct GameState {
     RuntimeMap map;
     World world;
+    PlanState plan;
     PlayerState player;
     EnemyState enemy;
     std::vector<EnemyState> additional_enemies;

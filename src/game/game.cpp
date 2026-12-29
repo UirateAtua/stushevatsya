@@ -250,6 +250,7 @@ bool initialize_owned_map(GameState& game, uint64_t seed, const GameConfig& conf
     game.fail_count = 0;
     game.door_target_before.assign(game.world.doors.size(), 0);
     game.door_progress_before.assign(game.world.doors.size(), 0.0f);
+    plan_initialize(game.plan, game.map);
     return true;
 }
 
@@ -291,13 +292,23 @@ CampaignMapState campaign_capture_map(const GameState& game) {
     state.scare_triggered = game.scare_triggered;
     state.scare_pending = game.scare_pending;
     for (const MapScare& scare : game.map.scares) state.scare_ids.push_back(scare.id);
+    state.plan_lines_in_hand = game.plan.lines_in_hand;
+    state.plan_visited_rooms = game.plan.visited_rooms;
+    state.plan_order = game.plan.order;
+    for (std::size_t i = 0; i < game.map.draft_walls.size() && i < game.world.drafts.size(); ++i) {
+        state.draft_wall_ids.push_back(game.map.draft_walls[i].id);
+        state.draft_wall_drawn.push_back(game.world.drafts[i].drawn ? 1u : 0u);
+        state.draft_wall_set.push_back(game.world.drafts[i].set ? 1u : 0u);
+        state.draft_wall_progress.push_back(game.world.drafts[i].progress);
+    }
     return state;
 }
 
 bool game_enter_level(const GameState& current, const RuntimeMap& next_map, const GameConfig& config,
                       GameState& out, std::string& error) {
     error.clear();
-    if (current.failed || current.noclip || current.hiding_spot >= 0 || current.reading_note >= 0) {
+    if (current.failed || current.noclip || current.hiding_spot >= 0 ||
+        current.reading_note >= 0 || current.plan.open) {
         error = "cannot change levels while the player is in a modal or failed state";
         return false;
     }
@@ -341,7 +352,15 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
             saved->trigger_fired.size() != next.map.triggers.size() ||
             saved->scare_ids.size() != next.map.scares.size() ||
             saved->scare_triggered.size() != next.map.scares.size() ||
-            saved->scare_pending.size() != next.map.scares.size()) {
+            saved->scare_pending.size() != next.map.scares.size() ||
+             saved->draft_wall_ids.size() != next.map.draft_walls.size() ||
+             saved->draft_wall_drawn.size() != next.map.draft_walls.size() ||
+             saved->draft_wall_set.size() != next.map.draft_walls.size() ||
+             saved->draft_wall_progress.size() != next.map.draft_walls.size() ||
+             saved->plan_lines_in_hand < 0 ||
+             saved->plan_lines_in_hand > next.map.line_stock + static_cast<int>(next.map.draft_walls.size()) ||
+             saved->plan_order.size() > next.map.draft_walls.size() ||
+             saved->plan_lines_in_hand + static_cast<int>(saved->plan_order.size()) != next.map.line_stock) {
             error = "saved progress for destination map has incompatible array sizes";
             return false;
         }
@@ -376,6 +395,60 @@ bool game_enter_level(const GameState& current, const RuntimeMap& next_map, cons
                 return false;
             }
         }
+        for (std::size_t i = 0; i < next.map.draft_walls.size(); ++i) {
+            if (saved->draft_wall_ids[i] != next.map.draft_walls[i].id ||
+                saved->draft_wall_drawn[i] > 1u || saved->draft_wall_set[i] > 1u ||
+                !std::isfinite(saved->draft_wall_progress[i]) ||
+                saved->draft_wall_progress[i] < 0.0f || saved->draft_wall_progress[i] > 1.0f ||
+                (saved->draft_wall_set[i] != 0u &&
+                 (!next.map.draft_walls[i].set || next.map.draft_walls[i].kind != "pencil" ||
+                  saved->draft_wall_drawn[i] == 0u))) {
+                error = "saved progress for destination map has incompatible draft-wall data";
+                return false;
+            }
+            MapDraftWall& authored = next.map.draft_walls[i];
+            DraftWallState& state = next.world.drafts[i];
+            authored.drawn = saved->draft_wall_drawn[i] != 0u;
+            authored.set = saved->draft_wall_set[i] != 0u;
+            state.drawn = authored.drawn;
+            state.set = authored.set;
+            state.progress = saved->draft_wall_progress[i];
+            state.prev_progress = state.progress;
+        }
+        std::vector<uint8_t> seen_order(next.map.draft_walls.size(), 0u);
+        for (uint8_t slot : saved->plan_order) {
+            if (static_cast<std::size_t>(slot) >= next.map.draft_walls.size() ||
+                seen_order[slot] != 0u ||
+                next.map.draft_walls[slot].kind != "pencil" ||
+                saved->draft_wall_drawn[slot] == 0u || saved->draft_wall_set[slot] != 0u) {
+                error = "saved plan order contains an invalid draft wall";
+                return false;
+            }
+            const std::string& pair_id = next.map.draft_walls[slot].pair;
+            if (!pair_id.empty()) {
+                for (uint8_t previous = 0; previous < seen_order.size(); ++previous) {
+                    if (seen_order[previous] != 0u && next.map.draft_walls[previous].id == pair_id) {
+                        error = "saved plan order contains both halves of a paired line";
+                        return false;
+                    }
+                }
+            }
+            seen_order[slot] = 1u;
+        }
+        const std::size_t room_count = next.map.plan_rooms.size();
+        const uint32_t valid_rooms = room_count >= 32u ? 0xffffffffu :
+            (room_count == 0u ? 0u : (uint32_t{1} << room_count) - 1u);
+        if ((saved->plan_visited_rooms & ~valid_rooms) != 0u) {
+            error = "saved plan visitation references a missing room";
+            return false;
+        }
+        next.plan.lines_in_hand = saved->plan_lines_in_hand;
+        next.plan.visited_rooms = saved->plan_visited_rooms;
+        next.plan.order = saved->plan_order;
+        next.plan.open = false;
+        next.plan.cursor = -1;
+        world_rebuild_nav(next.world);
+
         next.pickup_taken = saved->pickup_taken;
         next.note_read = saved->note_read;
         next.trigger_fired = saved->trigger_fired;
@@ -441,6 +514,7 @@ bool game_reload(GameState& game, const RuntimeMap& map, const GameConfig& confi
     Vec3 new_pos = keep_pos ? stand_pos : Vec3{new_map.spawn_pos[0], new_map.spawn_pos[1], new_map.spawn_pos[2]};
     game.map = std::move(new_map);
     game.world = std::move(new_world);
+    plan_initialize(game.plan, game.map);
     game.enemy = std::move(new_enemy);
     game.player.pos = new_pos;
     game.player.prev_pos = new_pos;
@@ -832,6 +906,42 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     // Reading a note and hiding are modal: they consume E and lock the body,
     // while doors, bottles and the enemy keep simulating around the player.
     PlayerInput tick_input = input;
+    plan_mark_player_room(game);
+    if (game.plan.open) {
+        if (input.plan || input.plan_close) {
+            game.plan.open = false;
+            game.plan.last_result = PlanResult::None;
+        } else {
+            if (input.plan_step_x != 0 || input.plan_step_north != 0) {
+                plan_move_cursor(game, input.plan_step_x, input.plan_step_north);
+                game.plan.last_result = PlanResult::None;
+            }
+            if (input.interact && game.plan.cursor >= 0) {
+                plan_toggle_wall(game, game.plan.cursor, config);
+            }
+        }
+    } else if (input.plan && game.reading_note < 0 && game.hiding_spot < 0 &&
+               !game.hide_transition_valid) {
+        game.plan.open = true;
+        game.plan.cursor = -1;
+        game.plan.last_result = PlanResult::None;
+        plan_move_cursor(game, 0, 0);
+    }
+    if (game.plan.open) {
+        tick_input.move_forward = 0.0f;
+        tick_input.move_right = 0.0f;
+        tick_input.look_dx = 0.0f;
+        tick_input.look_dy = 0.0f;
+        tick_input.faster = false;
+        tick_input.interact = false;
+        tick_input.flashlight = false;
+        tick_input.move_up = false;
+        tick_input.move_down = false;
+        tick_input.crouch = false;
+        tick_input.use_battery = false;
+        tick_input.throw_item = false;
+    }
+    plan_tick_walls(game, dt);
     if (game.reading_note >= 0) {
         if (input.interact) {
             game.reading_note = -1;

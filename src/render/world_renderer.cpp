@@ -1053,14 +1053,26 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         }
     }
 
-    for (const GpuDraftWall& draft : scene.drafts) {
-        if (!draft.drawn || draft.parts.empty()) continue;
+    for (std::size_t i = 0; i < scene.drafts.size(); ++i) {
+        const GpuDraftWall& draft = scene.drafts[i];
+        if (draft.parts.empty()) continue;
+        float progress = draft.drawn ? 1.0f : 0.0f;
+        float height = 0.0f;
+        if (debug.world != nullptr && i < debug.world->drafts.size()) {
+            const DraftWallState& state = debug.world->drafts[i];
+            progress = state.prev_progress +
+                       (state.progress - state.prev_progress) * std::clamp(debug.interpolation_alpha, 0.0f, 1.0f);
+            height = state.box.max[1] - state.box.min[1];
+        }
+        progress = std::clamp(progress, 0.0f, 1.0f);
+        if (progress <= 0.0001f) continue;
         float draft_tint[3] = {draft.tint[0], draft.tint[1], draft.tint[2]};
         SetShaderValue(renderer.world_shader, renderer.loc_tint, draft_tint, SHADER_UNIFORM_VEC3);
+        const Matrix transform = matrix_translate(0.0f, (progress - 1.0f) * height, 0.0f);
         for (const GpuPart& part : draft.parts) {
             draw_indexed(renderer, scene.meshes[static_cast<std::size_t>(part.mesh_index)],
                          scene.textures[static_cast<std::size_t>(part.texture_index)].texture,
-                         matrix_identity(), stats);
+                         transform, stats);
         }
     }
 
@@ -1256,6 +1268,14 @@ bool renderer_draw(WorldRenderer& renderer, const GpuScene& scene, const Runtime
         rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
         BeginBlendMode(BLEND_ALPHA);
         ui_draw_overlay(map, ui.overlay, renderer.window_w, renderer.window_h);
+        EndBlendMode();
+    }
+    if (ui.plan.visible) {
+        rlDisableDepthTest();
+        rlSetTexture(0);
+        rlSetShader(rlGetShaderIdDefault(), rlGetShaderLocsDefault());
+        BeginBlendMode(BLEND_ALPHA);
+        ui_draw_plan(map, ui.plan, renderer.window_w, renderer.window_h);
         EndBlendMode();
     }
 

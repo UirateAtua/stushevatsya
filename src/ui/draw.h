@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "assets/map.h"
 #include "core/math.h"
 #include "game/settings.h"
@@ -44,6 +46,16 @@ struct NoteInfo {
     const char* label = nullptr;  // note pickup label, shown as the heading
 };
 
+struct PlanInfo {
+    bool visible = false;
+    int cursor = -1;
+    int lines_in_hand = 0;
+    uint32_t visited_rooms = 0;
+    const char* result_key = nullptr;
+    Vec3 player_pos{};
+    float player_yaw = 0.0f;
+};
+
 struct OverlayInfo {
     bool visible = false;
     float fps = 0.0f;
@@ -76,5 +88,6 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height);
 void ui_draw_failed(const RuntimeMap& map, const FailedInfo& info, int width, int height);
 void ui_draw_note(const RuntimeMap& map, const NoteInfo& info, int width, int height);
+void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int height);
 
 }  // namespace sb

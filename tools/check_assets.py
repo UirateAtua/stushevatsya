@@ -126,8 +126,8 @@ def check_map(assets_root, map_path, required_views):
 
     parts = 0
     for group in ("chunks", "doors", "pickups", "draft_walls"):
-        # Pickups were added in M3; older maps may omit the optional array.
-        entries = data.get(group, [] if group == "pickups" else None)
+        # Pickups and draft walls are optional for maps that do not use them.
+        entries = data.get(group, [] if group in ("pickups", "draft_walls") else None)
         if not isinstance(entries, list):
             errors.append(f"{label}: missing or invalid {group} list")
             continue

@@ -400,8 +400,8 @@ void test_map_validation() {
                                  R"JSON("kind": "invalid")JSON"));
         CHECK(rejects_draft_edit(R"JSON("plan_rooms": [{"id": "r", "rect": [0, 0, 6, 6]}])JSON",
                                  R"JSON("plan_rooms": [{"id": "r", "rect": [0.1, 0, 6, 6]}])JSON"));
-        CHECK(rejects_draft_edit(R"JSON("kind": "pencil", "drawn": true)JSON",
-                                 R"JSON("kind": "pencil", "drawn": true, "pair": "missing")JSON"));
+        CHECK(rejects_draft_edit(R"JSON("kind": "pencil", "drawn": true, "set": false)JSON",
+                                 R"JSON("kind": "pencil", "drawn": true, "set": false, "pair": "missing")JSON"));
     }
 
     std::string authored_audio_zones = kValidMap;

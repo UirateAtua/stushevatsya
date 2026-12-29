@@ -983,12 +983,12 @@ def main():
     smudge_seconds = float(raw_smudge_seconds)
     if raw_draft_walls and "line_stock" not in level:
         fail("line_stock is required when draft_walls are authored")
-    plan_rooms_out = [
+    plan_rooms_out = ([
         {"id": room["id"],
          "rect": [round_out(room["ix0"] * GRID), round_out(room["iz0"] * GRID),
                   round_out(room["ix1"] * GRID), round_out(room["iz1"] * GRID)]}
         for room in rooms
-    ]
+    ] if raw_draft_walls else [])
     if raw_draft_walls:
         if len(rooms) > 32:
             fail("a floor with draft walls may contain at most 32 plan rooms")

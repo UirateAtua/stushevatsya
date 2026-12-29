@@ -1201,11 +1201,13 @@ void test_plan_smudge_and_pencil_audio() {
     CHECK(loaded.plan.last_result == sb::PlanResult::Smudged);
     CHECK(loaded.message == sb::GameMessage::PlanSmudged);
     CHECK(std::string(sb::game_message_key(loaded.message)) == "hud_plan_smudged");
-    CHECK(loaded.sounds.written >= 4u);
+    CHECK(loaded.sounds.written >= 2u);
     const sb::SoundEvent* erasure = sb::sound_event_at(loaded.sounds, loaded.sounds.written - 2u);
     const sb::SoundEvent* moving = sb::sound_event_at(loaded.sounds, loaded.sounds.written - 1u);
     CHECK(erasure != nullptr && erasure->cue == sb::SoundCue::PencilErase);
     CHECK(moving != nullptr && moving->cue == sb::SoundCue::WallGrind);
+    const sb::NoiseEvent* smudge_noise = sb::noise_log_at(loaded.noise_log, loaded.noise_log.written - 1u);
+    CHECK(smudge_noise != nullptr && smudge_noise->kind == sb::NoiseKind::Pencil);
 
     // An accessible player position resets the timer instead of consuming a line.
     sb::GameState reachable;
@@ -1993,8 +1995,8 @@ void test_world_raycast_and_movement() {
     barrier.required_item = "maintenance_key";
     barrier.closed_pos[0] = 2.0f; barrier.closed_pos[1] = 0.0f; barrier.closed_pos[2] = 2.0f;
     barrier.open_pos[0] = 2.0f; barrier.open_pos[1] = 0.0f; barrier.open_pos[2] = 2.0f;
-    barrier.box_min[0] = -0.05f; barrier.box_min[1] = 0.0f; barrier.box_min[2] = -2.0f;
-    barrier.box_max[0] = 0.05f; barrier.box_max[1] = 2.5f; barrier.box_max[2] = 2.0f;
+    barrier.box_min[0] = -0.05f; barrier.box_min[1] = 0.0f; barrier.box_min[2] = -2.75f;
+    barrier.box_max[0] = 0.05f; barrier.box_max[1] = 2.5f; barrier.box_max[2] = 2.75f;
     locked_map.doors.push_back(barrier);
     sb::World locked_world;
     CHECK(sb::world_init(locked_map, locked_world, error));

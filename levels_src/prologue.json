@@ -166,6 +166,41 @@
   "puzzle_goal_rooms": [
     "corridor"
   ],
+  "enemy": {
+    "archetype": "stalker",
+    "spawn": {
+      "pos": [
+        7.75,
+        0,
+        4
+      ],
+      "yaw_degrees": 180
+    },
+    "patrol": [
+      {
+        "pos": [
+          7.25,
+          4
+        ],
+        "wait": 0.6
+      },
+      {
+        "pos": [
+          8.25,
+          4
+        ],
+        "wait": 0.8
+      },
+      {
+        "pos": [
+          8.25,
+          1
+        ],
+        "wait": 0.5
+      }
+    ],
+    "wake_flag": "cap_knocked"
+  },
   "mesh_props": [
     {
       "id": "night_desk_wall_phone",

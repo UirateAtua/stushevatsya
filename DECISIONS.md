@@ -772,3 +772,7 @@ The Relay fixture removes four loose decorative mesh props and adds static AABB 
   so the opening keeps the approved order. This changes the map signature.
 - Story line timers wait while the plan or a note covers the caption.
 - HUD and plan hints show the bound keys.
+- The prologue stalker is restored, but spawns and patrols behind the inked stair cap. Her
+  old corridor spawn caught the player 0.4 s after the knock.
+- Wake-flag enemies are woken before a save's enemy state is read, and checkpoint triggers
+  are captured even while the plan is open.

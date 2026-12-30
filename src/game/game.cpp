@@ -1668,10 +1668,13 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
         }
     }
     ++game.tick_count;
-    if (checkpoint_requested && !game.failed && !game.noclip && !game.plan.open &&
-        game.requested_level.empty()) {
+    if (checkpoint_requested && !game.failed && !game.noclip && game.requested_level.empty()) {
+        // Snapshots never keep the plan open, so lower it just for the capture.
+        const bool plan_was_open = game.plan.open;
+        game.plan.open = false;
         std::string ignored;
         game_set_checkpoint(game, ignored);
+        game.plan.open = plan_was_open;
     }
 }
 

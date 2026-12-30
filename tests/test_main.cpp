@@ -3466,10 +3466,10 @@ void add_cooked_test_enemy(sb::RuntimeMap& map) {
     map.enemies.assign(1u, enemy);
 }
 
-void test_cooked_authored_maps_have_no_enemy_spawns() {
+void test_cooked_authored_enemy_spawns() {
     const std::vector<std::filesystem::path> paths = find_cooked_map_paths();
     if (paths.empty()) {
-        skip_optional_content_test("authored maps have no enemy spawns");
+        skip_optional_content_test("authored enemy spawns");
         return;
     }
     bool saw_prologue = false;
@@ -3482,9 +3482,11 @@ void test_cooked_authored_maps_have_no_enemy_spawns() {
             CHECK(false);
             continue;
         }
-        CHECK(!map.has_enemy);
-        CHECK(map.enemies.empty());
+        // Only the prologue has an enemy for now.
+        CHECK(map.has_enemy == (map.name == "prologue"));
+        CHECK(map.enemies.size() == (map.name == "prologue" ? 1u : 0u));
         if (map.name == "prologue") {
+            CHECK(map.enemy.wake_flag == "cap_knocked");
             saw_prologue = true;
             CHECK(map.phones.size() == 1u);
             CHECK(map.draft_walls.size() == 2u);
@@ -3842,7 +3844,27 @@ void test_prologue_save_and_story_order() {
     game.player.pos = game.player.prev_pos = sb::Vec3{4.7f, 0.0f, 2.5f};
     for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle, config);
     CHECK(game.world.drafts[1].drawn);
+    CHECK(game.enemy.active);
     CHECK(round_trips());
+
+    // The knock can fire with the plan still up; it must still checkpoint, and
+    // neither that run nor a retry may let her reach the player through the cap.
+    CHECK(sb::game_start(game, map, 7u, config, error));
+    game.campaign_flags.push_back("foreman_finished");
+    game.player.pos = game.player.prev_pos = sb::Vec3{4.7f, 0.0f, 2.5f};
+    sb::plan_mark_player_room(game);
+    game.plan.open = true;
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Erased);
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Drawn);
+    sb::game_tick(game, idle, config);
+    CHECK(game.plan.open && game.enemy.active);
+    CHECK(game.checkpoint.has_value() && !game.checkpoint->flags.empty());
+    for (int tick = 0; tick < 3600; ++tick) sb::game_tick(game, idle, config);
+    CHECK(!game.failed);
+    CHECK(sb::game_retry(game, config, error));
+    CHECK(game.enemy.active && game.player.pos.x > 3.5f);
+    for (int tick = 0; tick < 3600; ++tick) sb::game_tick(game, idle, config);
+    CHECK(!game.failed);
 
     // Dialogue must not run out while the plan hides its caption.
     CHECK(sb::game_start(game, map, 7u, config, error));
@@ -4363,7 +4385,7 @@ int main() {
     test_game_noclip_sounds_and_events();
     test_hiding_spots_and_notes();
     test_map_hiding_and_note_validation();
-    test_cooked_authored_maps_have_no_enemy_spawns();
+    test_cooked_authored_enemy_spawns();
     test_cooked_enemy_integration();
     test_cooked_map_save_load_round_trip();
     test_cooked_headless_smoke();

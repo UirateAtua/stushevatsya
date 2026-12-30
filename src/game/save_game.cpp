@@ -1711,6 +1711,8 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
         }
     }
 
+    // game_start left wake-flag enemies dormant; apply the restored flags first.
+    game_sync_enemy_wake(restored, config);
     const JsonValue* enemy = member(root, "enemy", error);
     if (enemy == nullptr || !enemy->is_object() || !read_enemy(*enemy, restored.enemy, error)) return false;
     const JsonValue* additional_enemies = member(root, "additional_enemies", error);

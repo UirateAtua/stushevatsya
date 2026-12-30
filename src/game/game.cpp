@@ -1077,7 +1077,9 @@ void game_tick(GameState& game, const PlayerInput& input, const GameConfig& conf
     }
     bool story_line_finished_this_tick = false;
     if (game.message == GameMessage::StoryLine) {
-        if (game.message_ticks > 0) --game.message_ticks;
+        // Captions are not drawn under the plan or a note, so the line waits there.
+        const bool caption_covered = game.plan.open || game.reading_note >= 0;
+        if (game.message_ticks > 0 && !caption_covered) --game.message_ticks;
         if (game.message_ticks == 0) {
             if (!game.story_queue.empty()) {
                 const QueuedStoryLine& finished = game.story_queue.front();

@@ -676,9 +676,7 @@
   "strings": {
     "msg_test_area": "TEST TRIGGER",
     "objective_key": "FIND THE KEY",
-    "objective_switch": "USE THE SWITCH",
-    "failed_title": "SIGNAL LOST",
-    "failed_body": "Something heard you. It found you."
+    "objective_switch": "USE THE SWITCH"
   },
   "scares": [],
   "mesh_props": [],

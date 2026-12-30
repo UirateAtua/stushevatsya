@@ -763,3 +763,12 @@ The Relay fixture removes four loose decorative mesh props and adds static AABB 
   lose decorative props; Relay pickups stay and are placed on the floor. The prologue
   keeps its story phone and radio. Player/enemy footstep captions are hidden without
   changing footstep audio or gameplay noise.
+
+## M20 playability fixes
+- The windowed game now resolves the default map the same way headless runs do (prologue).
+- Loading replaces the authored pencil-line order with the saved one. Saves made on the
+  prologue before this change were never loadable.
+- The prologue partition needs `foreman_finished`, and the stair cap needs `cap_knocked`,
+  so the opening keeps the approved order. This changes the map signature.
+- Story line timers wait while the plan or a note covers the caption.
+- HUD and plan hints show the bound keys.

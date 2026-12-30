@@ -19,6 +19,7 @@ struct FailedInfo {
 };
 
 struct HudInfo {
+    const Settings* settings = nullptr;  // names the bound keys in hints
     bool visible = false;
     bool has_item = false;
     bool has_flashlight = false;
@@ -43,12 +44,14 @@ struct HudInfo {
 // The readable-note overlay. Draws into the internal target after post, like
 // the menu; `text` is the level-authored note body (no wrapping applied yet).
 struct NoteInfo {
+    const Settings* settings = nullptr;  // names the bound keys in hints
     bool visible = false;
     const char* text = nullptr;
     const char* label = nullptr;  // note pickup label, shown as the heading
 };
 
 struct PlanInfo {
+    const Settings* settings = nullptr;  // names the bound keys in hints
     bool visible = false;
     int cursor = -1;
     int lines_in_hand = 0;

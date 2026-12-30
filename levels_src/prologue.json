@@ -80,7 +80,8 @@
       "drawn": true,
       "set": false,
       "drawn_flag": "corridor_redrawn",
-      "erased_flag": "corridor_opened"
+      "erased_flag": "corridor_opened",
+      "requires_flag": "foreman_finished"
     },
     {
       "id": "stair_capped_ink",
@@ -94,7 +95,7 @@
       "material": "painted_metal",
       "drawn": false,
       "set": false,
-      "requires_flag": "corridor_redrawn"
+      "requires_flag": "cap_knocked"
     }
   ],
   "line_stock": 1,

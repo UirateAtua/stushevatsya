@@ -1,5 +1,8 @@
 #include "ui/draw.h"
 
+#include <vector>
+#include <utility>
+#include <string>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -86,6 +89,65 @@ const char* settings_label_key(SettingsRow row) {
         case SettingsRow::Back: return "settings_back";
     }
     return "settings_back";
+}
+
+void key_name(int key, char* out, std::size_t size) {
+    if ((key >= 65 && key <= 90) || (key >= 48 && key <= 57)) {
+        std::snprintf(out, size, "%c", key);
+        return;
+    }
+    const char* name = key == 32 ? "SPACE" : key == 262 ? "RIGHT" :
+                       key == 263 ? "LEFT" : key == 264 ? "DOWN" :
+                       key == 265 ? "UP" : key == 340 ? "LSHIFT" :
+                       key == 341 ? "LCTRL" : key == 342 ? "LALT" :
+                       key == 344 ? "RSHIFT" : key == 345 ? "RCTRL" :
+                       key == 346 ? "RALT" : "?";
+    std::snprintf(out, size, "%s", name);
+}
+
+// Fills {interact}, {plan} and {move} with the player's current bindings.
+std::string with_keys(std::string value, const Settings* settings) {
+    const Settings fallback = settings_defaults();
+    const Settings& keys = settings != nullptr ? *settings : fallback;
+    const auto label = [&](ControlAction action) {
+        char name[24];
+        key_name(settings_key_binding(keys, action), name, sizeof(name));
+        return std::string(name);
+    };
+    std::string move = label(ControlAction::MoveForward) + label(ControlAction::MoveLeft) +
+                       label(ControlAction::MoveBackward) + label(ControlAction::MoveRight);
+    if (move.size() > 4u) move = "MOVE KEYS";
+    const std::pair<const char*, std::string> tokens[] = {
+        {"{interact}", label(ControlAction::Interact)},
+        {"{plan}", label(ControlAction::Plan)},
+        {"{move}", move},
+    };
+    for (const auto& token : tokens) {
+        const std::size_t at = value.find(token.first);
+        if (at != std::string::npos) value.replace(at, std::strlen(token.first), token.second);
+    }
+    return value;
+}
+
+std::vector<std::string> wrap_lines(Font font, const std::string& value, float size, float max_width) {
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t at = 0;
+    while (at < value.size()) {
+        std::size_t end = value.find(' ', at);
+        if (end == std::string::npos) end = value.size();
+        const std::string word = value.substr(at, end - at);
+        const std::string joined = line.empty() ? word : line + " " + word;
+        if (!line.empty() && text_size(font, joined.c_str(), size, 1.0f).x > max_width) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = joined;
+        }
+        at = end + 1;
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
 }
 
 void format_setting_value(const RuntimeMap& map, SettingsCategory category, SettingsRow row,
@@ -256,17 +318,7 @@ void ui_draw_menu(const RuntimeMap& map, const MenuState& menu, const Settings& 
             draw_text(font, text(map, kControlKeys[i]), margin, y, kBodyText,
                       selected ? kText : kDimText, 1.0f);
             const int key = settings_key_binding(settings, static_cast<ControlAction>(i));
-            if (key >= 65 && key <= 90) std::snprintf(key_label, sizeof(key_label), "%c", key);
-            else if (key >= 48 && key <= 57) std::snprintf(key_label, sizeof(key_label), "%c", key);
-            else {
-                const char* name = key == 32 ? "SPACE" : key == 262 ? "RIGHT" :
-                                   key == 263 ? "LEFT" : key == 264 ? "DOWN" :
-                                   key == 265 ? "UP" : key == 340 ? "LSHIFT" :
-                                   key == 341 ? "LCTRL" : key == 342 ? "LALT" :
-                                   key == 344 ? "RSHIFT" : key == 345 ? "RCTRL" :
-                                   key == 346 ? "RALT" : "?";
-                std::snprintf(key_label, sizeof(key_label), "%s", name);
-            }
+            key_name(key, key_label, sizeof(key_label));
             const Vector2 value_size = text_size(font, key_label, kBodyText, 1.0f);
             draw_text(font, key_label, w - margin - value_size.x, y, kBodyText,
                       selected ? kAccent : kText, 1.0f);
@@ -440,8 +492,9 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
                       static_cast<int>(static_cast<float>(bar_w - 2) * info.battery), 5,
                       info.battery < 0.2f ? Color{222, 108, 96, 255} : kAccent);
     } else {
-        draw_text(font, text(map, "hud_no_flashlight"), static_cast<float>(bar_x), panel_y,
-                  kBodyText, kDimText, 1.0f);
+        const char* none = text(map, "hud_no_flashlight");
+        draw_text(font, none, right - text_size(font, none, kBodyText, 1.0f).x, panel_y, kBodyText,
+                  kDimText, 1.0f);
     }
     if (info.objective_key != nullptr) {
         const char* objective = text(map, info.objective_key);
@@ -471,6 +524,26 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
         draw_text(font, fps, 6.0f, 6.0f, kBodyText, kDimText, 1.0f);
     }
 
+    // Message and caption wrap to the screen and stack upwards from above the prompt.
+    float stack_bottom = h - 48.0f;
+    const auto stack_text = [&](const char* value, Color color) {
+        const std::vector<std::string> lines = wrap_lines(font, value, kBodyText, w - 32.0f);
+        for (auto line = lines.rbegin(); line != lines.rend(); ++line) {
+            stack_bottom -= 14.0f;
+            draw_centered_boxed(font, line->c_str(), w * 0.5f, stack_bottom, kBodyText, color, 1.0f,
+                                kPanelSolid, 6.0f, 3.0f);
+        }
+        stack_bottom -= 4.0f;
+    };
+    if (info.message_key != nullptr) {
+        char message[256];
+        if (info.message_item_label != nullptr) {
+            std::snprintf(message, sizeof(message), "%s  %s", info.message_item_label, text(map, info.message_key));
+        } else {
+            std::snprintf(message, sizeof(message), "%s", text(map, info.message_key));
+        }
+        stack_text(message, kAccent);
+    }
     if (info.caption_text != nullptr) {
         char caption[160];
         if (info.caption_direction != nullptr) {
@@ -479,27 +552,15 @@ void ui_draw_hud(const RuntimeMap& map, const HudInfo& info, int width, int heig
         } else {
             std::snprintf(caption, sizeof(caption), "%s", info.caption_text);
         }
-        draw_centered_boxed(font, caption, static_cast<float>(width) * 0.5f,
-                            h - 84.0f, kBodyText, kDimText, 1.0f, kPanelSolid, 6.0f, 3.0f);
-    }
-
-    if (info.message_key != nullptr) {
-        char message[128];
-        if (info.message_item_label != nullptr) {
-            std::snprintf(message, sizeof(message), "%s  %s", info.message_item_label, text(map, info.message_key));
-        } else {
-            std::snprintf(message, sizeof(message), "%s", text(map, info.message_key));
-        }
-        draw_centered_boxed(font, message, static_cast<float>(width) * 0.5f,
-                            h - 62.0f, kBodyText, kAccent, 1.0f, kPanelSolid, 6.0f, 3.0f);
+        stack_text(caption, kDimText);
     }
     if (info.prompt_key != nullptr) {
         char prompt[128];
+        const std::string action = with_keys(text(map, info.prompt_key), info.settings);
         if (info.prompt_item_label != nullptr && info.prompt_item_label[0] != '\0') {
-            std::snprintf(prompt, sizeof(prompt), "%s  %s", text(map, info.prompt_key),
-                          info.prompt_item_label);
+            std::snprintf(prompt, sizeof(prompt), "%s  %s", action.c_str(), info.prompt_item_label);
         } else {
-            std::snprintf(prompt, sizeof(prompt), "%s", text(map, info.prompt_key));
+            std::snprintf(prompt, sizeof(prompt), "%s", action.c_str());
         }
         draw_centered_boxed(font, prompt, static_cast<float>(width) * 0.5f, h - 44.0f, kBodyText, kText, 1.0f,
                             kPanelSolid, 6.0f, 3.0f);
@@ -566,7 +627,7 @@ void ui_draw_note(const RuntimeMap& map, const NoteInfo& info, int width, int he
         cursor = *end == '\0' ? end : end + 1;
         y += line_step;
     }
-    draw_centered(font, text(map, "note_close"), w * 0.5f, std::round(h * 0.90f), kBodyText, kDimText, 1.0f);
+    draw_centered(font, with_keys(text(map, "note_close"), info.settings).c_str(), w * 0.5f, std::round(h * 0.90f), kBodyText, kDimText, 1.0f);
 }
 
 void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int height) {
@@ -574,13 +635,16 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
 
     DrawRectangle(0, 0, width, height, Color{3, 7, 7, 238});
     const Font font = GetFontDefault();
+    // Drawn at window resolution, so text scales in whole steps of the 10 px font.
+    const float body = 10.0f * std::max(1.0f, std::floor(static_cast<float>(height) / 360.0f));
+    const float line = body + 4.0f;
     draw_centered(font, text(map, "plan_title"), width * 0.5f, height * 0.045f,
                   std::max(18.0f, height * 0.035f), kAccent, 1.0f);
 
     char tally[96];
     std::snprintf(tally, sizeof(tally), "%s: %02d", text(map, "plan_lines_left"),
                   std::max(0, info.lines_in_hand));
-    draw_centered(font, tally, width * 0.5f, height * 0.105f, std::max(13.0f, height * 0.023f),
+    draw_centered(font, tally, width * 0.5f, height * 0.105f, body,
                   kText, 1.0f);
 
     float min_x = 0.0f, min_z = 0.0f, max_x = 8.0f, max_z = 8.0f;
@@ -625,10 +689,20 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
     if (!have_bounds) include(0.0f, 0.0f, 8.0f, 8.0f);
     min_x -= 0.5f; min_z -= 0.5f; max_x += 0.5f; max_z += 0.5f;
 
+    const float card_x = width * 0.055f;
+    const float card_y = height * 0.105f + body + 4.0f;
+    const float card_w = width * 0.89f;
+    std::vector<std::string> note_lines;
+    for (std::size_t i = 0; i < std::min<std::size_t>(3u, info.notes.size()); ++i) {
+        for (std::string& line : wrap_lines(font, info.notes[i], body, card_w - 16.0f)) {
+            note_lines.push_back(std::move(line));
+        }
+    }
+    const float card_h = line * static_cast<float>(note_lines.size() + 1u) + 6.0f;
     const float map_left = width * 0.10f;
-    const float map_top = height * 0.19f;
+    const float map_top = note_lines.empty() ? height * 0.19f : card_y + card_h + 16.0f;
     const float map_width = width * 0.80f;
-    const float map_height = height * 0.57f;
+    const float map_height = height * 0.76f - map_top;
     const float span_x = std::max(0.5f, max_x - min_x);
     const float span_z = std::max(0.5f, max_z - min_z);
     const float scale = std::min(map_width / span_x, map_height / span_z);
@@ -761,26 +835,20 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
     const float bottom_y = std::min(height - 58.0f, map_top + map_height + 25.0f);
     const char* result = info.result_key != nullptr ? text(map, info.result_key) : nullptr;
     if (result != nullptr) {
-        draw_centered(font, result, width * 0.5f, bottom_y, std::max(12.0f, height * 0.020f),
+        draw_centered(font, result, width * 0.5f, bottom_y, body,
                       kAccent, 1.0f);
     }
-    if (!info.notes.empty()) {
-        const float card_x = width * 0.055f, card_y = height * 0.145f, card_w = width * 0.89f;
-        const float row_h = std::max(12.0f, height * 0.018f);
-        const int rows = static_cast<int>(std::min<std::size_t>(3u, info.notes.size()));
-        const float card_h = row_h * static_cast<float>(rows + 1) + 8.0f;
+    if (!note_lines.empty()) {
         DrawRectangle(static_cast<int>(card_x), static_cast<int>(card_y), static_cast<int>(card_w), static_cast<int>(card_h), kPanelSolid);
         DrawRectangleLines(static_cast<int>(card_x), static_cast<int>(card_y), static_cast<int>(card_w), static_cast<int>(card_h), kBorder);
-        draw_text(font, text(map, "plan_notes_title"), card_x + 10.0f, card_y + 3.0f,
-                  std::max(9.0f, height * 0.014f), kAccent, 1.0f);
-        for (int i = 0; i < rows; ++i) {
-            draw_text(font, info.notes[static_cast<std::size_t>(i)].c_str(), card_x + 10.0f,
-                      card_y + 4.0f + row_h * static_cast<float>(i + 1),
-                      std::max(8.0f, height * 0.013f), kText, 1.0f);
+        draw_text(font, text(map, "plan_notes_title"), card_x + 8.0f, card_y + 4.0f, body, kAccent, 1.0f);
+        for (std::size_t i = 0; i < note_lines.size(); ++i) {
+            draw_text(font, note_lines[i].c_str(), card_x + 8.0f,
+                      card_y + 4.0f + line * static_cast<float>(i + 1u), body, kText, 1.0f);
         }
     }
-    draw_centered(font, text(map, "plan_controls"), width * 0.5f, height * 0.91f,
-                  std::max(10.0f, height * 0.016f), kText, 1.0f);
+    draw_centered(font, with_keys(text(map, "plan_controls"), info.settings).c_str(), width * 0.5f, height * 0.91f,
+                  body, kText, 1.0f);
 }
 
 void ui_draw_overlay(const RuntimeMap& map, const OverlayInfo& info, int width, int height) {

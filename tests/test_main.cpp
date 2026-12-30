@@ -3797,6 +3797,67 @@ void test_cooked_headless_smoke() {
     }
 }
 
+// Saving must round-trip on a map that ships with a pencil wall already drawn.
+void test_prologue_save_and_story_order() {
+    const std::filesystem::path path = find_cooked_map_path(
+        [](const sb::RuntimeMap& candidate) { return candidate.name == "prologue"; });
+    if (path.empty()) {
+        skip_optional_content_test("prologue save and story order");
+        return;
+    }
+    sb::RuntimeMap map;
+    std::string error;
+    CHECK(sb::load_runtime_map(path.string(), map, error));
+    sb::GameConfig config;
+    sb::GameState game;
+    CHECK(sb::game_start(game, map, 7u, config, error));
+    const auto round_trips = [&]() {
+        std::string json;
+        sb::GameState restored;
+        const bool ok = sb::game_save_to_json(game, json, error) &&
+                        sb::game_load_from_json(json, map, config, restored, error);
+        if (!ok) std::fprintf(stderr, "prologue save round trip: %s\n", error.c_str());
+        return ok && restored.plan.order == game.plan.order &&
+               restored.plan.lines_in_hand == game.plan.lines_in_hand;
+    };
+    CHECK(round_trips());
+
+    sb::PlayerInput idle;
+    sb::PlayerInput use;
+    use.interact = true;
+    game.plan.open = true;
+    sb::plan_mark_player_room(game);
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::NotEditable);
+    game.campaign_flags.push_back("foreman_finished");
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Erased);
+    game.plan.open = false;
+    CHECK(round_trips());
+
+    // Redrawn from reception: the stair stays open until the player is across.
+    game.plan.open = true;
+    CHECK(sb::plan_toggle_wall(game, 0, config) == sb::PlanResult::Drawn);
+    game.plan.open = false;
+    for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle, config);
+    CHECK(!game.world.drafts[1].drawn);
+    game.player.pos = game.player.prev_pos = sb::Vec3{4.7f, 0.0f, 2.5f};
+    for (int tick = 0; tick < 5; ++tick) sb::game_tick(game, idle, config);
+    CHECK(game.world.drafts[1].drawn);
+    CHECK(round_trips());
+
+    // Dialogue must not run out while the plan hides its caption.
+    CHECK(sb::game_start(game, map, 7u, config, error));
+    game.campaign_flags.push_back("phone_answered");
+    sb::game_tick(game, idle, config);
+    sb::game_tick(game, idle, config);
+    CHECK(game.message == sb::GameMessage::StoryLine);
+    const int ticks_left = game.message_ticks;
+    sb::PlayerInput open_plan;
+    open_plan.plan = true;
+    sb::game_tick(game, open_plan, config);
+    for (int tick = 0; tick < 600; ++tick) sb::game_tick(game, idle, config);
+    CHECK(game.message == sb::GameMessage::StoryLine && game.message_ticks >= ticks_left - 1);
+}
+
 void test_hiding_spots_and_notes() {
     sb::RuntimeMap map;
     std::string error;
@@ -4289,6 +4350,7 @@ int main() {
     test_thrown_object_flight();
     test_flags_switches_triggers_and_nook_checks();
     test_phone_story_queue_and_enemy_wake();
+    test_prologue_save_and_story_order();
     test_inventory_menu_and_settings_pages();
     test_game_scare_director();
     test_game_sequenced_scares();

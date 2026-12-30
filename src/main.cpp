@@ -217,8 +217,8 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
     if (!sb::find_data_root(data_root, error)) return report_error(stats, error);
     const std::string assets_root = data_root + "assets/";
     const std::string shaders_root = data_root + "shaders/gl330/";
-    std::string map_path =
-        options.map_path.empty() ? assets_root + "maps/relay/map.json" : options.map_path;
+    std::string map_path;
+    if (!resolve_map_path(options, map_path, error)) return report_error(stats, error);
 
     // Settings persist in the per-user data directory. A missing file uses
     // defaults silently; a corrupt/unknown file warns and also uses defaults.
@@ -788,6 +788,9 @@ int run_window(const sb::LaunchOptions& options, RunStats& stats) {
         ui.hud.visible = view == nullptr && menu.page == sb::MenuPage::Closed &&
                          !game.failed && !game.plan.open;
         ui.plan.visible = game.plan.open || (view != nullptr && view->ui == sb::ViewUi::Plan);
+        ui.hud.settings = &user_settings;
+        ui.note.settings = &user_settings;
+        ui.plan.settings = &user_settings;
         ui.plan.cursor = game.plan.cursor;
         ui.plan.lines_in_hand = game.plan.lines_in_hand;
         ui.plan.visited_rooms = game.plan.visited_rooms;

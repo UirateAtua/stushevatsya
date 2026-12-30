@@ -1395,6 +1395,8 @@ bool game_load_from_json(const std::string& text, const RuntimeMap& map, const G
     if (order == nullptr || !order->is_array() || order->items.size() > map.draft_walls.size()) {
         return fail(error, "plan order does not match draft-wall slots");
     }
+    // game_start already listed the authored pencil walls; the save replaces that list.
+    restored.plan.order.clear();
     std::set<uint8_t> plan_order_seen;
     for (const JsonValue& item : order->items) {
         if (!item.is_number() || !std::isfinite(item.number) ||

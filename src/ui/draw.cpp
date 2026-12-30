@@ -694,8 +694,8 @@ void ui_draw_plan(const RuntimeMap& map, const PlanInfo& info, int width, int he
     const float card_w = width * 0.89f;
     std::vector<std::string> note_lines;
     for (std::size_t i = 0; i < std::min<std::size_t>(3u, info.notes.size()); ++i) {
-        for (std::string& line : wrap_lines(font, info.notes[i], body, card_w - 16.0f)) {
-            note_lines.push_back(std::move(line));
+        for (std::string& wrapped : wrap_lines(font, info.notes[i], body, card_w - 16.0f)) {
+            note_lines.push_back(std::move(wrapped));
         }
     }
     const float card_h = line * static_cast<float>(note_lines.size() + 1u) + 6.0f;

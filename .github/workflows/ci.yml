@@ -123,7 +123,7 @@ jobs:
             # The enemy rig view waits for the patrol to reach the lit hall lamp.
             if [ "$view" = "enemy" ]; then frame=150; fi
             xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \
-              --view "$view" --noaudio --screenshot "out/$view.png" --screenshot-frame "$frame" \
+              --map assets/maps/relay/map.json --view "$view" --noaudio --screenshot "out/$view.png" --screenshot-frame "$frame" \
               --exit-after $((frame + 10)) --stats > "out/stats_$view.json" 2> "out/render_$view.log"
           done
           xvfb-run -a -s "-screen 0 1280x720x24" build/linux-debug/bin/signal_below \

@@ -303,14 +303,14 @@ mkdir -p out
 for view in lit_doorway lit_doorway_off mixed_light joints intake treatment storage storage_door_approach hall menu overlay failed note; do
   LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
     xvfb-run -a -s "-screen 0 1280x720x24" \
-    ./build/linux-debug/bin/signal_below --view "$view" --noaudio \
+    ./build/linux-debug/bin/signal_below --map assets/maps/relay/map.json --view "$view" --noaudio \
     --screenshot "out/$view.png" --screenshot-frame 5 --exit-after 8 \
     --stats > "out/stats_$view.json" 2> "out/render_$view.log"
 done
 # The enemy rig view waits for the patrol to reach the lit hall lamp.
 LIBGL_ALWAYS_SOFTWARE=1 ASAN_OPTIONS=detect_leaks=0 \
   xvfb-run -a -s "-screen 0 1280x720x24" \
-  ./build/linux-debug/bin/signal_below --view enemy --noaudio \
+  ./build/linux-debug/bin/signal_below --map assets/maps/relay/map.json --view enemy --noaudio \
   --screenshot out/enemy.png --screenshot-frame 150 --exit-after 160 \
   --stats > out/stats_enemy.json 2> out/render_enemy.log
 python3 tools/check_views.py out/lit_doorway.png out/lit_doorway_off.png \
